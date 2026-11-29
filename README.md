@@ -41,7 +41,7 @@
   <tr>
     <td align="center" width="33%">
       <img src="docs/screenshots/01-dashboard-dark.jpg" alt="Dashboard — Dark Mode" width="250" /><br />
-      <sub><strong>Dashboard (Dark Mode)</strong><br />Live TV storage, CPU/RAM/Network tiles, Rename TV &amp; split quick tools</sub>
+      <sub><strong>Dashboard (Dark Mode)</strong><br />Live TV storage, CPU/RAM/Network tiles, Rename TV &amp; quick tools</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/02-control-remote.jpg" alt="Remote Control — Adaptive Viewport" width="250" /><br />
@@ -58,28 +58,38 @@
       <sub><strong>Screen Record Studio</strong><br />One-tap mode, phone/TV storage, resolution, time limit &amp; bitrate slider</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/03-cleanup-tv.png" alt="Clean Up TV — 518 CleanYourTV Lists" width="250" /><br />
+      <img src="docs/screenshots/05-cleanup-tv.jpg" alt="Clean Up TV — 518 CleanYourTV Lists" width="250" /><br />
       <sub><strong>Clean Up TV</strong><br />Auto-matched 518 CleanYourTV lists, animation speedup &amp; Safety Guards</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/05-device-info-network.png" alt="Device Info — Live Network Chart" width="250" /><br />
-      <sub><strong>Device Info (Live Telemetry)</strong><br />1s throughput chart, Wi-Fi link, connected devices &amp; per-app traffic</sub>
+      <img src="docs/screenshots/06-device-info.jpg" alt="Device Info — Live Telemetry & Connected Devices" width="250" /><br />
+      <sub><strong>Device Info (Live Telemetry)</strong><br />Live CPU/Memory/Storage gauges, 1s throughput chart &amp; Bluetooth devices</sub>
     </td>
   </tr>
 </table>
 
 <details>
-  <summary><strong>More screenshots (Check my TV &amp; Home Theme Studio)</strong></summary>
+  <summary><strong>More screenshots (Check my TV, Home &amp; Themes, 1-Click Install Apps &amp; ADB Shell)</strong></summary>
   <br />
   <table>
     <tr>
       <td align="center" width="50%">
-        <img src="docs/screenshots/04-check-my-tv.png" alt="Check my TV — Drift & Reboot Verify" width="250" /><br />
-        <sub><strong>Check my TV</strong><br />OTA drift detection, launcher lock check &amp; post-reboot verify</sub>
+        <img src="docs/screenshots/07-check-my-tv.jpg" alt="Check my TV — Drift & System Health Checks" width="250" /><br />
+        <sub><strong>Check my TV</strong><br />OTA drift detection, launcher lock check &amp; system health audit</sub>
       </td>
       <td align="center" width="50%">
-        <img src="docs/screenshots/06-home-themes-light.png" alt="Home Screen & 1080p Theme Studio (Light Mode)" width="250" /><br />
-        <sub><strong>Home &amp; Themes (Light Mode)</strong><br />Default launcher switcher, 1-click Projectivy &amp; 4 clean-room 1080p wallpapers</sub>
+        <img src="docs/screenshots/08-home-themes.jpg" alt="Home & Themes — Launcher Switcher & 1080p Theme Studio" width="250" /><br />
+        <sub><strong>Home &amp; Themes</strong><br />Default launcher switcher, 1-click Projectivy &amp; 4 clean-room 1080p wallpapers</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/09-install-apps.jpg" alt="Install Apps — 1-Click Verified TV Apps" width="250" /><br />
+        <sub><strong>Install Apps</strong><br />1-Click Verified GitHub releases (Install / Installed / Update) &amp; APK sideloading</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/10-adb-shell.jpg" alt="ADB Shell / Terminal" width="250" /><br />
+        <sub><strong>ADB Shell / Terminal</strong><br />Quick command preset chips, JetBrains Mono input &amp; non-interactive shell runner</sub>
       </td>
     </tr>
   </table>
