@@ -347,6 +347,86 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun serializesAndParsesTvBackupJsonAndRejectsInvalidInputs() {
+        val original = TvBackupSnapshot(
+            schemaVersion = TV_BACKUP_SCHEMA_VERSION,
+            exportedAtIso = "2026-11-29T19:25:00Z",
+            tv = TvBackupDeviceInfo(
+                model = "Shield Android TV",
+                manufacturer = "NVIDIA",
+                brand = "NVIDIA",
+                device = "mdarcy",
+                board = "tegra",
+                androidVersion = "11",
+                customName = "Theater Shield",
+                serial = "123456"
+            ),
+            userApps = listOf(
+                BackedUpUserApp(
+                    packageName = "org.jellyfin.androidtv",
+                    displayName = "Jellyfin",
+                    versionName = "0.17.6",
+                    enabled = true,
+                    installerPackage = "com.android.vending",
+                    grantedPermissions = listOf("android.permission.POST_NOTIFICATIONS"),
+                    deniedPermissions = listOf("android.permission.RECORD_AUDIO"),
+                    pinnedToRemote = true
+                )
+            ),
+            settings = TvBackupSettings(
+                animationScales = listOf("0.5", "0.5", "0.5"),
+                privateDnsMode = "hostname",
+                privateDnsSpecifier = "dns.adguard.com",
+                activeHomeLauncher = "com.spocky.projengmenu/.ui.home.HomeActivity",
+                preferredHomeLauncher = "com.spocky.projengmenu/.ui.home.HomeActivity",
+                disabledSystemPackages = listOf("com.vendor.demo", "com.vendor.telemetry")
+            )
+        )
+
+        val json = serializeTvBackupJson(original)
+        val parsed = parseTvBackupJson(json)
+        assertEquals(original.schemaVersion, parsed.schemaVersion)
+        assertEquals(original.tv.model, parsed.tv.model)
+        assertEquals(original.tv.customName, parsed.tv.customName)
+        assertEquals(original.userApps, parsed.userApps)
+        assertEquals(original.settings, parsed.settings)
+
+        // Malformed inputs must fail cleanly
+        assertTrue(runCatching { parseTvBackupJson("not json") }.isFailure)
+        assertTrue(runCatching { parseTvBackupJson("""{"schemaVersion":99,"userApps":[],"settings":{}}""") }.isFailure)
+        assertTrue(runCatching {
+            parseTvBackupJson("""{"schemaVersion":1,"userApps":[{"packageName":"bad;rm -rf"}],"settings":{}}""")
+        }.isFailure)
+    }
+
+    @Test fun navigatesToBackupPanelAndReadsBackupFileFromUri() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            app.show(Panel.BACKUP)
+            val texts = flatten(app.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+            assertTrue("Connect a TV" in texts)
+
+            val sample = TvBackupSnapshot(
+                exportedAtIso = "2026-11-29T19:25:00Z",
+                tv = TvBackupDeviceInfo(model = "Sony Bravia"),
+                userApps = listOf(BackedUpUserApp("org.smarttube.stable", "SmartTube")),
+                settings = TvBackupSettings(animationScales = listOf("0", "0", "0"))
+            )
+            val tempFile = java.io.File.createTempFile("test-backup-", ".json", app.cacheDir)
+            try {
+                tempFile.writeText(serializeTvBackupJson(sample))
+                val (name, loaded) = app.readBackupFromUri(android.net.Uri.fromFile(tempFile))
+                assertTrue(name.isNotBlank())
+                assertEquals("Sony Bravia", loaded.tv.model)
+                assertEquals(1, loaded.userApps.size)
+                assertEquals("org.smarttube.stable", loaded.userApps.first().packageName)
+            } finally {
+                tempFile.delete()
+            }
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

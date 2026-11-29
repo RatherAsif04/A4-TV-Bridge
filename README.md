@@ -114,11 +114,12 @@
 - **1-Tap Batch Disable &amp; Live Readback**: Shows community disable percentages, runs batch `pm disable-user --user 0` with live progress, and verifies every package immediately via `pm list packages -e --user 0`.
 - **Undoable UI Animation Speedup**: Switch window, transition, and animator scales between `1.0x Normal`, `0.5x Snappy`, and `0x Instant` — restorable anytime in **Restore**.
 
-### 3. Check my TV, Free Up Space &amp; Restore
+### 3. Check my TV, Free Up Space, Backup &amp; Restore
 - **Automatic Drift Detection**: Detects if any previously cleaned bloatware was silently re-enabled by an OTA update and lets you re-disable drifted packages in one tap.
 - **Launcher &amp; ADB Security Audit**: Verifies your preferred Home launcher stayed active, checks Private DNS status, and warns if `ro.adb.secure=0` (unauthenticated network ADB) is exposed on your TV.
 - **Post-Reboot Persistence Verification**: Reboots the TV, waits for port `5555` auto-reconnect, and re-runs the full health check automatically.
 - **Free Up Space &amp; 1-Tap Restore**: Visual **TV Storage Overview** card with progress bar and cache trimming (`pm trim-caches`), plus **Restore** to re-enable individual apps, **Turn all apps back on**, reinstall removed system apps, or revert animation scales.
+- **JSON Setup Backup &amp; Post-Reset Restore**: Export your TV's installed user apps (versions, enabled states, runtime permissions, and Remote pins) alongside animation scales, Private DNS, active launcher, and disabled bloatware to a portable `.json` file on your phone. After a TV factory reset, import the JSON file to preview differences, re-apply settings and bloatware cleanup with Safety Guards, restore permissions on reinstalled apps, and reinstall missing apps via 1-Click Install, Google Play, or local APKs.
 
 ### 4. Adaptive Remote Control, Screen Mirror &amp; Screen Record Studio
 - **Dynamic Viewport-Fitting Remote**: Adapts spacing, button heights, and D-Pad proportions dynamically to fit cleanly on one screen across compact (`16:9`) and tall (`19.5:9` / `20:9+`) displays, powered by a non-blocking coroutine key queue.

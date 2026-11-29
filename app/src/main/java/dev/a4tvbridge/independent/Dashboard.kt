@@ -299,6 +299,7 @@ internal fun BridgeActivity.dashboard() {
     val moreItems = listOf(
         Triple("File Manager", "Browse TV /sdcard storage & folders") { show(Panel.FILES) },
         Triple("Send Files to TV", "Push APKs, videos & media over Wi-Fi") { show(Panel.SEND) },
+        Triple("Backup & Restore Setup", "Export apps & settings to JSON or restore after reset") { show(Panel.BACKUP) },
         Triple("Block Ads (Private DNS)", "AdGuard / Mullvad / Control D / NextDNS") { showDnsOptions() },
         Triple("Screen Mirror & Capture", "Live tap/swipe mirror, PNG & MP4 record") { controls() },
         Triple("About & In-App Updates", updateHint) { openAbout() }
@@ -310,7 +311,7 @@ internal fun BridgeActivity.dashboard() {
             setPadding(px(16), px(12), px(14), px(12))
             val textCol = column().apply {
                 addView(text(title, 15, bold = true))
-                addView(text(sub, 12, if (idx == 4 && availableUpdate != null) accent else muted).apply {
+                addView(text(sub, 12, if (idx == moreItems.lastIndex && availableUpdate != null) accent else muted).apply {
                     setPadding(0, px(2), 0, 0)
                 })
             }

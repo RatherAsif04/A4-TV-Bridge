@@ -39,6 +39,12 @@ internal data class RemoteFile(val name: String, val kind: Char) {
 
 internal data class InstalledPackage(val id: String, val system: Boolean, val enabled: Boolean)
 internal data class TerminalResult(val status: Int, val text: String)
+internal data class UserAppBackupDetails(
+    val versionName: String? = null,
+    val installerPackage: String? = null,
+    val grantedPermissions: List<String> = emptyList(),
+    val deniedPermissions: List<String> = emptyList()
+)
 
 internal object TvPath {
     const val root = "/sdcard"
@@ -255,6 +261,20 @@ internal class TvConnection private constructor(
         return parsePackageVersionNames(command(script).text)
     }
 
+    fun userAppsBackupDetails(names: Collection<String>): Map<String, UserAppBackupDetails> {
+        val valid = names.mapNotNull { runCatching { packageId(it) }.getOrNull() }.distinct()
+        if (valid.isEmpty()) return emptyMap()
+        val combined = StringBuilder()
+        for (batch in valid.chunked(20)) {
+            val script = batch.joinToString("; ") { pkg ->
+                "echo '__pkg:$pkg'; dumpsys package $pkg 2>/dev/null | " +
+                    "grep -E 'versionName=|installerPackageName=|User [0-9]+:|runtime permissions:|: granted=' || true"
+            }
+            combined.appendLine(command(script).text)
+        }
+        return parseUserAppBackupDetails(combined.toString())
+    }
+
     fun packageSplitPaths(name: String): List<String> =
         command("pm path ${packageId(name)} 2>/dev/null || true").text.lines()
             .filter { it.startsWith("package:/") && it.endsWith(".apk") }
@@ -416,6 +436,13 @@ internal class TvConnection private constructor(
     fun togglePackage(name: String, enabled: Boolean) {
         checked("pm ${if (enabled) "enable" else "disable-user"} --user 0 ${packageId(name)}")
         check((name !in packages("-d")) == enabled) { "Android did not apply the requested package state." }
+    }
+
+    fun setPackageRuntimePermission(pkg: String, permission: String, grant: Boolean) {
+        val safePkg = packageId(pkg)
+        val safePerm = validPermissionName(permission)
+        val verb = if (grant) "grant" else "revoke"
+        checked("pm $verb --user 0 $safePkg ${shellText(safePerm)}")
     }
 
     fun key(code: Int) {
@@ -692,5 +719,80 @@ internal fun parsePackageVersionNames(raw: String): Map<String, String> {
             }
         }
     }
+    return result
+}
+
+internal fun parseUserAppBackupDetails(raw: String): Map<String, UserAppBackupDetails> {
+    val result = mutableMapOf<String, UserAppBackupDetails>()
+    var currentPkg = ""
+    var versionName: String? = null
+    var installerPackage: String? = null
+    val granted = linkedSetOf<String>()
+    val denied = linkedSetOf<String>()
+    var sawUserHeader = false
+    var inUser0 = false
+    var inRuntimePerms = false
+
+    val permRegex = Regex("""^\s*([A-Za-z0-9_.-]+):\s*granted=(true|false)(?:[,\s].*)?$""")
+    val userRegex = Regex("""^User\s+(\d+):.*""")
+
+    fun flush() {
+        if (currentPkg.isNotEmpty()) {
+            result[currentPkg] = UserAppBackupDetails(
+                versionName = versionName,
+                installerPackage = installerPackage,
+                grantedPermissions = granted.sorted(),
+                deniedPermissions = denied.sorted()
+            )
+        }
+    }
+
+    for (line in raw.lineSequence()) {
+        val trimmed = line.trim()
+        if (trimmed.startsWith("__pkg:")) {
+            flush()
+            currentPkg = trimmed.removePrefix("__pkg:").trim()
+            versionName = null
+            installerPackage = null
+            granted.clear()
+            denied.clear()
+            sawUserHeader = false
+            inUser0 = false
+            inRuntimePerms = false
+            continue
+        }
+        if (currentPkg.isEmpty() || trimmed.isEmpty()) continue
+
+        if (versionName == null && trimmed.contains("versionName=")) {
+            val ver = trimmed.substringAfter("versionName=").substringBefore(' ').trim().trim('\'', '"')
+            if (ver.isNotEmpty() && ver != "null") versionName = ver
+        }
+        if (installerPackage == null && trimmed.contains("installerPackageName=")) {
+            val inst = trimmed.substringAfter("installerPackageName=").substringBefore(' ').trim().trim('\'', '"')
+            if (inst.isNotEmpty() && inst != "null") {
+                installerPackage = runCatching { packageId(inst) }.getOrNull()
+            }
+        }
+        val userMatch = userRegex.matchEntire(trimmed)
+        if (userMatch != null) {
+            sawUserHeader = true
+            inUser0 = userMatch.groupValues[1] == "0"
+            inRuntimePerms = false
+            continue
+        }
+        if (trimmed.contains("runtime permissions:")) {
+            if (!sawUserHeader || inUser0) inRuntimePerms = true
+            continue
+        }
+        if (inRuntimePerms && (!sawUserHeader || inUser0)) {
+            val match = permRegex.matchEntire(trimmed)
+            if (match != null) {
+                val perm = match.groupValues[1]
+                val isGranted = match.groupValues[2] == "true"
+                if (isGranted) granted.add(perm) else denied.add(perm)
+            }
+        }
+    }
+    flush()
     return result
 }

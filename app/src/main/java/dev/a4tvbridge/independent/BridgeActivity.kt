@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class Panel {
-    DASHBOARD, LIBRARY, APPS, FILES, SHELL, CARE, CLEAN, CHECK, RESTORE, SPACE, SEND,
+    DASHBOARD, LIBRARY, APPS, FILES, SHELL, CARE, CLEAN, CHECK, RESTORE, BACKUP, SPACE, SEND,
     REMOTE, MIRROR, INFO, INSTALL, APPEARANCE, HOME, ADB_GUIDE, SCANNER
 }
 
@@ -78,6 +78,8 @@ class BridgeActivity : Activity() {
     internal var appsSearchQuery = ""
     internal var appsFilterTab = 0
     internal var remoteDraftText = ""
+    internal var importedBackupSnapshot: TvBackupSnapshot? = null
+    internal var importedBackupName: String? = null
 
     private lateinit var notice: TextView
     private var backCallback: Any? = null
@@ -469,7 +471,7 @@ class BridgeActivity : Activity() {
                 addHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
             }
             else -> {
-                val label = if (page in setOf(Panel.FILES, Panel.REMOTE, Panel.INSTALL, Panel.SEND)) getString(R.string.action_back) else "My TV"
+                val label = if (page in setOf(Panel.FILES, Panel.REMOTE, Panel.INSTALL, Panel.SEND, Panel.BACKUP)) getString(R.string.action_back) else "My TV"
                 header.addView(backButton(label))
                 header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
                 if (page != Panel.INFO) tvTitle()?.let { title ->
@@ -526,6 +528,7 @@ class BridgeActivity : Activity() {
             Panel.CLEAN -> cleanup()
             Panel.CHECK -> checkTv()
             Panel.RESTORE -> restoreApps()
+            Panel.BACKUP -> backupRestorePage()
             Panel.SPACE -> freeSpace()
             Panel.SEND -> sendPage()
             Panel.REMOTE -> remote()
@@ -1129,7 +1132,8 @@ class BridgeActivity : Activity() {
             "saved" in low || "restored" in low || "installed" in low || "updated" in low ||
                 "copied" in low || "turned off" in low || "turned on" in low || "sent" in low ||
                 "up to date" in low || "opened" in low || "cleared" in low || "cleaned" in low ||
-                "uploaded" in low || "uninstalled" in low || "renamed" in low || "switched" in low -> NoticeTone.SUCCESS
+                "uploaded" in low || "uninstalled" in low || "renamed" in low || "switched" in low ||
+                "exported" in low -> NoticeTone.SUCCESS
             else -> NoticeTone.INFO
         }
     }

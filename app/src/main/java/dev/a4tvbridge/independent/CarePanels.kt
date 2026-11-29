@@ -136,7 +136,8 @@ internal fun BridgeActivity.care() {
         Tile("Check my TV", Mark.CHECK, "Detect drift, re-enabled apps & safety") { show(Panel.CHECK) },
         Tile("Free up space", Mark.STORAGE, "Clear app caches & check storage") { show(Panel.SPACE) },
         Tile("Block Ads", Mark.SHIELD, "Private DNS ad blocking") { showDnsOptions() },
-        Tile("Restore", Mark.RESTORE, if (changes > 0) "$changes recorded" else "Undo cleanup & animation changes") { show(Panel.RESTORE) }
+        Tile("Restore", Mark.RESTORE, if (changes > 0) "$changes recorded" else "Undo cleanup & animation changes") { show(Panel.RESTORE) },
+        Tile("Backup & Restore", Mark.DOCUMENT, "Export apps & settings to JSON or restore after reset") { show(Panel.BACKUP) }
     )
     content.addView(sectionLabel("Device tools"),
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })

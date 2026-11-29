@@ -144,7 +144,7 @@ internal fun BridgeActivity.dock(current: Panel, control: () -> Unit): View {
         DockTab(getString(R.string.nav_shell), "ADB Shell / Terminal", Mark.SHELL, Panel.SHELL)
     )
     val appsGroup = setOf(Panel.LIBRARY, Panel.APPS, Panel.FILES, Panel.INSTALL, Panel.SEND)
-    val careGroup = setOf(Panel.CARE, Panel.CLEAN, Panel.CHECK, Panel.RESTORE, Panel.SPACE, Panel.INFO, Panel.HOME)
+    val careGroup = setOf(Panel.CARE, Panel.CLEAN, Panel.CHECK, Panel.RESTORE, Panel.BACKUP, Panel.SPACE, Panel.INFO, Panel.HOME)
     val selected = when (current) {
         in appsGroup -> Panel.APPS
         in careGroup -> Panel.CARE

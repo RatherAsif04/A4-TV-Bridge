@@ -599,4 +599,118 @@ class ParsersTest {
         assertFalse(isNewerVersion("24.49", "24.50"))
         assertFalse(isNewerVersion("0.16.0", "0.17.6"))
     }
+
+    @Test fun parsesUserAppBackupDetailsAndIgnoresSecondaryUsers() {
+        val raw = """
+            __pkg:org.smarttube.stable
+                versionName=24.50
+                installerPackageName=com.android.vending
+                User 0: ceDataInode=1234 installed=true
+                  runtime permissions:
+                    android.permission.POST_NOTIFICATIONS: granted=true, flags=[ USER_SET ]
+                    android.permission.RECORD_AUDIO: granted=false, flags=[ USER_SET ]
+                User 10: ceDataInode=5678 installed=false
+                  runtime permissions:
+                    android.permission.CAMERA: granted=true
+            __pkg:com.example.sideload
+                versionName='1.2.0'
+                installerPackageName=null
+                User 0: ceDataInode=999
+                  runtime permissions:
+                    android.permission.READ_EXTERNAL_STORAGE: granted=true
+        """.trimIndent()
+        val parsed = parseUserAppBackupDetails(raw)
+        assertEquals(2, parsed.size)
+        val smartTube = parsed["org.smarttube.stable"]!!
+        assertEquals("24.50", smartTube.versionName)
+        assertEquals("com.android.vending", smartTube.installerPackage)
+        assertEquals(listOf("android.permission.POST_NOTIFICATIONS"), smartTube.grantedPermissions)
+        assertEquals(listOf("android.permission.RECORD_AUDIO"), smartTube.deniedPermissions)
+
+        val sideload = parsed["com.example.sideload"]!!
+        assertEquals("1.2.0", sideload.versionName)
+        assertNull(sideload.installerPackage)
+        assertEquals(listOf("android.permission.READ_EXTERNAL_STORAGE"), sideload.grantedPermissions)
+    }
+
+    @Test fun buildsRestorePlanWithSafetyGuardsAndMissingAppClassification() {
+        val snapshot = TvBackupSnapshot(
+            exportedAtIso = "2026-11-29T19:25:00Z",
+            tv = TvBackupDeviceInfo(
+                model = "MiBOX4",
+                androidVersion = "12",
+                customName = "Living Room TV"
+            ),
+            userApps = listOf(
+                BackedUpUserApp(
+                    packageName = "org.smarttube.stable",
+                    displayName = "SmartTube",
+                    versionName = "24.50",
+                    enabled = true,
+                    installerPackage = null,
+                    grantedPermissions = listOf("android.permission.POST_NOTIFICATIONS"),
+                    pinnedToRemote = true
+                ),
+                BackedUpUserApp(
+                    packageName = "com.netflix.ninja",
+                    displayName = "Netflix",
+                    versionName = "10.0",
+                    enabled = true,
+                    installerPackage = "com.android.vending"
+                ),
+                BackedUpUserApp(
+                    packageName = "com.example.custom",
+                    displayName = "Custom",
+                    enabled = true,
+                    installerPackage = null,
+                    grantedPermissions = listOf("android.permission.RECORD_AUDIO")
+                )
+            ),
+            settings = TvBackupSettings(
+                animationScales = listOf("0.5", "0.5", "0.5"),
+                privateDnsMode = "hostname",
+                privateDnsSpecifier = "dns.adguard.com",
+                activeHomeLauncher = "com.spocky.projengmenu/.ui.home.HomeActivity",
+                preferredHomeLauncher = "com.spocky.projengmenu/.ui.home.HomeActivity",
+                disabledSystemPackages = listOf(
+                    "com.xiaomi.bloat",
+                    "com.android.tv.settings",
+                    "com.already.off"
+                )
+            )
+        )
+
+        assertEquals("a4-tv-backup-living-room-tv-2026-11-29.json", suggestedBackupFilename(snapshot))
+
+        val installedOnResetTv = listOf(
+            InstalledPackage("com.example.custom", system = false, enabled = true),
+            InstalledPackage("com.spocky.projengmenu", system = false, enabled = true),
+            InstalledPackage("com.xiaomi.bloat", system = true, enabled = true),
+            InstalledPackage("com.android.tv.settings", system = true, enabled = true),
+            InstalledPackage("com.already.off", system = true, enabled = false)
+        )
+        val protection = CleanupProtection(
+            activeHomePackage = "com.google.android.tvlauncher",
+            settingsHandlerPackages = setOf("com.android.tv.settings")
+        )
+        val plan = buildBackupRestorePlan(
+            snapshot = snapshot,
+            installedPackages = installedOnResetTv,
+            protection = protection,
+            installedHomeOptions = listOf("com.spocky.projengmenu/.ui.home.HomeActivity")
+        )
+
+        assertEquals(listOf("com.xiaomi.bloat"), plan.restorableDisabledSystemApps)
+        assertEquals(1, plan.alreadyDisabledSystemAppsCount)
+        assertEquals(1, plan.protectedSystemAppsSkipped.size)
+        assertEquals("com.android.tv.settings", plan.protectedSystemAppsSkipped.first().first)
+        assertEquals(1, plan.installedUserApps.size)
+        assertEquals("com.example.custom", plan.installedUserApps.first().backup.packageName)
+        assertEquals(2, plan.missingUserApps.size)
+        assertEquals(MissingAppInstallKind.ONE_CLICK_RELEASE, plan.missingUserApps[0].installKind)
+        assertEquals(ReleaseApp.SMART_TUBE, plan.missingUserApps[0].releaseApp)
+        assertEquals(MissingAppInstallKind.PLAY_STORE, plan.missingUserApps[1].installKind)
+        assertTrue(plan.targetHomeLauncherInstalled)
+        assertTrue(plan.hasAnySettingsToRestore)
+    }
 }
