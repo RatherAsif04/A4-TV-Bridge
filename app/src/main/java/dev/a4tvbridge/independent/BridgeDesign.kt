@@ -211,6 +211,9 @@ internal fun BridgeActivity.showSheet(
 ) {
     val popup = Dialog(this, dialogTheme)
     popup.requestWindowFeature(Window.FEATURE_NO_TITLE)
+    val compactViewport = resources.configuration.screenHeightDp < 700
+    val topPad = px(if (compactViewport) 12 else 16)
+    val bottomPad = px(if (compactViewport) 16 else 22)
     val sheet = column().apply {
         val r = px(22).toFloat()
         background = GradientDrawable().apply {
@@ -218,14 +221,17 @@ internal fun BridgeActivity.showSheet(
             cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             if (dark) setStroke(px(1), edge)
         }
-        setPadding(px(20), px(16), px(20), px(24))
+        setPadding(px(20), topPad, px(20), bottomPad)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
             val nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
-            view.setPadding(px(20), px(16), px(20), px(24) + nav.bottom)
+            view.setPadding(px(20), topPad, px(20), bottomPad + nav.bottom)
             insets
         }
         val handle = View(this@showSheet).apply { background = card(dim, 5, false) }
-        addView(handle, LinearLayout.LayoutParams(px(36), px(4)).apply { gravity = Gravity.CENTER; bottomMargin = px(14) })
+        addView(handle, LinearLayout.LayoutParams(px(36), px(4)).apply {
+            gravity = Gravity.CENTER
+            bottomMargin = px(if (compactViewport) 10 else 14)
+        })
         val header = row()
         if (icon != null) {
             val badge = FrameLayout(this@showSheet).apply {
@@ -236,7 +242,7 @@ internal fun BridgeActivity.showSheet(
             }
             header.addView(badge, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(11) })
         }
-        header.addView(text(title, 20, bold = true).apply {
+        header.addView(text(title, if (compactViewport) 18 else 20, bold = true).apply {
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
@@ -248,7 +254,9 @@ internal fun BridgeActivity.showSheet(
             setOnClickListener { popup.dismiss() }
         }, LinearLayout.LayoutParams(px(48), px(48)))
         else header.minimumHeight = px(44)
-        addView(header, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+        addView(header, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(if (compactViewport) 8 else 10)
+        })
     }
     populate(popup, sheet)
     popup.setContentView(sheet)
@@ -269,20 +277,51 @@ internal fun BridgeActivity.showSheet(
 }
 
 internal fun BridgeActivity.attachSheetBody(frame: LinearLayout, body: LinearLayout) {
-    val height = px((resources.configuration.screenHeightDp - 220).coerceAtLeast(160))
+    val scroller = android.widget.ScrollView(this).apply {
+        isVerticalScrollBarEnabled = false
+        isHorizontalScrollBarEnabled = false
+        addView(body)
+    }
+    // Use weight = 1f with height = 0 so LinearLayout automatically allocates remaining viewport height
+    // to the ScrollView and never clips footer buttons below it on any display aspect ratio.
+    // On layout, also cap the ScrollView so the sheet wraps snugly when content is short and never exceeds 86% screen height.
+    val initialMax = (resources.displayMetrics.heightPixels * 0.56f).toInt().coerceAtLeast(px(140))
     val maxWidthPx = if (resources.configuration.screenWidthDp >= 680) px(560) else (resources.displayMetrics.widthPixels - px(40))
     body.measure(
         View.MeasureSpec.makeMeasureSpec(maxWidthPx.coerceAtLeast(1), View.MeasureSpec.EXACTLY),
         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
     )
     frame.addView(
-        android.widget.ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            isHorizontalScrollBarEnabled = false
-            addView(body)
-        },
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, minOf(height, body.measuredHeight))
+        scroller,
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, minOf(initialMax, body.measuredHeight))
     )
+    frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        val dm = resources.displayMetrics
+        val screenH = dm.heightPixels
+        val screenW = dm.widthPixels
+        val ratio = screenH.toFloat() / screenW.coerceAtLeast(1).toFloat()
+        val maxSheetFraction = when {
+            ratio < 1.85f -> 0.88f
+            ratio < 2.05f -> 0.85f
+            else -> 0.82f
+        }
+        val maxSheetHeight = (screenH * maxSheetFraction).toInt()
+        var nonScrollerHeight = frame.paddingTop + frame.paddingBottom
+        for (i in 0 until frame.childCount) {
+            val child = frame.getChildAt(i)
+            if (child === scroller || child.visibility == View.GONE) continue
+            val lp = child.layoutParams as? LinearLayout.LayoutParams
+            val margins = (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
+            nonScrollerHeight += child.measuredHeight + margins
+        }
+        val availableForScroll = (maxSheetHeight - nonScrollerHeight).coerceAtLeast(px(110))
+        val targetHeight = minOf(body.measuredHeight, availableForScroll)
+        val params = scroller.layoutParams as LinearLayout.LayoutParams
+        if (kotlin.math.abs(params.height - targetHeight) > 2) {
+            params.height = targetHeight
+            scroller.layoutParams = params
+        }
+    }
 }
 
 internal fun BridgeActivity.outlinedCard(fill: Int = field, radius: Int = 20, stroke: Int = 1) =

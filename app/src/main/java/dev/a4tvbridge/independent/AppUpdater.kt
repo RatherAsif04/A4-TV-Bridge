@@ -405,42 +405,65 @@ internal fun BridgeActivity.showUpdateSheet(update: AppUpdateInfo) {
         popup.setOnDismissListener {
             if (activeUpdateDialog === popup) activeUpdateDialog = null
         }
+        val dm = resources.displayMetrics
+        val ratio = dm.heightPixels.toFloat() / dm.widthPixels.coerceAtLeast(1).toFloat()
+        val compact = resources.configuration.screenHeightDp < 720 || ratio < 1.95f
+        val cardGap = px(if (compact) 8 else 12)
+        val cardPadH = px(if (compact) 14 else 16)
+        val cardPadV = px(if (compact) 11 else 14)
+
         val body = column()
-        val versionCard = outlinedCard(fill = tint)
-        versionCard.addView(text(update.title, 17, bold = true))
+        val versionCard = outlinedCard(fill = tint, radius = if (compact) 16 else 20).apply {
+            setPadding(cardPadH, cardPadV, cardPadH, cardPadV)
+        }
+        versionCard.addView(text(update.title, if (compact) 15 else 16, bold = true).apply {
+            maxLines = 3
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setLineSpacing(px(2).toFloat(), 1f)
+        })
         val sizeText = update.apkAsset?.let { " · ${formatBytes(it.sizeBytes)}" }.orEmpty()
         versionCard.addView(text(
             "Installed: v${BuildConfig.VERSION_NAME}  →  Latest: v${update.version}$sizeText",
-            13,
+            12,
             ink
         ).apply { setPadding(0, px(4), 0, 0) })
-        body.addView(versionCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+        body.addView(versionCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = cardGap })
 
-        val notesCard = outlinedCard()
-        notesCard.addView(text("What's new", 15, bold = true))
-        notesCard.addView(text(cleanReleaseNotes(update.notes), 13, muted).apply {
-            setPadding(0, px(6), 0, 0)
+        val notesCard = outlinedCard(radius = if (compact) 16 else 20).apply {
+            setPadding(cardPadH, cardPadV, cardPadH, cardPadV)
+        }
+        notesCard.addView(text("What's new", if (compact) 14 else 15, bold = true))
+        notesCard.addView(text(cleanReleaseNotes(update.notes), if (compact) 12 else 13, muted).apply {
+            setPadding(0, px(5), 0, 0)
             setLineSpacing(px(2).toFloat(), 1f)
         })
-        body.addView(notesCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+        body.addView(notesCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(4) })
 
         attachSheetBody(frame, body)
 
         val progressHost = column()
-        frame.addView(progressHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
+        frame.addView(progressHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4) })
 
         val actionHost = column()
-        frame.addView(actionHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
+        frame.addView(actionHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            topMargin = px(if (compact) 6 else 8)
+        })
+
+        val primaryBtnHeight = px(if (compact) 48 else 50)
+        val secondaryBtnHeight = px(48)
 
         if (update.apkAsset != null) {
-            val installBtn = button("Download & install ${update.tagName}", emphasis = true) {}
+            val installBtn = button("Download & install ${update.tagName}", emphasis = true) {}.apply {
+                minHeight = primaryBtnHeight
+                minimumHeight = primaryBtnHeight
+            }
             installBtn.setOnClickListener {
                 installBtn.isEnabled = false
                 installBtn.alpha = 0.6f
                 installBtn.text = "Downloading ${update.tagName}…"
                 progressHost.removeAllViews()
-                val progressText = text("Connecting to GitHub Releases…", 13, muted).apply {
-                    setPadding(0, 0, 0, px(6))
+                val progressText = text("Connecting to GitHub Releases…", 12, muted).apply {
+                    setPadding(0, 0, 0, px(5))
                 }
                 val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                     max = 100
@@ -481,22 +504,33 @@ internal fun BridgeActivity.showUpdateSheet(update: AppUpdateInfo) {
                     launchApkInstaller(downloaded)
                 }
             }
-            actionHost.addView(installBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(52)).apply { bottomMargin = px(8) })
+            actionHost.addView(installBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, primaryBtnHeight).apply { bottomMargin = px(8) })
         } else {
             actionHost.addView(button("Open GitHub Release", emphasis = true) {
                 popup.dismiss()
                 openLink(update.htmlUrl)
-            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(52)).apply { bottomMargin = px(8) })
+            }.apply {
+                minHeight = primaryBtnHeight
+                minimumHeight = primaryBtnHeight
+            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, primaryBtnHeight).apply { bottomMargin = px(8) })
         }
 
         val secondary = row()
         secondary.addView(button("GitHub page") {
             popup.dismiss()
             openLink(update.htmlUrl)
-        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        }.apply {
+            minHeight = secondaryBtnHeight
+            minimumHeight = secondaryBtnHeight
+            setPadding(px(12), 0, px(12), 0)
+        }, LinearLayout.LayoutParams(0, secondaryBtnHeight, 1f))
         secondary.addView(button("Later") {
             popup.dismiss()
-        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(8) })
-        actionHost.addView(secondary, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+        }.apply {
+            minHeight = secondaryBtnHeight
+            minimumHeight = secondaryBtnHeight
+            setPadding(px(12), 0, px(12), 0)
+        }, LinearLayout.LayoutParams(0, secondaryBtnHeight, 1f).apply { marginStart = px(8) })
+        actionHost.addView(secondary, LinearLayout.LayoutParams(BridgeActivity.MATCH, secondaryBtnHeight))
     }
 }
