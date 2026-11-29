@@ -71,6 +71,7 @@ internal fun BridgeActivity.packageOptions(item: InstalledPackage) {
     val tv = connection ?: return
     val pinned = pinnedPackages(tv).contains(id)
     val title = displayName(id)
+    val category = categorizePackage(id, item.system)
     val catalogNote = runCatching {
         tallyInstalledPackages(setOf(id), cleanupCatalog().profiles)[id]?.commonNote
     }.getOrNull()
@@ -78,6 +79,9 @@ internal fun BridgeActivity.packageOptions(item: InstalledPackage) {
 
     val popup = Dialog(this, dialogTheme)
     popup.requestWindowFeature(Window.FEATURE_NO_TITLE)
+    val compactViewport = resources.configuration.screenHeightDp < 700
+    val topPad = px(if (compactViewport) 12 else 14)
+    val bottomPad = px(if (compactViewport) 16 else 20)
 
     val sheet = column().apply {
         val r = px(22).toFloat()
@@ -86,10 +90,10 @@ internal fun BridgeActivity.packageOptions(item: InstalledPackage) {
             cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             if (dark) setStroke(px(1), edge)
         }
-        setPadding(px(20), px(14), px(20), px(20))
+        setPadding(px(20), topPad, px(20), bottomPad)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
             val nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
-            view.setPadding(px(20), px(14), px(20), px(20) + nav.bottom)
+            view.setPadding(px(20), topPad, px(20), bottomPad + nav.bottom)
             insets
         }
     }
@@ -97,20 +101,20 @@ internal fun BridgeActivity.packageOptions(item: InstalledPackage) {
     val handle = View(this).apply { background = card(dim, 5, false) }
     sheet.addView(handle, LinearLayout.LayoutParams(px(36), px(4)).apply {
         gravity = Gravity.CENTER_HORIZONTAL
-        bottomMargin = px(14)
+        bottomMargin = px(if (compactViewport) 10 else 14)
     })
 
     val body = column()
 
-    // 1. A4 TV Bridge App Identity Header (monogram badge + name + monospace package + status pill)
+    // 1. A4 TV Bridge App Identity Header (monogram badge + name + category & monospace package + status pill)
     val headerRow = row()
     headerRow.addView(appBadge(id), LinearLayout.LayoutParams(px(42), px(42)).apply { marginEnd = px(12) })
     val titleCol = column().apply {
-        addView(text(title, 20, bold = true).apply {
+        addView(text(title, if (compactViewport) 18 else 20, bold = true).apply {
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
         })
-        addView(text(id, 11, if (dark) accent else muted).apply {
+        addView(text("${category.label} · $id", 11, if (dark) accent else muted).apply {
             typeface = monoTypeface
             setPadding(0, px(2), 0, 0)
             isSingleLine = true
@@ -347,6 +351,7 @@ internal fun BridgeActivity.packageOptions(item: InstalledPackage) {
         toggleMore.contentDescription = toggleText.text
         moreCard.visibility = if (expanded) View.VISIBLE else View.GONE
         gotItBtn.visibility = if (expanded) View.GONE else View.VISIBLE
+        sheet.requestLayout()
     }
 
     body.addView(toggleMore, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -359,13 +364,7 @@ internal fun BridgeActivity.packageOptions(item: InstalledPackage) {
         topMargin = px(4)
     })
 
-    val maxBodyHeight = px((resources.configuration.screenHeightDp * 0.78f).toInt().coerceAtLeast(320))
-    val scroller = ScrollView(this).apply {
-        isVerticalScrollBarEnabled = false
-        isHorizontalScrollBarEnabled = false
-        addView(body)
-    }
-    sheet.addView(scroller, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+    attachSheetBody(sheet, body)
 
     popup.setContentView(sheet)
     popup.show()
@@ -381,16 +380,5 @@ internal fun BridgeActivity.packageOptions(item: InstalledPackage) {
         setGravity(Gravity.BOTTOM)
         val sheetWidth = if (resources.configuration.screenWidthDp >= 640) px(600) else BridgeActivity.MATCH
         setLayout(sheetWidth, BridgeActivity.WRAP)
-    }
-
-    sheet.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-        val params = scroller.layoutParams
-        if (body.measuredHeight > maxBodyHeight && params.height != maxBodyHeight) {
-            params.height = maxBodyHeight
-            scroller.layoutParams = params
-        } else if (body.measuredHeight <= maxBodyHeight && params.height != BridgeActivity.WRAP) {
-            params.height = BridgeActivity.WRAP
-            scroller.layoutParams = params
-        }
     }
 }

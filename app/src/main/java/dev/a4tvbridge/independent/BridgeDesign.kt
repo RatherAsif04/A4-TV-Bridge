@@ -73,33 +73,45 @@ internal fun BridgeActivity.sectionLabel(title: String, actionLabel: String? = n
     }
 
 internal fun BridgeActivity.tile(tile: Tile): View = row().apply {
+    val compactWidth = resources.configuration.screenWidthDp < 360
     val surfaceBg = card(if (tile.selected) tint else field, corner).apply {
         if (tile.selected) setStroke(px(1), accent)
     }
     background = interactiveBackground(surfaceBg, radius = corner)
-    minimumHeight = px(64)
-    setPadding(px(13), px(12), px(12), px(12))
+    minimumHeight = px(if (compactWidth) 58 else 64)
+    val padH = px(if (compactWidth) 10 else 13)
+    val padV = px(if (compactWidth) 10 else 12)
+    setPadding(padH, padV, padH, padV)
     val iconColor = when (tile.icon) {
         Mark.REMOTE, Mark.SHELL, Mark.VIDEO, Mark.SHIELD -> purple
         Mark.FOLDER, Mark.UPLOAD, Mark.HOME -> orange
         Mark.CHECK, Mark.RESTORE -> green
         else -> accent
     }
+    val badgeSize = px(if (compactWidth) 32 else 36)
     val iconBadge = FrameLayout(this@tile).apply {
         val badgeBg = if (dark) 0xFF0C1A28.toInt() else 0xFFF1F5F9.toInt()
         background = card(badgeBg, 10, outlined = false).apply {
             setStroke(px(1), if (tile.selected) accent else edge)
         }
-        addView(Glyph(this@tile, tile.icon, iconColor, 18), FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+        val glyphDp = if (compactWidth) 16 else 18
+        addView(Glyph(this@tile, tile.icon, iconColor, glyphDp), FrameLayout.LayoutParams(px(glyphDp + 2), px(glyphDp + 2), Gravity.CENTER))
     }
-    addView(iconBadge, LinearLayout.LayoutParams(px(36), px(36)))
+    addView(iconBadge, LinearLayout.LayoutParams(badgeSize, badgeSize))
     val copy = column().apply {
-        addView(text(tile.title, 15, bold = true))
+        addView(text(tile.title, if (compactWidth) 14 else 15, bold = true).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
         if (tile.detail.isNotBlank()) {
-            addView(text(tile.detail, 12, muted).apply { setPadding(0, px(2), 0, 0) })
+            addView(text(tile.detail, if (compactWidth) 11 else 12, muted).apply {
+                setPadding(0, px(2), 0, 0)
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
         }
     }
-    addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(12) })
+    addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(if (compactWidth) 9 else 12) })
     addView(text("›", 19, dim, bold = true).apply { setPadding(px(4), 0, 0, 0) })
     isFocusable = true
     isClickable = true
@@ -115,14 +127,19 @@ internal fun BridgeActivity.tile(tile: Tile): View = row().apply {
 }
 
 internal fun BridgeActivity.tiles(parent: LinearLayout, columns: Int = 2, vararg items: Tile, gap: Int = 10) {
+    val colGap = px(if (resources.configuration.screenWidthDp < 360) 8 else 10)
     for (chunk in items.toList().chunked(columns)) {
         val strip = row()
         for ((index, item) in chunk.withIndex()) {
             strip.addView(tile(item), LinearLayout.LayoutParams(0, BridgeActivity.MATCH, 1f).apply {
-                if (index > 0) marginStart = px(10)
+                if (index > 0) marginStart = colGap
             })
         }
-        repeat(columns - chunk.size) { strip.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
+        repeat(columns - chunk.size) {
+            strip.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
+                if (chunk.isNotEmpty()) marginStart = colGap
+            })
+        }
         parent.addView(strip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(gap) })
     }
 }
@@ -282,10 +299,7 @@ internal fun BridgeActivity.attachSheetBody(frame: LinearLayout, body: LinearLay
         isHorizontalScrollBarEnabled = false
         addView(body)
     }
-    // Use weight = 1f with height = 0 so LinearLayout automatically allocates remaining viewport height
-    // to the ScrollView and never clips footer buttons below it on any display aspect ratio.
-    // On layout, also cap the ScrollView so the sheet wraps snugly when content is short and never exceeds 86% screen height.
-    val initialMax = (resources.displayMetrics.heightPixels * 0.56f).toInt().coerceAtLeast(px(140))
+    val initialMax = (resources.displayMetrics.heightPixels * 0.56f).toInt().coerceAtLeast(px(120))
     val maxWidthPx = if (resources.configuration.screenWidthDp >= 680) px(560) else (resources.displayMetrics.widthPixels - px(40))
     body.measure(
         View.MeasureSpec.makeMeasureSpec(maxWidthPx.coerceAtLeast(1), View.MeasureSpec.EXACTLY),
@@ -305,7 +319,11 @@ internal fun BridgeActivity.attachSheetBody(frame: LinearLayout, body: LinearLay
             ratio < 2.05f -> 0.85f
             else -> 0.82f
         }
-        val maxSheetHeight = (screenH * maxSheetFraction).toInt()
+        val rootInsets = androidx.core.view.ViewCompat.getRootWindowInsets(frame)
+        val statusInset = rootInsets?.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars())?.top ?: 0
+        val imeInset = rootInsets?.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())?.bottom ?: 0
+        val usableScreenH = (screenH - statusInset - imeInset).coerceAtLeast(px(260))
+        val maxSheetHeight = (usableScreenH * maxSheetFraction).toInt()
         var nonScrollerHeight = frame.paddingTop + frame.paddingBottom
         for (i in 0 until frame.childCount) {
             val child = frame.getChildAt(i)
@@ -314,7 +332,12 @@ internal fun BridgeActivity.attachSheetBody(frame: LinearLayout, body: LinearLay
             val margins = (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
             nonScrollerHeight += child.measuredHeight + margins
         }
-        val availableForScroll = (maxSheetHeight - nonScrollerHeight).coerceAtLeast(px(110))
+        val contentWidth = (scroller.width.takeIf { it > 0 } ?: maxWidthPx).coerceAtLeast(1)
+        body.measure(
+            View.MeasureSpec.makeMeasureSpec(contentWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val availableForScroll = (maxSheetHeight - nonScrollerHeight).coerceAtLeast(px(96))
         val targetHeight = minOf(body.measuredHeight, availableForScroll)
         val params = scroller.layoutParams as LinearLayout.LayoutParams
         if (kotlin.math.abs(params.height - targetHeight) > 2) {

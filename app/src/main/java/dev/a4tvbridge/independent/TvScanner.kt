@@ -157,22 +157,27 @@ internal fun BridgeActivity.tvScannerPage() {
     var scanJob: Job? = null
     var discovery: TvDiscovery? = null
 
-    // 1. Hero Radar & Live Stepper Card
+    // 1. Hero Radar & Live Stepper Card (scales dynamically with display aspect ratio)
+    val compactHeight = resources.configuration.screenHeightDp < 680
+    val compactWidth = resources.configuration.screenWidthDp < 360
+    val radarSize = px(if (compactHeight) 108 else 136)
     val heroCard = outlinedCard(field, radius = 20, stroke = 1).apply {
         gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(px(16), px(18), px(16), px(16))
+        val padH = px(if (compactWidth) 12 else 16)
+        val padV = px(if (compactHeight) 14 else 18)
+        setPadding(padH, padV, padH, px(if (compactHeight) 13 else 16))
     }
     val radar = RadarPulseView(this)
-    heroCard.addView(radar, LinearLayout.LayoutParams(px(136), px(136)).apply {
+    heroCard.addView(radar, LinearLayout.LayoutParams(radarSize, radarSize).apply {
         gravity = Gravity.CENTER_HORIZONTAL
-        bottomMargin = px(10)
+        bottomMargin = px(if (compactHeight) 8 else 10)
     })
-    val heroTitle = text("Scanning local network…", 18, bold = true).apply {
+    val heroTitle = text("Scanning local network…", if (compactHeight) 17 else 18, bold = true).apply {
         gravity = Gravity.CENTER
     }
     val heroSubtitle = text("Searching for Android TV, Google TV & Fire TV", 12, muted).apply {
         gravity = Gravity.CENTER
-        setPadding(0, px(4), 0, px(16))
+        setPadding(0, px(4), 0, px(if (compactHeight) 12 else 16))
     }
     heroCard.addView(heroTitle, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
     heroCard.addView(heroSubtitle, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
@@ -183,14 +188,17 @@ internal fun BridgeActivity.tvScannerPage() {
     val stepLabels = mutableListOf<TextView>()
     val stepLines = mutableListOf<View>()
     val stepNames = listOf("Scan", "Connect", "Approve on TV")
+    val connectorGap = px(if (compactWidth) 5 else 8)
     stepNames.forEachIndexed { idx, label ->
         val item = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        val dotSize = px(if (compactWidth) 8 else 9)
         val dot = View(this).apply { background = rounded(dim, 8) }
-        val txt = text(label, 11, dim, bold = false).apply {
+        val txt = text(label, if (compactWidth) 10 else 11, dim, bold = false).apply {
             isSingleLine = true
-            setPadding(px(5), 0, 0, 0)
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(px(if (compactWidth) 4 else 5), 0, 0, 0)
         }
-        item.addView(dot, LinearLayout.LayoutParams(px(9), px(9)))
+        item.addView(dot, LinearLayout.LayoutParams(dotSize, dotSize))
         item.addView(txt)
         stepDots.add(dot)
         stepLabels.add(txt)
@@ -199,14 +207,14 @@ internal fun BridgeActivity.tvScannerPage() {
             val connector = View(this).apply { setBackgroundColor(edge) }
             stepLines.add(connector)
             stepperRow.addView(connector, LinearLayout.LayoutParams(0, px(1), 1f).apply {
-                marginStart = px(8)
-                marginEnd = px(8)
+                marginStart = connectorGap
+                marginEnd = connectorGap
             })
         }
     }
     heroCard.addView(stepperRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
     content.addView(heroCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-        bottomMargin = px(16)
+        bottomMargin = px(if (compactHeight) 12 else 16)
     })
 
     // 2. Discovered TVs Section Header + Rescan action

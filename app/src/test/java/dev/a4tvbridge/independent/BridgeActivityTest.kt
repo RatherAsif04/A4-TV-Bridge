@@ -480,6 +480,27 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun rendersAppCategoryFilterChipsAndScalesConfirmationSheetDynamically() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            app.apps()
+
+            val views = flatten(app.window.decorView).toList()
+            for (category in AppCategory.entries) {
+                val chip = views.firstOrNull { it.contentDescription == "Filter by ${category.label}" } as? TextView
+                assertNotNull("Expected chip for ${category.label}", chip)
+            }
+
+            val mediaChip = views.first { it.contentDescription == "Filter by Media & Video" } as TextView
+            mediaChip.performClick()
+            assertEquals(AppCategory.MEDIA, app.appsCategoryFilter)
+
+            val updatedTexts = flatten(app.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+            assertTrue(updatedTexts.any { it.startsWith("MEDIA · APPS YOU INSTALLED") })
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

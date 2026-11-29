@@ -713,4 +713,38 @@ class ParsersTest {
         assertTrue(plan.targetHomeLauncherInstalled)
         assertTrue(plan.hasAnySettingsToRestore)
     }
+
+    @Test fun categorizesInstalledAndSystemPackagesAccurately() {
+        // Media & Video
+        assertEquals(AppCategory.MEDIA, categorizePackage("com.liskovsoft.smarttubetv.beta", isSystem = false))
+        assertEquals(AppCategory.MEDIA, categorizePackage("org.jellyfin.androidtv", isSystem = false))
+        assertEquals(AppCategory.MEDIA, categorizePackage("org.xbmc.kodi", isSystem = false))
+        assertEquals(AppCategory.MEDIA, categorizePackage("com.edward.aerialviews", isSystem = false))
+        assertEquals(AppCategory.MEDIA, categorizePackage("com.netflix.ninja", isSystem = true))
+        assertEquals(AppCategory.MEDIA, categorizePackage("com.google.android.youtube.tv", isSystem = true))
+        assertEquals(AppCategory.MEDIA, categorizePackage("com.google.android.apps.mediashell", isSystem = true))
+
+        // Launchers
+        assertEquals(AppCategory.LAUNCHERS, categorizePackage("com.spocky.projengmenu", isSystem = false))
+        assertEquals(AppCategory.LAUNCHERS, categorizePackage("me.efesser.flauncher", isSystem = false))
+        assertEquals(AppCategory.LAUNCHERS, categorizePackage("com.google.android.tvlauncher", isSystem = true))
+        assertEquals(AppCategory.LAUNCHERS, categorizePackage("com.google.android.apps.tv.launcherx", isSystem = true))
+
+        // Games
+        assertEquals(AppCategory.GAMES, categorizePackage("com.nvidia.geforcenow", isSystem = false))
+        assertEquals(AppCategory.GAMES, categorizePackage("com.retroarch.aarch64", isSystem = false))
+        assertEquals(AppCategory.GAMES, categorizePackage("com.studio.arcade.game", isSystem = false))
+
+        // Utilities & Tools
+        assertEquals(AppCategory.TOOLS, categorizePackage("com.lonelycatgames.xplore", isSystem = false))
+        assertEquals(AppCategory.TOOLS, categorizePackage("com.aftvnews.downloader", isSystem = false))
+        assertEquals(AppCategory.TOOLS, categorizePackage("com.wireguard.android", isSystem = false))
+        assertEquals(AppCategory.TOOLS, categorizePackage("com.custom.userutility", isSystem = false))
+
+        // System & OEM
+        assertEquals(AppCategory.SYSTEM, categorizePackage("com.android.systemui", isSystem = true))
+        assertEquals(AppCategory.SYSTEM, categorizePackage("com.android.tv.settings", isSystem = true))
+        assertEquals(AppCategory.SYSTEM, categorizePackage("com.google.android.gms", isSystem = true))
+        assertEquals(AppCategory.SYSTEM, categorizePackage("com.xiaomi.mitv.service", isSystem = true))
+    }
 }

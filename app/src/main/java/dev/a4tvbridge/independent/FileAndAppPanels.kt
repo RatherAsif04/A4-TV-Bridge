@@ -26,6 +26,177 @@ internal enum class AppInstallStatus {
     UPDATE_AVAILABLE
 }
 
+internal enum class AppCategory(val label: String, val badgeLabel: String) {
+    ALL("All", "All"),
+    MEDIA("Media & Video", "Media"),
+    LAUNCHERS("Launchers", "Launcher"),
+    TOOLS("Utilities & Tools", "Utility"),
+    GAMES("Games", "Game"),
+    SYSTEM("System & OEM", "System")
+}
+
+private val KNOWN_LAUNCHER_PACKAGES = setOf(
+    "com.spocky.projengmenu",
+    "me.efesser.flauncher",
+    "ca.dstudio.atvlauncher",
+    "ca.dstudio.atvlauncher.pro",
+    "com.wolf.firelauncher",
+    "com.google.android.tvlauncher",
+    "com.google.android.apps.tv.launcherx",
+    "com.google.android.leanbacklauncher",
+    "com.amazon.tv.launcher",
+    "com.sony.dtv.osat.tvlauncher",
+    "com.mitv.tvhome",
+    "com.hisense.tv.launcher",
+    "com.tcl.tv.launcher"
+)
+
+private val KNOWN_GAME_PACKAGES = setOf(
+    "com.nvidia.geforcenow",
+    "com.valvesoftware.steamlink",
+    "com.limelight",
+    "com.retroarch",
+    "com.retroarch.aarch64",
+    "org.ppsspp.ppsspp",
+    "org.ppsspp.ppssppgold",
+    "org.dolphinemu.dolphinemu",
+    "com.xbox.gamepass",
+    "com.playstation.remoteplay",
+    "com.google.android.play.games"
+)
+
+private val KNOWN_MEDIA_PACKAGES = setOf(
+    "com.liskovsoft.smarttubetv",
+    "com.liskovsoft.smarttubetv.beta",
+    "org.jellyfin.androidtv",
+    "org.xbmc.kodi",
+    "com.edward.aerialviews",
+    "com.netflix.ninja",
+    "com.netflix.mediaclient",
+    "com.google.android.youtube.tv",
+    "com.google.android.youtube.tvmusic",
+    "com.google.android.youtube.tvkids",
+    "com.amazon.amazonvideo.livingroom",
+    "com.amazon.avod",
+    "com.disney.disneyplus",
+    "com.plexapp.android",
+    "org.videolan.vlc",
+    "tv.twitch.android.app",
+    "tv.twitch.android.viewer",
+    "com.spotify.tv.android",
+    "com.stremio.one",
+    "ar.tvplayer.tv",
+    "com.hbo.hbonow",
+    "com.wbd.stream",
+    "com.apple.atve.androidtv.appletv",
+    "com.peacocktv.peacockandroid",
+    "com.hulu.livingroomplus",
+    "com.cbs.ott",
+    "com.crunchyroll.crunchyroid",
+    "com.soundcloud.android",
+    "com.aspiro.tidal",
+    "deezer.android.tv",
+    "com.pandora.android.atv",
+    "tunein.player",
+    "com.dazn",
+    "com.espn.score_center",
+    "tv.emby.embyatv",
+    "com.synology.dsvideo",
+    "com.google.android.backdrop",
+    "com.google.android.apps.mediashell"
+)
+
+private val KNOWN_TOOL_PACKAGES = setOf(
+    "com.lonelycatgames.xplore",
+    "pl.solidexplorer2",
+    "com.ghisler.android.totalcommander",
+    "com.cxinventor.file.explorer",
+    "com.aftvnews.downloader",
+    "com.yablio.sendfilestotv",
+    "com.wireguard.android",
+    "com.tailscale.ipn",
+    "com.nordvpn.android",
+    "com.expressvpn.vpn",
+    "com.surfshark.vpnclient.android",
+    "ch.protonvpn.android",
+    "net.mullvad.mullvadvpn",
+    "org.zwanoo.android.speedtest",
+    "com.analiti.fastest.android",
+    "ru.andr7e.deviceinfohw",
+    "com.finalwire.aida64",
+    "moe.shizuku.privileged.api",
+    "com.teamviewer.quicksupport.market",
+    "com.anydesk.anydeskandroid",
+    "org.mozilla.tv.firefox",
+    "com.brave.browser",
+    "com.cloudmosa.puffinTV",
+    "flar2.homebutton"
+)
+
+internal fun categorizePackage(id: String, isSystem: Boolean = false): AppCategory {
+    val clean = id.trim().lowercase()
+    if (clean.isEmpty()) return if (isSystem) AppCategory.SYSTEM else AppCategory.TOOLS
+
+    // 1. Exact known package catalogs first
+    when (clean) {
+        in KNOWN_LAUNCHER_PACKAGES -> return AppCategory.LAUNCHERS
+        in KNOWN_TOOL_PACKAGES -> return AppCategory.TOOLS
+        in KNOWN_MEDIA_PACKAGES -> return AppCategory.MEDIA
+        in KNOWN_GAME_PACKAGES -> return AppCategory.GAMES
+    }
+
+    // 2. Launchers
+    if (listOf("launcher", "tvhome", "leanbacklauncher", "homescreen", "trebuchet").any { it in clean }) {
+        return AppCategory.LAUNCHERS
+    }
+
+    // 3. Media & Video
+    if (listOf(
+            "smarttube", "jellyfin", "kodi", "aerialviews", "video", "media", "music", "player",
+            "stream", "iptv", "cinema", "movie", "movies", "radio", "podcast", "livechannels",
+            "tuner", "dtv", "youtube", "plex", "vlc", "netflix", "disney", "hulu", "primevideo",
+            "amazonvideo", "spotify", "twitch", "stremio", "tivimate", "emby", "screensaver",
+            "backdrop", "mediashell", "chromecast", "airplay", "dlna", "cast"
+        ).any { it in clean }
+    ) {
+        return AppCategory.MEDIA
+    }
+
+    // 4. Utilities & Tools
+    if (listOf(
+            "file", "explorer", "xplore", "browser", "vpn", "wireguard", "tailscale", "dns", "adguard",
+            "downloader", "sideload", "backup", "ftp", "smb", "terminal", "shell", "adb",
+            "speedtest", "analiti", "benchmark", "cleaner", "monitor", "buttonmapper",
+            "keymapper", "mouse", "shizuku", "aida64"
+        ).any { it in clean }
+    ) {
+        return AppCategory.TOOLS
+    }
+
+    // 5. Games
+    val segments = clean.split('.', '_', '-')
+    if (segments.any { it in setOf("game", "games", "gaming", "emulator", "arcade", "retroarch", "ppsspp", "dolphinemu", "steamlink", "geforcenow") } ||
+        listOf("emulator", "arcade", "retroarch", "ppsspp", "dolphinemu", "steamlink", "geforcenow").any { it in clean }
+    ) {
+        return AppCategory.GAMES
+    }
+
+    val looksLikeCoreSystem = clean == "android" ||
+        clean.startsWith("com.android.") ||
+        clean.startsWith("android.") ||
+        clean.startsWith("com.google.android.gms") ||
+        clean.startsWith("com.google.android.gsf") ||
+        clean.startsWith("com.google.android.ext.") ||
+        clean.startsWith("com.google.android.tungsten") ||
+        clean.startsWith("com.google.android.katniss") ||
+        listOf("systemui", "settings", "bluetooth", "inputmethod", "keyboard", "vending", "packageinstaller", "provider", "overlay", "auto_generated_rro", "telemetry", "ota", "firmware").any { it in clean }
+
+    return when {
+        isSystem || looksLikeCoreSystem -> AppCategory.SYSTEM
+        else -> AppCategory.TOOLS
+    }
+}
+
 internal fun BridgeActivity.fileManager() {
     val current = folder
     enablePullToRefresh { refresh() }
@@ -272,6 +443,12 @@ internal fun BridgeActivity.apps() {
         background = card(field, 14, outlined = true)
         setPadding(px(14), px(12), px(14), px(12))
     }
+    val categoryRow = row()
+    val categoryScroll = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(categoryRow)
+    }
+
     val countLabel = text("", 12, dim, bold = true).apply {
         letterSpacing = 0.07f
     }
@@ -289,7 +466,7 @@ internal fun BridgeActivity.apps() {
         visibility = View.GONE
     }
     val headerRow = row().apply {
-        setPadding(0, px(6), 0, px(2))
+        setPadding(0, px(4), 0, px(2))
         addView(countLabel, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
         addView(selectAllAppsBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
         addView(selectModeBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
@@ -303,6 +480,7 @@ internal fun BridgeActivity.apps() {
     val list = column()
     val modes = arrayOf("Installed", "Built-in", "Running")
     var activeMode = appsFilterTab.coerceIn(0, 2)
+    var activeCategory = appsCategoryFilter
     var showAllEntries = false
     var selectionMode = false
     val selectedPackageIds = LinkedHashSet<String>()
@@ -324,15 +502,69 @@ internal fun BridgeActivity.apps() {
 
     lateinit var display: () -> Unit
 
-    fun currentMatchingApps(): List<InstalledPackage> {
+    fun appsMatchingModeAndQuery(): List<InstalledPackage> {
         val pattern = query.text.toString().trim()
         return installedApps.asSequence().filter { item ->
-            (item.id.contains(pattern, true) || displayName(item.id).contains(pattern, true)) && when (activeMode) {
+            val cat = categorizePackage(item.id, item.system)
+            val matchesText = pattern.isEmpty() ||
+                item.id.contains(pattern, true) ||
+                displayName(item.id).contains(pattern, true) ||
+                cat.label.contains(pattern, true)
+            matchesText && when (activeMode) {
                 0 -> !item.system
                 1 -> item.system
                 else -> item.id in running
             }
         }.toList()
+    }
+
+    fun currentMatchingApps(): List<InstalledPackage> {
+        val base = appsMatchingModeAndQuery()
+        return if (activeCategory == AppCategory.ALL) {
+            base
+        } else {
+            base.filter { categorizePackage(it.id, it.system) == activeCategory }
+        }
+    }
+
+    fun renderCategoryChips(baseList: List<InstalledPackage>) {
+        categoryRow.removeAllViews()
+        val countsByCat = baseList.groupingBy { categorizePackage(it.id, it.system) }.eachCount()
+        AppCategory.entries.forEachIndexed { idx, cat ->
+            val count = if (cat == AppCategory.ALL) baseList.size else (countsByCat[cat] ?: 0)
+            val activeCat = activeCategory == cat
+            val chipLabel = if (installedApps.isNotEmpty()) "${cat.label} ($count)" else cat.label
+            val chip = text(chipLabel, 12, if (activeCat) Color.WHITE else ink, bold = true).apply {
+                background = interactiveBackground(
+                    if (activeCat) {
+                        card(accentPill, 12, outlined = false).apply {
+                            if (dark) setStroke(px(1), accent)
+                        }
+                    } else {
+                        card(field, 12, outlined = true)
+                    },
+                    focusFill = if (activeCat) accentPill else tint,
+                    radius = 12
+                )
+                minHeight = px(40)
+                minimumHeight = px(40)
+                gravity = Gravity.CENTER
+                setPadding(px(12), 0, px(12), 0)
+                isClickable = true
+                isFocusable = true
+                isSelected = activeCat
+                contentDescription = "Filter by ${cat.label}"
+                setOnClickListener {
+                    activeCategory = cat
+                    appsCategoryFilter = cat
+                    showAllEntries = false
+                    display()
+                }
+            }
+            categoryRow.addView(chip, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)).apply {
+                if (idx > 0) marginStart = px(7)
+            })
+        }
     }
 
     selectModeBtn.setOnClickListener {
@@ -371,19 +603,26 @@ internal fun BridgeActivity.apps() {
             selectionMode = false
             selectedPackageIds.clear()
         }
-        val matching = currentMatchingApps()
+        val baseMatching = appsMatchingModeAndQuery()
+        renderCategoryChips(baseMatching)
+        val matching = if (activeCategory == AppCategory.ALL) {
+            baseMatching
+        } else {
+            baseMatching.filter { categorizePackage(it.id, it.system) == activeCategory }
+        }
         val userAppIds = installedApps.asSequence().filter { !it.system }.mapTo(HashSet()) { it.id }
         selectedPackageIds.retainAll(userAppIds)
 
         val selectedCount = selectedPackageIds.size
+        val catPrefix = if (activeCategory == AppCategory.ALL) "" else "${activeCategory.badgeLabel.uppercase()} · "
         countLabel.text = when (activeMode) {
             0 -> if (selectionMode && selectedCount > 0) {
-                "APPS YOU INSTALLED ($selectedCount/${matching.size} SELECTED)"
+                "${catPrefix}APPS YOU INSTALLED ($selectedCount/${matching.size} SELECTED)"
             } else {
-                "APPS YOU INSTALLED (${matching.size})"
+                "${catPrefix}APPS YOU INSTALLED (${matching.size})"
             }
-            1 -> "BUILT-IN TV APPS (${matching.size})"
-            else -> "RUNNING APPS (${matching.size})"
+            1 -> "${catPrefix}BUILT-IN TV APPS (${matching.size})"
+            else -> "${catPrefix}RUNNING APPS (${matching.size})"
         }
 
         if (activeMode == 0) {
@@ -410,10 +649,15 @@ internal fun BridgeActivity.apps() {
 
         if (matching.isEmpty()) {
             list.addView(outlinedCard(field, radius = 16, stroke = 1).apply {
-                addView(text(if (pattern.isNotBlank()) "No apps match \"$pattern\"." else "No apps in this category.", 14, muted))
+                val emptyText = when {
+                    pattern.isNotBlank() -> "No apps match \"$pattern\"."
+                    activeCategory != AppCategory.ALL -> "No ${activeCategory.label.lowercase()} apps in this view."
+                    else -> "No apps in this category."
+                }
+                addView(text(emptyText, 14, muted))
             })
         } else {
-            val visible = if (showAllEntries || pattern.isNotBlank() || matching.size <= APPS_INITIAL_RENDER_LIMIT) {
+            val visible = if (showAllEntries || pattern.isNotBlank() || activeCategory != AppCategory.ALL || matching.size <= APPS_INITIAL_RENDER_LIMIT) {
                 matching
             } else {
                 matching.take(APPS_INITIAL_RENDER_LIMIT)
@@ -421,7 +665,8 @@ internal fun BridgeActivity.apps() {
             for (app in visible) {
                 val status = if (!app.enabled) "Off" else if (app.id in running) "Running" else ""
                 val nickname = displayName(app.id)
-                val detail = listOf(app.id, status).filter(String::isNotEmpty).joinToString(" · ")
+                val catBadge = categorizePackage(app.id, app.system).badgeLabel
+                val detail = listOf(catBadge, app.id, status).filter(String::isNotEmpty).joinToString(" · ")
                 val checked = selectionMode && !app.system && app.id in selectedPackageIds
                 val rowBg = card(field, corner, outlined = false).apply {
                     setStroke(px(1), if (checked) accent else edge)
@@ -474,7 +719,10 @@ internal fun BridgeActivity.apps() {
                 }
                 entry.addView(appBadge(app.id), LinearLayout.LayoutParams(px(36), px(36)))
                 val copy = column().apply {
-                    addView(text(nickname, 15, bold = true))
+                    addView(text(nickname, 15, bold = true).apply {
+                        isSingleLine = true
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
                     addView(text(detail, 11, muted).apply {
                         typeface = monoTypeface
                         isSingleLine = true
@@ -530,7 +778,8 @@ internal fun BridgeActivity.apps() {
     tabButtons.forEach { tabStrip.addView(it, LinearLayout.LayoutParams(0, px(40), 1f)) }
     styleTabs()
     content.addView(tabStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { bottomMargin = px(10) })
-    content.addView(query, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+    content.addView(query, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
+    content.addView(categoryScroll, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(2) })
     content.addView(headerRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
     content.addView(batchUninstallBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)).apply {
         bottomMargin = px(10)

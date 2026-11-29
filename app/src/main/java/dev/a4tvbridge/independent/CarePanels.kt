@@ -931,14 +931,6 @@ internal fun BridgeActivity.cleanup() {
             area.addView(filter, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
             val results = column()
-            val scroller = ScrollView(this).apply {
-                isVerticalScrollBarEnabled = false
-                isHorizontalScrollBarEnabled = false
-                addView(results)
-            }
-            val maxHeight = px((resources.configuration.screenHeightDp - 320).coerceAtLeast(180))
-            area.addView(scroller, LinearLayout.LayoutParams(BridgeActivity.MATCH, maxHeight))
-
             fun renderMatches(query: String) {
                 results.removeAllViews()
                 val q = query.trim().lowercase()
@@ -953,6 +945,7 @@ internal fun BridgeActivity.cleanup() {
                 }
                 if (shown.isEmpty()) {
                     results.addView(text("No CleanYourTV profiles match \"$query\".", 14, muted).apply { setPadding(0, px(8), 0, px(8)) })
+                    area.requestLayout()
                     return
                 }
                 for (name in shown) {
@@ -965,14 +958,17 @@ internal fun BridgeActivity.cleanup() {
                         onPicked()
                     }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
                 }
+                area.requestLayout()
             }
+
+            renderMatches("")
+            attachSheetBody(area, results)
 
             filter.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = renderMatches(s.toString())
                 override fun afterTextChanged(s: Editable?) = Unit
             })
-            renderMatches("")
         }
     }
 

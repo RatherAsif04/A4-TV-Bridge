@@ -77,6 +77,7 @@ class BridgeActivity : Activity() {
     private val shellHistory = ArrayDeque<String>()
     internal var appsSearchQuery = ""
     internal var appsFilterTab = 0
+    internal var appsCategoryFilter: AppCategory = AppCategory.ALL
     internal var remoteDraftText = ""
     internal var importedBackupSnapshot: TvBackupSnapshot? = null
     internal var importedBackupName: String? = null
@@ -434,18 +435,24 @@ class BridgeActivity : Activity() {
                 addHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
             }
             page in primaryPanels -> {
+                val narrowHeader = resources.configuration.screenWidthDp < 360
+                val markSize = px(if (narrowHeader) 32 else 36)
                 header.addView(ImageView(this).apply {
                     setImageResource(R.drawable.a4_mark)
                     contentDescription = getString(R.string.app_name)
-                }, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(10) })
+                }, LinearLayout.LayoutParams(markSize, markSize).apply { marginEnd = px(if (narrowHeader) 8 else 10) })
                 val brandCol = column().apply {
-                    addView(text(getString(R.string.app_name), 18, bold = true))
+                    addView(text(getString(R.string.app_name), if (narrowHeader) 16 else 18, bold = true).apply {
+                        isSingleLine = true
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
                     addView(text("v${BuildConfig.VERSION_NAME}", 11, muted).apply {
                         typeface = monoTypeface
                         setPadding(0, px(1), 0, 0)
+                        isSingleLine = true
                     })
                 }
-                header.addView(brandCol, LinearLayout.LayoutParams(0, WRAP, 1f))
+                header.addView(brandCol, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = px(4) })
                 if (connection != null) {
                     val chip = row().apply {
                         background = RippleDrawable(
@@ -454,10 +461,13 @@ class BridgeActivity : Activity() {
                             null
                         )
                         minimumHeight = px(38)
-                        setPadding(px(11), px(6), px(12), px(6))
+                        val padH = px(if (narrowHeader) 9 else 11)
+                        setPadding(padH, px(6), padH, px(6))
                         val dot = View(this@BridgeActivity).apply { background = rounded(greenStroke, 8) }
-                        addView(dot, LinearLayout.LayoutParams(px(7), px(7)).apply { marginEnd = px(6) })
-                        addView(text(getString(R.string.status_connected), 12, successInk, bold = true))
+                        addView(dot, LinearLayout.LayoutParams(px(7), px(7)).apply { marginEnd = px(if (narrowHeader) 5 else 6) })
+                        addView(text(getString(R.string.status_connected), if (narrowHeader) 11 else 12, successInk, bold = true).apply {
+                            isSingleLine = true
+                        })
                         isClickable = true
                         isFocusable = true
                         contentDescription = "Connected TV options"
@@ -465,7 +475,7 @@ class BridgeActivity : Activity() {
                             choose("Change TV", listOf("Choose another TV" to { connectionPicker() }, "Disconnect" to { disconnect() }))
                         }
                     }
-                    header.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(4) })
+                    header.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(2) })
                 }
                 addHeaderAction(Mark.SETTINGS, "Appearance") { show(Panel.APPEARANCE) }
                 addHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
@@ -729,6 +739,7 @@ class BridgeActivity : Activity() {
                 shellOutput = ""
                 shellHistory.clear()
                 appsSearchQuery = ""
+                appsCategoryFilter = AppCategory.ALL
                 remoteDraftText = ""
             }
             if (previous != null) scope.launch(Dispatchers.IO) { previous.close() }
@@ -759,6 +770,7 @@ class BridgeActivity : Activity() {
         shellOutput = ""
         shellHistory.clear()
         appsSearchQuery = ""
+        appsCategoryFilter = AppCategory.ALL
         remoteDraftText = ""
         if (previous != null) {
             triggerConnectionHaptic(ConnectionHapticEvent.LOST)
@@ -817,7 +829,8 @@ class BridgeActivity : Activity() {
                     "${recSettings.resolution.label} · ${recSettings.bitrateMbps} Mbps"
                 }
             }
-            tiles(area, 2,
+            val body = column()
+            tiles(body, 2,
                 Tile("Remote", Mark.REMOTE, selected = !recSnap.active) { open { show(Panel.REMOTE) } },
                 Tile("Screen Mirror", Mark.MIRROR) { open { show(Panel.MIRROR) } },
                 Tile("Screenshot", Mark.CAMERA) { open(::saveScreenshot) },
@@ -829,6 +842,7 @@ class BridgeActivity : Activity() {
                     longClick = { open(::openScreenRecordSettings) }
                 ) { open(::handleScreenRecordTap) }
             )
+            attachSheetBody(area, body)
         }
     }
 
@@ -1188,24 +1202,27 @@ class BridgeActivity : Activity() {
 
     internal fun confirm(title: String, description: String, action: () -> Unit) {
         showSheet(title, closeIcon = false) { popup, frame ->
+            val body = column()
             val noteBox = text(description, 14, muted).apply {
                 background = card(surfaceElevated, 16, outlined = true)
                 setLineSpacing(px(3).toFloat(), 1f)
                 setPadding(px(14), px(13), px(14), px(13))
             }
-            frame.addView(noteBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(16) })
+            body.addView(noteBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(12) })
+            attachSheetBody(frame, body)
             val btnRow = row()
             btnRow.addView(button(getString(R.string.action_cancel)) { popup.dismiss() }, LinearLayout.LayoutParams(0, px(50), 1f))
             btnRow.addView(button(getString(R.string.action_confirm), emphasis = true) {
                 popup.dismiss()
                 action()
             }, LinearLayout.LayoutParams(0, px(50), 1.25f).apply { marginStart = px(10) })
-            frame.addView(btnRow, LinearLayout.LayoutParams(MATCH, WRAP))
+            frame.addView(btnRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(4) })
         }
     }
 
     internal fun ask(title: String, initial: String = "", action: (String) -> Unit) {
         showSheet(title, closeIcon = false) { popup, frame ->
+            val body = column()
             val value = input(title).apply {
                 setSingleLine()
                 setText(initial)
@@ -1213,14 +1230,15 @@ class BridgeActivity : Activity() {
                 background = inputBackground(surfaceElevated, 14)
                 setPadding(px(14), px(13), px(14), px(13))
             }
-            frame.addView(value, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(16) })
+            body.addView(value, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(12) })
+            attachSheetBody(frame, body)
             val btnRow = row()
             btnRow.addView(button(getString(R.string.action_cancel)) { popup.dismiss() }, LinearLayout.LayoutParams(0, px(50), 1f))
             btnRow.addView(button(getString(R.string.action_apply), emphasis = true) {
                 popup.dismiss()
                 action(value.text.toString())
             }, LinearLayout.LayoutParams(0, px(50), 1.25f).apply { marginStart = px(10) })
-            frame.addView(btnRow, LinearLayout.LayoutParams(MATCH, WRAP))
+            frame.addView(btnRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(4) })
         }
     }
 
