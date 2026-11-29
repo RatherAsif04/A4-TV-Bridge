@@ -106,9 +106,9 @@ class BridgeActivityTest {
         }
     }
 
-    @Test fun supportsDarkLightSystemAppearanceAndVersion145() {
-        assertEquals("1.4.5", BuildConfig.VERSION_NAME)
-        assertEquals(16, BuildConfig.VERSION_CODE)
+    @Test fun supportsDarkLightSystemAppearanceAndVersion147() {
+        assertEquals("1.4.7", BuildConfig.VERSION_NAME)
+        assertEquals(18, BuildConfig.VERSION_CODE)
         assertEquals(Appearance.DARK, Appearance.read("AMOLED"))
         val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
         controller.use {

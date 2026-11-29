@@ -1,6 +1,6 @@
-# A4 TV Bridge — Complete Feature Reference (v1.4.5)
+# A4 TV Bridge — Complete Feature Reference (v1.4.7)
 
-This document describes every screen, safety mechanism, and technical capability included in **A4 TV Bridge (`v1.4.5`)**.
+This document describes every screen, safety mechanism, and technical capability included in **A4 TV Bridge (`v1.4.7`)**.
 
 ---
 

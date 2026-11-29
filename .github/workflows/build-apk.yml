@@ -159,21 +159,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v${APP_VERSION}"
-          TITLE="A4 TV Bridge ${APP_VERSION} (Screen Record Settings, Adaptive Remote, Pull-to-Refresh & Connection Haptics)"
+          TITLE="A4 TV Bridge ${APP_VERSION} (TV Setup Backup & Restore, Verified 1-Click App States, Screen Record Studio & Slimmer APK)"
           if [ "${SIGNED_RELEASE:-false}" = "true" ]; then
             INSTALL_NOTE="> **Public install:** Download and install \`A4-TV-Bridge-${APP_VERSION}-release.apk\` directly on Android phones or tablets (signed with the official release keystore). Existing users can also update in one tap via **About → Check for updates**. Debug APKs remain available under the GitHub Actions workflow artifacts."
           else
             INSTALL_NOTE="> **Install note:** Install \`A4-TV-Bridge-${APP_VERSION}-debug.apk\` directly on Android phones/tablets for testing, or add your signing secrets (\`SIGNING_KEY_BASE64\`, \`SIGNING_KEY_ALIAS\`, \`SIGNING_STORE_PASSWORD\`, \`SIGNING_KEY_PASSWORD\`) in repository Settings to auto-sign the public release APK."
           fi
           NOTES=$(cat <<EOF
-          ## A4 TV Bridge ${APP_VERSION} — Screen Record, Adaptive Remote, Pull-to-Refresh & Haptics
+          ## A4 TV Bridge ${APP_VERSION} — Public Open-Source Release
           Authored and licensed under **RatherAsif04 (MIT License)**. Built automatically from source via GitHub Actions.
 
           ### What's New in ${APP_VERSION}
-          - **Screen Record Settings & Ongoing Notification**: Added an A4-themed Screen Record settings sheet (one-tap recording toggle, **Save to Phone** / **Keep on TV** modes, resolution limit, time limit, and **2–20 Mbps** bitrate slider) plus a foreground **Screen Recording Active** notification with a live timer and **Stop & Save** action.
-          - **Dynamic Viewport-Fitting Remote Control**: Refactored the Remote Control layout to dynamically scale heights, gaps, and D-Pad proportions to fit cleanly on one screen across compact (\`16:9\`) and tall (\`19.5:9\` / \`20:9+\`) phone display ratios without clipping.
-          - **Swipe-Down Pull-to-Refresh**: Removed the manual **Refresh** button from **Apps** and added a smooth A4-themed swipe-down pull-to-refresh gesture on **Apps** and **File Manager**.
-          - **Tactile Connection Haptics & Live Drop Detection**: Added distinct tactile haptic feedback when a TV connection is established or lost, with automatic live socket-drop detection across polling, remote input, tasks, and screen recording.
+          - **TV Setup Backup & Restore (JSON)**: Export your installed user apps (versions, enabled states, runtime permissions, installer source, and Remote shortcut pins) plus TV settings (UI animation scales, Private DNS, active & preferred launcher, custom TV name, and disabled bloatware packages) to a portable \`.json\` file on your phone, and restore your entire setup after a TV factory reset.
+          - **Live 1-Click Verified TV App States**: Accurately checks installed TV package versions against official GitHub Releases to display **Install**, **Installed** (with 1-tap launch/reinstall), or **Update**.
+          - **Screen Record Studio & Ongoing Notification**: Configure one-tap recording, **Save to Phone** / **Keep on TV** modes, resolution limit, time limit, and **2–20 Mbps** bitrate, paired with a live foreground notification and **Stop & Save** action.
+          - **Adaptive Remote, Pull-to-Refresh & Connection Haptics**: Dynamic viewport-fitting Remote Control across all phone aspect ratios, swipe-down pull-to-refresh on **Apps** and **File Manager**, and tactile connection haptics with live socket-drop detection.
+          - **Slimmer APK & Real App Documentation**: Consolidated duplicate license assets, optimized bundled drawables to reduce APK size, and updated the repository documentation with 10 real device screenshots.
 
           Debloat app lists and safety rules are based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) (MIT License, snapshot \`be60870\`).
 

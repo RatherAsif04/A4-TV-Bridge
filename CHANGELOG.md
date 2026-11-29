@@ -4,15 +4,23 @@ All notable changes to **A4 TV Bridge** (`dev.a4tvbridge.app`) are documented in
 
 ---
 
+## [v1.4.7]
+
+### Added & Refined for Public Release
+- **TV Setup Backup & Restore (JSON)**: Added **Backup & Restore** (under **TV Care** and **Dashboard → More tools**) to export installed user apps (versions, enabled states, runtime permissions, installer source, and Remote shortcut pins) plus TV settings (animation scales, Private DNS, active/preferred launcher, custom TV name, and disabled bloatware packages) to a validated `.json` file via Android's Storage Access Framework, and import it after a TV reset to preview changes, safely re-disable bloatware with CleanYourTV Safety Guards, restore settings/permissions/pins, and reinstall missing apps via 1-Click Install, Google Play on TV, or APK sideloading.
+- **Accurate 1-Click Verified App States**: Queries live installed TV package versions via ADB and compares them against official GitHub Releases, displaying **"Install"** when not installed, **"Installed"** (with 1-tap TV launch or reinstall) when up to date, and **"Update"** when a newer release is available.
+- **APK Size Optimization & Asset Cleanup**: Consolidated 6 duplicate Apache-2.0 license files into a single shared `apache-2.0.txt` asset, removed the unused `wireless-pairing.txt` file, optimized `res/drawable-nodpi/` images (`a4_mark.webp` and `a4_tv.png`), and removed legacy `assets/profiles/*.txt` fallback code.
+- **Real App Documentation & Gallery**: Replaced all synthetic mockups in `docs/screenshots/` with 10 real high-DPI app screenshots and updated `README.md`, `docs/FEATURES.md`, and `docs/USAGE.md` for `v1.4.7`.
+
+---
+
 ## [v1.4.5]
 
 ### Added & Improved
 - **Tactile Connection Haptics & Live Drop Detection**: Added distinct tactile haptic feedback when a TV connection is successfully established (crisp ascending double-tap) or lost/disconnected (descending drop cadence), respecting Android system touch-haptic settings and automatically detecting live socket drops across polling, remote commands, tasks, and screen recording.
 - **Swipe-Down (Pull-to-Refresh) on Apps & File Manager**: Removed the manual `Refresh` pill from the **Apps** quick action strip and added an A4-themed swipe-down pull-to-refresh gesture with a floating arc indicator on **Apps** and **File Manager**.
 - **Dynamic Viewport-Fitting Remote Control**: Refactored the Remote Control layout to dynamically compute heights, gaps, and D-Pad proportions from the actual screen viewport so every section fits cleanly on one screen across compact (`16:9`) and tall (`19.5:9` / `20:9+`) phone ratios without clipping.
-- **Accurate 1-Click App Version & Update Status**: Installed TV packages are now queried for their active version names via ADB and compared against official GitHub releases, accurately displaying **"Install"** for uninstalled apps, **"Installed"** (with 1-tap TV launch or reinstall options) when up to date, and **"Update"** only when a newer release is actually available.
 - **Screen Record Settings & Ongoing Notification**: Added an A4-themed Screen Record settings sheet (one-tap recording toggle, `Save to Phone` / `Keep on TV` modes, resolution limit, time limit, and `2–20 Mbps` bitrate slider) plus a foreground `Screen Recording Active` notification with a live timer and `Stop & Save` action.
-- **TV Setup Backup & Restore (JSON)**: Added **Backup & Restore** (under **TV Care** and **Dashboard → More tools**) to export installed user apps (versions, enabled states, runtime permissions, installer source, and Remote shortcut pins) plus TV settings (animation scales, Private DNS, active/preferred launcher, custom TV name, and disabled bloatware packages) to a validated `.json` file via Android's Storage Access Framework, and import it after a TV reset to preview changes, safely re-disable bloatware with CleanYourTV Safety Guards, restore settings/permissions/pins, and reinstall missing apps via 1-Click Install, Google Play on TV, or APK sideloading.
 
 ---
 
