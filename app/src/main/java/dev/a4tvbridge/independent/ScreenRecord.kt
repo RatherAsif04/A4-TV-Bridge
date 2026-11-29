@@ -301,7 +301,12 @@ internal object ScreenRecordSession {
                 ScreenRecordService.dismiss(ctx)
                 val msg = error.message?.take(220) ?: "Screen recording failed."
                 resetState()
-                activityRef?.get()?.report(msg, NoticeTone.ERROR)
+                val activity = activityRef?.get()
+                if (activity != null && isConnectionLostError(error)) {
+                    activity.handleConnectionLost(tv)
+                } else {
+                    activity?.report(msg, NoticeTone.ERROR)
+                }
             }
         }
     }

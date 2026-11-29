@@ -550,4 +550,20 @@ class ParsersTest {
         assertEquals(11, narrow.captureLabelSp)
         assertTrue(narrow.maxPadHeightDp <= 308)
     }
+
+    @Test fun classifiesConnectionLostErrorsAccurately() {
+        assertTrue(isConnectionLostError(java.net.SocketException("Broken pipe")))
+        assertTrue(isConnectionLostError(java.io.EOFException("Unexpected end of stream")))
+        assertTrue(isConnectionLostError(java.net.ConnectException("Connection refused")))
+        assertTrue(isConnectionLostError(java.nio.channels.ClosedChannelException()))
+        assertTrue(isConnectionLostError(javax.net.ssl.SSLException("Read error: ssl=0x0: I/O error during system call")))
+        assertTrue(isConnectionLostError(java.io.IOException("The TV connection ended before reporting the command status.")))
+        assertTrue(isConnectionLostError(RuntimeException("Wrapper", java.net.SocketException("Connection reset"))))
+
+        assertFalse(isConnectionLostError(null))
+        assertFalse(isConnectionLostError(java.io.IOException("The TV rejected this operation.")))
+        assertFalse(isConnectionLostError(java.io.IOException("File already exists on the TV.")))
+        assertFalse(isConnectionLostError(IllegalArgumentException("Invalid package name.")))
+        assertFalse(isConnectionLostError(IllegalStateException("The TV did not apply the requested package state.")))
+    }
 }

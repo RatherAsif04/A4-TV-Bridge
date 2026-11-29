@@ -150,6 +150,13 @@ class BridgeActivity : Activity() {
     internal var updateFetcher: suspend () -> AppUpdateInfo? = {
         withContext(Dispatchers.IO) { fetchLatestAppReleaseCached(this@BridgeActivity) }
     }
+    internal var connectionHapticHandler: (ConnectionHapticEvent) -> Unit = { event ->
+        ConnectionHaptics.trigger(this, event)
+    }
+
+    internal fun triggerConnectionHaptic(event: ConnectionHapticEvent) {
+        connectionHapticHandler(event)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -169,7 +176,11 @@ class BridgeActivity : Activity() {
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: Exception) {
-                    report(error.message?.take(180) ?: "Command failed.", NoticeTone.ERROR)
+                    if (connection === tv && isConnectionLostError(error)) {
+                        handleConnectionLost(tv)
+                    } else {
+                        report(error.message?.take(180) ?: "Command failed.", NoticeTone.ERROR)
+                    }
                 }
             }
         }
@@ -724,6 +735,7 @@ class BridgeActivity : Activity() {
                     targetAddress = connected.address
                 )
             )
+            triggerConnectionHaptic(ConnectionHapticEvent.ESTABLISHED)
             folders.clear()
             folders.add(TvPath.root)
             screens.clear()
@@ -742,12 +754,25 @@ class BridgeActivity : Activity() {
         shellHistory.clear()
         appsSearchQuery = ""
         remoteDraftText = ""
-        if (previous != null) scope.launch(Dispatchers.IO) { previous.close() }
+        if (previous != null) {
+            triggerConnectionHaptic(ConnectionHapticEvent.LOST)
+            scope.launch(Dispatchers.IO) { runCatching { previous.close() } }
+        }
+        if (connectionStatus.phase == ConnectionPhase.CONNECTED) {
+            updateConnectionStatus(ConnectionStatusState(ConnectionPhase.IDLE))
+        }
         folders.clear()
         folders.add(TvPath.root)
         screens.clear()
         report("")
         show(Panel.DASHBOARD, rememberPage = false)
+    }
+
+    internal fun handleConnectionLost(tv: TvConnection) {
+        if (connection !== tv) return
+        val label = tvTitle() ?: tv.model
+        disconnect()
+        report("Connection to $label was lost.", NoticeTone.ERROR)
     }
 
     internal fun replaceConnection(connected: TvConnection?) {
@@ -758,8 +783,14 @@ class BridgeActivity : Activity() {
         if (previous != null && previous !== connected) {
             scope.launch(Dispatchers.IO) { runCatching { previous.close() } }
         }
-        if (connected != null) {
-            TvDirectory(this).remember(connected)
+        when {
+            connected != null && previous !== connected -> {
+                TvDirectory(this).remember(connected)
+                triggerConnectionHaptic(ConnectionHapticEvent.ESTABLISHED)
+            }
+            connected == null && previous != null -> {
+                triggerConnectionHaptic(ConnectionHapticEvent.LOST)
+            }
         }
     }
 
@@ -962,7 +993,16 @@ class BridgeActivity : Activity() {
 
     internal fun <T> tvTask(work: TvConnection.() -> T, done: (T) -> Unit) {
         val tv = connection ?: return report("Connect a TV first.", NoticeTone.ERROR)
-        backgroundTask({ tv.work() }) { answer ->
+        backgroundTask(
+            work = { tv.work() },
+            onError = { error ->
+                if (connection === tv && isConnectionLostError(error)) {
+                    handleConnectionLost(tv)
+                } else {
+                    report(error.message?.take(260) ?: "The operation failed.", NoticeTone.ERROR)
+                }
+            }
+        ) { answer ->
             if (connection === tv) done(answer)
         }
     }
@@ -1003,6 +1043,10 @@ class BridgeActivity : Activity() {
                     throw cancel
                 } catch (error: Exception) {
                     if (content === outside && connection === activeTv) {
+                        if (isConnectionLostError(error)) {
+                            handleConnectionLost(activeTv)
+                            break
+                        }
                         report(error.message?.take(150) ?: "The TV could not be read.", NoticeTone.ERROR)
                     }
                 }

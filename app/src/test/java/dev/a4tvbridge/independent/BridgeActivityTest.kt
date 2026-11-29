@@ -291,6 +291,32 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun triggersTactileHapticsSafelyForConnectionEvents() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            // Direct invocation of both tactile patterns succeeds safely without throwing
+            ConnectionHaptics.trigger(app, ConnectionHapticEvent.ESTABLISHED)
+            ConnectionHaptics.trigger(app, ConnectionHapticEvent.LOST)
+
+            val recorded = mutableListOf<ConnectionHapticEvent>()
+            app.connectionHapticHandler = { recorded.add(it) }
+
+            // Disconnecting while already disconnected must not emit a spurious LOST pulse
+            app.disconnect()
+            assertTrue(recorded.isEmpty())
+
+            // Replacing null -> null must not emit a spurious pulse
+            app.replaceConnection(null)
+            assertTrue(recorded.isEmpty())
+
+            // Explicit haptic triggers route through the handler cleanly
+            app.triggerConnectionHaptic(ConnectionHapticEvent.ESTABLISHED)
+            app.triggerConnectionHaptic(ConnectionHapticEvent.LOST)
+            assertEquals(listOf(ConnectionHapticEvent.ESTABLISHED, ConnectionHapticEvent.LOST), recorded)
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {
