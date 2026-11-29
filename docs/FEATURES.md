@@ -62,6 +62,10 @@ Before presenting or disabling any package, `CleanupProtection` probes the live 
 - Lists all packages disabled by A4 TV Bridge (plus any disabled packages on the TV) with one-tap individual re-enable or **Turn all apps back on**.
 - Includes one-tap **Restore animation speeds** back to your pre-cleanup scales (`1.0x`).
 
+### Backup & Restore (JSON)
+- **Export TV Setup to JSON**: Exports a portable JSON snapshot (`A4TVBridge-Backup-<model>-<timestamp>.json`) to your phone containing all installed user apps (package ID, display name, version, enabled state, installer, runtime permissions, and Quick Launch pins) plus TV settings (UI animation scales, Private DNS mode/hostname, active and preferred Home launcher, and disabled system packages).
+- **Restore TV Setup from JSON**: Imports a saved backup JSON file after a factory reset or onto a new TV, restores system settings, disabled bloatware, and Quick Launch pins, and inspects missing user apps with one-tap verified re-install or Play Store deep links.
+
 ---
 
 ## 5. Remote Control, Screen Mirror & Capture

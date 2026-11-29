@@ -36,12 +36,6 @@ internal fun BridgeActivity.cleanupCatalog(): CleanupCatalog {
             val list = parseProfileList(bundled.optString(key, ""))
             if (list.disabled.isNotEmpty() || list.kept.isNotEmpty()) parsed[key] = list
         }
-    } else {
-        for (file in assets.list("profiles").orEmpty().filter { it.endsWith(".txt") }.sorted()) {
-            val raw = assets.open("profiles/$file").bufferedReader().use { it.readText() }
-            val list = parseProfileList(raw)
-            if (list.disabled.isNotEmpty() || list.kept.isNotEmpty()) parsed[file.removeSuffix(".txt")] = list
-        }
     }
 
     val meta = LinkedHashMap<String, ProfileMeta>()

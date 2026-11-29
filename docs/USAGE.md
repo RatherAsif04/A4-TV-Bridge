@@ -1,12 +1,12 @@
-# How to Use A4 TV Bridge (v1.4.3)
+# How to Use A4 TV Bridge (v1.4.5)
 
-This step-by-step guide walks through installing **A4 TV Bridge**, connecting your TV, running CleanYourTV automatic debloating, verifying changes after a reboot, sideloading apps, transferring files, and updating the app directly from GitHub Releases.
+This step-by-step guide walks through installing **A4 TV Bridge**, connecting your TV, running CleanYourTV automatic debloating, verifying changes after a reboot, backing up and restoring your TV setup, sideloading apps, transferring files, and updating the app directly from GitHub Releases.
 
 ---
 
 ## 1. Install the Controller App
 
-1. Download **`A4-TV-Bridge-1.4.3-release.apk`** from the [Latest GitHub Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) on the Android phone or tablet (Android 8.0+) you will use as your TV controller.
+1. Download **`A4-TV-Bridge-1.4.5-release.apk`** from the [Latest GitHub Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) on the Android phone or tablet (Android 8.0+) you will use as your TV controller.
 2. Open the downloaded APK. If Android prompts you, grant your browser or file manager permission to install unknown apps (you can turn this back off afterward).
 3. *(Recommended)* Verify the APK checksum and signature before installing — see [Verify your download](../SECURITY.md#verify-your-download).
 
@@ -56,6 +56,9 @@ Open **A4 TV Bridge** and tap **Connect your TV**, then pick the method supporte
 - **Restore** (`TV Care → Restore`):
   - Re-enable any individual disabled app or tap **Turn all apps back on**.
   - Tap **Restore animation scales** to return TV animations to their original `1.0x` setting.
+- **Backup & Restore** (`TV Care → Backup & Restore`):
+  - Tap **Export Backup to JSON** to save a full snapshot of your installed user apps, runtime permissions, Quick Launch pins, animation scales, Private DNS, preferred launcher, and disabled system packages to your phone.
+  - After a TV factory reset, tap **Import Backup JSON** to restore your settings, bloatware cleanup, and missing apps.
 
 ---
 

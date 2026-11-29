@@ -80,17 +80,15 @@ internal fun BridgeActivity.openAbout() {
     }
 }
 
-private val noticeTitles = linkedMapOf(
-    "a4-tv-bridge.txt" to "App source license",
-    "device-profiles.txt" to "Device profile license",
-    "adb-client.txt" to "ADB client license",
-    "wireless-pairing.txt" to "Wireless pairing license",
-    "tls-provider.txt" to "TLS provider license",
-    "androidx.txt" to "AndroidX license",
-    "kotlin.txt" to "Kotlin license",
-    "concurrency.txt" to "Kotlin coroutines license",
-    "okio.txt" to "Okio license",
-    "bouncy-castle.md" to "Bouncy Castle license"
+private val noticeEntries = listOf(
+    "App source license" to "a4-tv-bridge.txt",
+    "Device profile license" to "device-profiles.txt",
+    "ADB client license (Kadb)" to "apache-2.0.txt",
+    "TLS provider license (Conscrypt)" to "apache-2.0.txt",
+    "AndroidX license" to "apache-2.0.txt",
+    "Kotlin & Coroutines license" to "apache-2.0.txt",
+    "Okio license" to "apache-2.0.txt",
+    "Bouncy Castle license" to "bouncy-castle.md"
 )
 
 private fun BridgeActivity.openLicenseDocument(
@@ -120,12 +118,12 @@ private fun BridgeActivity.openNotices() {
             setLineSpacing(px(3).toFloat(), 1f)
             setPadding(0, 0, 0, px(10))
         })
-        val files = assets.list("licenses").orEmpty()
+        val files = assets.list("licenses").orEmpty().toSet()
         val listCard = outlinedCard(surfaceSubtle, radius = 16, stroke = 1).apply {
             setPadding(px(14), px(6), px(14), px(6))
         }
-        val shown = noticeTitles.entries.filter { it.key in files }
-        shown.forEachIndexed { idx, (filename, title) ->
+        val shown = noticeEntries.filter { it.second in files }
+        shown.forEachIndexed { idx, (title, filename) ->
             listCard.addView(aboutLink(title, external = false) {
                 popup.dismiss()
                 openLicenseDocument(filename, title, "Back to notices") { openNotices() }
