@@ -4,7 +4,7 @@
   <h1>A4 TV Bridge</h1>
 
   <p>
-    <strong>Private, local-network ADB command center for Android TV, Google TV, and compatible Fire TV — featuring a live TV scanner, CleanYourTV auto-debloater, real-time telemetry, app &amp; file manager, Private DNS ad blocker, and 1080p theme studio.</strong>
+    <strong>Private, local-network ADB command center for Android TV, Google TV, and compatible Fire TV — featuring a live TV scanner, adaptive remote &amp; screen record studio, CleanYourTV auto-debloater, real-time telemetry, app &amp; file manager, Private DNS ad blocker, and 1080p theme studio.</strong>
   </p>
 
   <p>
@@ -14,15 +14,9 @@
     <a href="https://github.com/RatherAsif04/A4-TV-Bridge/releases">
       <img src="https://img.shields.io/github/downloads/RatherAsif04/A4-TV-Bridge/total?logo=github&label=Downloads&color=007ec6" alt="GitHub Downloads" />
     </a>
-  </p>
-
-  <p>
-    <img src="https://img.shields.io/badge/API-26%2B-8c8c8c" alt="Android API 26+" />
+    <img src="https://img.shields.io/badge/Android-API%2026%2B-8c8c8c" alt="Android API 26+" />
     <a href="LICENSE">
       <img src="https://img.shields.io/github/license/RatherAsif04/A4-TV-Bridge?color=8c8c8c" alt="MIT License" />
-    </a>
-    <a href="https://github.com/RatherAsif04/A4-TV-Bridge/actions">
-      <img src="https://img.shields.io/github/actions/workflow/status/RatherAsif04/A4-TV-Bridge/build-apk.yml?label=build" alt="Build Status" />
     </a>
   </p>
 
@@ -32,6 +26,7 @@
     <a href="#all-features">All Features</a> &bull;
     <a href="#device-matrix">Device Matrix</a> &bull;
     <a href="#how-to-use">How to Use</a> &bull;
+    <a href="#licenses--attribution">Licenses</a> &bull;
     <a href="docs/FEATURES.md">Full Feature Guide</a> &bull;
     <a href="CHANGELOG.md">Changelog</a> &bull;
     <a href="SECURITY.md">Security</a>
@@ -45,33 +40,50 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/screenshots/01-dashboard-dark.png" alt="Dashboard — Dark Mode" width="250" /><br />
-      <sub><strong>Dashboard (Dark Mode)</strong><br />Live TV storage, CPU/RAM/Network tiles, Rename TV &amp; quick tools</sub>
+      <img src="docs/screenshots/01-dashboard-dark.jpg" alt="Dashboard — Dark Mode" width="250" /><br />
+      <sub><strong>Dashboard (Dark Mode)</strong><br />Live TV storage, CPU/RAM/Network tiles, Rename TV &amp; split quick tools</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/02-control-remote.png" alt="Remote Control & Screen Capture" width="250" /><br />
-      <sub><strong>Remote &amp; Control</strong><br />D-Pad/Touchpad, volume, media, TV keyboard &amp; capture</sub>
+      <img src="docs/screenshots/02-control-remote.jpg" alt="Remote Control — Adaptive Viewport" width="250" /><br />
+      <sub><strong>Adaptive Remote Control</strong><br />Viewport-fitting D-Pad/Touchpad, capture bar, volume, media &amp; TV keyboard</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/03-apps-manager-light.jpg" alt="Apps Manager — Light Mode" width="250" /><br />
+      <sub><strong>Apps Manager (Light Mode)</strong><br />Balanced quick strip, real TV app icons, search &amp; swipe-down refresh</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/04-screen-record-dark.jpg" alt="Screen Record Settings Sheet" width="250" /><br />
+      <sub><strong>Screen Record Studio</strong><br />One-tap mode, phone/TV storage, resolution, time limit &amp; bitrate slider</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/03-cleanup-tv.png" alt="Clean Up TV — 518 CleanYourTV Lists" width="250" /><br />
       <sub><strong>Clean Up TV</strong><br />Auto-matched 518 CleanYourTV lists, animation speedup &amp; Safety Guards</sub>
     </td>
-  </tr>
-  <tr>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/04-check-my-tv.png" alt="Check my TV — Drift & Reboot Verify" width="250" /><br />
-      <sub><strong>Check my TV</strong><br />OTA drift detection, launcher lock check &amp; post-reboot verify</sub>
-    </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/05-device-info-network.png" alt="Device Info — Live Network Chart" width="250" /><br />
-      <sub><strong>Device Info (Network)</strong><br />1s live throughput chart, Wi-Fi link &amp; per-app UID traffic</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/06-home-themes-light.png" alt="Home Screen & 1080p Theme Studio (Light Mode)" width="250" /><br />
-      <sub><strong>Home &amp; Themes (Light Mode)</strong><br />Launcher switcher, 1-click Projectivy &amp; 4 clean-room 1080p themes</sub>
+      <sub><strong>Device Info (Live Telemetry)</strong><br />1s throughput chart, Wi-Fi link, connected devices &amp; per-app traffic</sub>
     </td>
   </tr>
 </table>
+
+<details>
+  <summary><strong>More screenshots (Check my TV &amp; Home Theme Studio)</strong></summary>
+  <br />
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/04-check-my-tv.png" alt="Check my TV — Drift & Reboot Verify" width="250" /><br />
+        <sub><strong>Check my TV</strong><br />OTA drift detection, launcher lock check &amp; post-reboot verify</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="docs/screenshots/06-home-themes-light.png" alt="Home Screen & 1080p Theme Studio (Light Mode)" width="250" /><br />
+        <sub><strong>Home &amp; Themes (Light Mode)</strong><br />Default launcher switcher, 1-click Projectivy &amp; 4 clean-room 1080p wallpapers</sub>
+      </td>
+    </tr>
+  </table>
+</details>
 
 ---
 
@@ -81,7 +93,7 @@
 
 - **Direct Local Control**: Commands, files, captures, and live telemetry travel directly between your phone and your TV over your local Wi-Fi/LAN — no cloud relay, no account login, and no analytics or telemetry SDKs.
 - **Built for Safety**: Every system-modifying workflow includes plain-English safety guidance, live ADB readback verification, boot-loop protection (`CORE_RE` + Home/HDMI/Wi-Fi setup guards), and one-tap undo in **Restore**.
-- **Modern Android Polish (v1.4.5)**: Bundled **Plus Jakarta Sans** &amp; **JetBrains Mono** typography, **System Default**, **Light**, **Dark**, and **Android 12+ Material You Dynamic Color** themes, adaptive &amp; monochrome launcher icons, Android 13+ Predictive Back, edge-to-edge insets, and responsive phone/tablet layouts.
+- **Modern Android Polish**: Bundled **Plus Jakarta Sans** &amp; **JetBrains Mono** typography, **System Default**, **Light**, and **Dark** themes with **Android 12+ Material You Dynamic Color**, adaptive &amp; monochrome launcher icons, Android 13+ Predictive Back, tactile connection haptics, edge-to-edge insets, and responsive phone/tablet layouts.
 - **Independent Open Source**: Authored and maintained by [RatherAsif04](https://github.com/RatherAsif04) under the [MIT License](LICENSE), with community TV debloat profiles powered by [CleanYourTV](https://github.com/Gathin23/cleanyourtv) (MIT).
 
 ---
@@ -90,15 +102,16 @@
 
 > For technical details, ADB commands, and every screen breakdown, see **[docs/FEATURES.md](docs/FEATURES.md)**.
 
-### 1. Radar TV Scanner, TLS Pairing &amp; Saved TVs
+### 1. Radar TV Scanner, TLS Pairing, Saved TVs &amp; Tactile Haptics
 - **Live Radar Pulse Scanner**: Scans your LAN via mDNS (`_adb-tls-connect._tcp`, `_adb-tls-pairing._tcp`, `_adb._tcp`) and legacy port `5555` with a live 3-step connection stepper (`Scan → Connect → Approve on TV`).
-- **1-Tap Saved TVs on Welcome**: Previously connected TVs appear directly on the Welcome screen for instant 1-tap reconnect, plus **Rename TV** and **Switch TV** right from the Dashboard.
-- **Android 11+ Wireless Pairing &amp; Built-in Setup Guide**: Supports TLS 6-digit pairing codes, manual IP:port entry, and an interactive **ADB Debugging Guide** covering Google TV, Android TV, and Fire TV.
+- **1-Tap Saved TVs &amp; Quick Rename**: Previously connected TVs appear directly on the Welcome screen for instant 1-tap reconnect, with **Rename** and **Switch TV / Disconnect** right on the Dashboard.
+- **Android 11+ Wireless Pairing &amp; Setup Guide**: Supports TLS 6-digit pairing codes, manual IP:port entry, and an interactive **ADB Debugging Guide** covering Google TV, Android TV, and Fire TV.
+- **Tactile Connection Haptics &amp; Live Drop Detection**: Delivers distinct haptic pulses when a TV connection is established (including automatic post-reboot reconnect) or lost/disconnected, respecting system haptic settings and automatically detecting live socket drops across polling, remote input, tasks, and screen recording.
 
 ### 2. Clean Up TV (Powered by CleanYourTV — 518 Device Lists)
-- **Automatic TV Profile Matching**: Reads TV `manufacturer`, `brand`, `model`, `device`, and `board` properties on connect and automatically matches against **518 community device profiles** (`profiles.json` + `profiles_meta.json`, synced from `Gathin23/cleanyourtv`) with universal consensus fallback and a searchable 518-list picker.
+- **Automatic TV Profile Matching**: Reads TV `manufacturer`, `brand`, `model`, `device`, and `board` properties on connect and matches against **518 community device profiles** (`profiles.json` + `profiles_meta.json`, synced from `Gathin23/cleanyourtv`) with universal consensus fallback and a searchable 518-list picker.
 - **Boot-Loop &amp; Lock-Out Safety Guards**: Automatically protects active Home launchers, HDMI/AV &amp; `TvInputService` packages, `setupwraith` Wi-Fi owners, Settings, keyboards, and critical Android core packages (`CORE_RE` with `CORE_OK` allowlist).
-- **1-Tap Batch Disable &amp; Live Readback**: Shows community disable percentages, runs batch `pm disable-user --user 0` with live progress, and immediately verifies every package via `pm list packages -e --user 0`.
+- **1-Tap Batch Disable &amp; Live Readback**: Shows community disable percentages, runs batch `pm disable-user --user 0` with live progress, and verifies every package immediately via `pm list packages -e --user 0`.
 - **Undoable UI Animation Speedup**: Switch window, transition, and animator scales between `1.0x Normal`, `0.5x Snappy`, and `0x Instant` — restorable anytime in **Restore**.
 
 ### 3. Check my TV, Free Up Space &amp; Restore
@@ -107,23 +120,24 @@
 - **Post-Reboot Persistence Verification**: Reboots the TV, waits for port `5555` auto-reconnect, and re-runs the full health check automatically.
 - **Free Up Space &amp; 1-Tap Restore**: Visual **TV Storage Overview** card with progress bar and cache trimming (`pm trim-caches`), plus **Restore** to re-enable individual apps, **Turn all apps back on**, reinstall removed system apps, or revert animation scales.
 
-### 4. Remote Control, Screen Mirror &amp; Capture
-- **Non-Blocking Key Queue**: Dedicated coroutine channel ensures rapid D-pad presses never drop or cause layout bounce.
+### 4. Adaptive Remote Control, Screen Mirror &amp; Screen Record Studio
+- **Dynamic Viewport-Fitting Remote**: Adapts spacing, button heights, and D-Pad proportions dynamically to fit cleanly on one screen across compact (`16:9`) and tall (`19.5:9` / `20:9+`) displays, powered by a non-blocking coroutine key queue.
 - **D-Pad &amp; Touchpad Modes**: Full directional navigation, OK, Back, Home, Menu, Volume +/-/Mute, Power, Media playback controls, pinned app shortcuts, and an inline **Send Text to TV Keyboard** bar that preserves drafts.
-- **Interactive Screen Mirror**: Live-status mirror view supporting direct taps, swipes, directional keys, and clean capture pills.
-- **Screenshot &amp; Screen Record**: Capture crisp PNG screenshots or silent MP4 recordings (with automatic bitrate fallback on older Android TV devices) directly to your phone.
+- **Interactive Screen Mirror**: Live-status mirror view supporting direct taps, swipes, directional keys, and clean capture controls.
+- **Screen Record Settings &amp; Live Notification**: A4-themed settings sheet with **Start recording with one tap** toggle (long-press to reconfigure), **Save to Phone** (`Movies/A4 TV Bridge`) or **Keep on TV** modes, **Resolution Limit** (`Default`, `1080p`, `720p`, `480p`), **Time Limit** (`30s`, `60s`, `2m`, `3m`), and **2–20 Mbps Video Bitrate** slider — plus an ongoing **Screen Recording Active** notification with a live elapsed timer and one-tap **Stop &amp; Save**.
+- **Instant Screenshots**: Capture crisp PNG screenshots directly to your phone's gallery (`Pictures/A4 TV Bridge`).
 
 ### 5. Apps Manager, Safety Sheet &amp; 1-Click Verified App Installer
-- **Direct Apps Hub**: Bottom dock **Apps** tab lands directly in **Apps** with a quick pill strip (`1-Click Install`, `File Manager`, `Send Files`), swipe-down pull-to-refresh, segmented `Installed` / `Built-in` / `Running` filters, preserved search/tab state, and smooth 60-item pagination.
+- **Direct Apps Hub**: Bottom dock **Apps** tab lands directly in **Apps** with a balanced full-width quick strip (`1-Click Install`, `File Manager`, `Send Files`), **swipe-down pull-to-refresh**, original TV app icons extracted directly from installed APKs, segmented `Installed` / `Built-in` / `Running` filters, preserved search/tab state, and smooth 60-item pagination.
 - **A4 App Detail &amp; Safety Sheet**: Tap any app for plain-English guidance (`EASY TO UNDO` / `THINK FIRST` / `USER INSTALLED APP`), one-tap **Turn off / Turn on**, **Uninstall**, and collapsible **More app options** (`Open on TV`, `Add/Remove Shortcut`, `Permissions`, `Export APK`, `Force stop`, `Clear data`, `Open app info settings`, `Play Store`).
-- **1-Click Verified App Install**: Fetches official GitHub releases for **SmartTube**, **Jellyfin for Android TV**, **Aerial Views**, and **Projectivy Launcher** with live **Installed / Update** status badges, TV ABI matching, and **SHA-256 + package ID verification** before install, plus direct `.apk` and split-APK bundle sideloading.
+- **1-Click Verified App Install**: Fetches official GitHub releases for **SmartTube**, **Jellyfin for Android TV**, **Aerial Views**, and **Projectivy Launcher** with live **Installed / Update** badges, TV ABI matching, and **SHA-256 + package ID verification** before install, plus direct `.apk` and split-APK bundle sideloading.
 
 ### 6. File Manager &amp; Send Files to TV
-- **Full TV Storage Browser**: Navigate `/sdcard` with quick destination pills, create folders, rename, move, delete, upload from phone, or download files back to your phone (compatible with Android 8–16 Toybox).
-- **Direct Send Files to TV**: Push APKs and media directly into `Downloads`, `Movies`, `Music`, `Pictures`, or `Documents` under an organized `A4TVBridge/` folder without extra intermediate popups.
+- **Full TV Storage Browser**: Navigate `/sdcard` with **swipe-down pull-to-refresh**, quick destination pills, create folder, rename, move, delete, upload from phone, or download files back to your phone (compatible with Android 8–16 Toybox).
+- **Direct Send Files to TV**: Push APKs and media directly into `Downloads`, `Movies`, `Music`, `Pictures`, or `Documents` under an organized `A4TVBridge/` folder without extra popups.
 
 ### 7. Live Device Info, Connected Devices &amp; Network Telemetry
-- **4 Diagnostic Tabs**: `Overview` (live CPU/Memory/Storage gauges, **Connected Devices** card with category icons for paired/connected Bluetooth remotes, phones, audio, gamepads, TVs &amp; streaming sticks plus active **Audio Output**, uptime &amp; Private DNS), `CPU` (utilization, per-core metrics &amp; **CPU by Process Group**), `Memory` (RAM, reclaimable, swap &amp; top process PSS/RSS), and `Network` (1-second live Down/Up area chart, Wi-Fi band/RSSI/link speed, and per-app UID traffic attribution).
+- **4 Diagnostic Tabs**: `Overview` (live CPU/Memory/Storage gauges, **Connected Devices** card with category icons for paired/connected Bluetooth remotes, phones, audio, gamepads, TVs &amp; streaming sticks plus active **Audio Output**, uptime &amp; Private DNS), `CPU` (utilization, per-core metrics &amp; **CPU by Process Group**), `Memory` (RAM, reclaimable, swap, top process PSS/RSS with user-app force-stop &amp; refresh), and `Network` (1-second live Down/Up area chart, Wi-Fi band/RSSI/link speed, and per-app UID traffic attribution).
 - **Share Device Info**: Export a clean text summary of your TV's hardware, connected devices, audio route, and network profile in one tap.
 
 ### 8. Home Launchers, 1080p Theme Studio &amp; Block Ads (Private DNS)
@@ -132,9 +146,9 @@
 - **Block Ads (Private DNS)**: Styled A4 bottom sheet with live TV DNS detection, 1-tap **AdGuard DNS**, **Mullvad Adblock**, **Control D**, **NextDNS**, or custom DoT hostname setup, and 1-tap restore of previous DNS settings.
 
 ### 9. ADB Shell Terminal, Appearance &amp; Automatic In-App Updates
-- **Upgraded ADB Shell**: Run TV commands with `13sp` **JetBrains Mono** output, quick command preset chips, clickable recent command history, and exit code feedback.
-- **Appearance &amp; Adaptive Design**: Switch instantly between **System Default**, **Light**, and **Dark**, toggle **Android 12+ Material You Dynamic Color**, and enjoy semantic auto-dismissing status banners and D-pad focus support.
-- **Automatic In-App GitHub Releases Updater**: Checks `RatherAsif04/A4-TV-Bridge` releases immediately whenever the app opens (with lightweight `ETag` conditional caching) and on demand via **About → Check for updates**, pushes the update sheet right away when a newer release is found, verifies APK SHA-256 and package ID (`dev.a4tvbridge.app`), shows live download progress, and launches Android's installer in one tap.
+- **ADB Shell**: Run TV commands with `13sp` **JetBrains Mono** output, quick command preset chips, clickable recent command history, and exit code feedback.
+- **Appearance &amp; Accessibility**: Switch instantly between **System Default**, **Light**, and **Dark**, toggle **Android 12+ Material You Dynamic Color**, and enjoy semantic auto-dismissing status banners, 48dp touch targets, and D-pad focus rings.
+- **Automatic In-App Updates**: Checks `RatherAsif04/A4-TV-Bridge` GitHub Releases automatically when the app opens (with lightweight `ETag` conditional caching) and on demand via **About → Check for updates**, verifies APK SHA-256 and package ID (`dev.a4tvbridge.app`), shows live download progress, and launches Android's installer in one tap.
 
 ---
 
@@ -159,9 +173,9 @@
 
 | Category | Support | Notes |
 | :--- | :---: | :--- |
-| **Android 8.0 – 11 (API 26–30)** | ✅ | Full feature set with System, Light, and Dark themes |
+| **Android 8.0 – 11 (API 26–30)** | ✅ | Full feature set with System, Light, and Dark themes plus tactile connection haptics |
 | **Android 12 – 16 (API 31–36+)** | ✅ | Adds Material You Dynamic Color, Android 13+ Predictive Back, and edge-to-edge insets |
-| **Tablets &amp; Foldables** | ✅ | Adaptive max-width centered layouts (`680dp` content cap) and responsive touch targets |
+| **Tablets &amp; Foldables** | ✅ | Adaptive max-width centered layouts (`640dp` content cap) and responsive touch targets |
 
 > **Have a TV model to add?** Open **Device Info → Share Info** in the app and submit a short report via [GitHub Issues](https://github.com/RatherAsif04/A4-TV-Bridge/issues) with your TV model, Android version, and what worked.
 
@@ -171,49 +185,29 @@
 
 > See the complete step-by-step manual with troubleshooting in **[docs/USAGE.md](docs/USAGE.md)**.
 
-1. **Install the App**: Download `A4-TV-Bridge-1.4.5-release.apk` from the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) on your Android phone or tablet (Android 8.0+) and install it.
+1. **Install the App**: Download the signed release APK from the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) page on your Android phone or tablet (Android 8.0+) and install it.
 2. **Enable Debugging on Your TV**:
-   - Open **Settings → System → About** on your TV and click **Android TV OS build** 7 times to unlock Developer Options (or follow the in-app **ADB Debugging Guide** for Google TV, Android TV, and Fire TV).
+   - Open **Settings → System → About** on your TV and click the OS version/info entry 7 times to unlock Developer Options (or follow the in-app **ADB Debugging Guide** for Google TV, Android TV, and Fire TV).
    - Open **Settings → System → Developer options** and turn on **Wireless debugging**, **Network debugging**, or **USB/ADB debugging**.
 3. **Connect Your TV**:
    - Ensure your phone and TV are on the same local Wi-Fi/LAN network.
    - Open **A4 TV Bridge**, tap **Connect your TV** (or tap a **Saved TV** card for 1-tap reconnect), pick your discovered TV from the live scanner, **Pair with Code** (Android 11+ Wireless Debugging), or **Enter IP Manually** (e.g., `192.168.1.42:5555`).
-   - Approve the **Allow debugging** prompt on your TV screen (check *Always allow* for seamless reconnects).
-4. **Clean Up, Block Ads &amp; Verify**:
+   - Approve the **Allow debugging** prompt on your TV screen (check *Always allow* for seamless reconnects). You'll feel a crisp tactile confirmation pulse when connected.
+4. **Control, Mirror &amp; Record**:
+   - Tap the center **Control** button to open the adaptive **Remote Control**, launch **Screen Mirror**, grab a **Screenshot**, or configure **Screen Record** (choose Save to Phone or Keep on TV, resolution, duration, and bitrate, then stop &amp; save anytime from the ongoing notification).
+5. **Clean Up, Block Ads &amp; Verify**:
    - Open **TV Care → Clean Up TV** — your TV model is auto-matched against the 518 CleanYourTV lists with Safety Guards active. Review pre-selected apps and tap **Turn off selected apps &amp; verify**.
    - Tap **Block Ads (Private DNS)** to apply AdGuard, Mullvad, Control D, NextDNS, or a custom DoT hostname in one tap.
    - Open **TV Care → Check my TV** anytime (or run **Restart TV &amp; verify**) to confirm cleaned apps stayed disabled and your preferred launcher remained active.
-5. **Install Apps, Transfer Files &amp; Customize**:
-   - Open **Apps** from the bottom dock to manage installed/built-in/running apps, launch **1-Click Install** (SmartTube, Jellyfin, Aerial Views, Projectivy), browse `/sdcard` in **File Manager**, or push files via **Send Files**.
-   - Open **Appearance** (gear icon) to switch between **System**, **Light**, **Dark**, and **Material You Dynamic Color**.
-6. **Stay Up to Date**:
-   - Open **About → Check for updates** (or tap the automatic update banner when a new GitHub Release is published) to download, verify, and install updates in one tap.
+6. **Manage Apps, Files &amp; Appearance**:
+   - Open **Apps** from the bottom dock to inspect or disable apps (swipe down to refresh), launch **1-Click Install** (SmartTube, Jellyfin, Aerial Views, Projectivy), browse `/sdcard` in **File Manager**, or push files via **Send Files**.
+   - Open **Appearance** (gear icon) to switch between **System Default**, **Light**, **Dark**, and **Material You Dynamic Color**, or open **About → Check for updates** anytime.
 
 ---
 
-## Building from Source & Automated GitHub Releases
-
-### Build Locally
-
-Requirements: **JDK 21**, **Android SDK Platform 37.0** (`compileSdk = 37`), **Build Tools 37.0.0**, and **Gradle 9.9.2** (included via `./gradlew`).
-
-```sh
-export ANDROID_HOME=/path/to/android-sdk
-./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
-```
-
-### Automated GitHub Actions CI/CD
-
-Every push to `main` runs `.github/workflows/build-apk.yml`:
-1. Runs Kotlin unit tests (`:app:testDebugUnitTest`).
-2. Builds both `A4-TV-Bridge-<version>-debug.apk` (archived in GitHub Actions CI artifacts) and `A4-TV-Bridge-<version>-release.apk` (automatically `zipalign`ed and signed/verified with `apksigner` when repository secrets `SIGNING_KEY_BASE64`, `SIGNING_KEY_ALIAS`, `SIGNING_STORE_PASSWORD`, and `SIGNING_KEY_PASSWORD` are set).
-3. Generates `SHA256SUMS.txt` and publishes only the signed release APK and checksums to the public GitHub Release tagged `v<versionName>`, which the in-app updater detects automatically.
-
----
-
-## Licenses & Attribution
+## Licenses &amp; Attribution
 
 - **A4 TV Bridge**: Copyright © RatherAsif04 and A4 TV Bridge contributors — licensed under the **[MIT License](LICENSE)**.
 - **CleanYourTV Device Profiles**: Bundled debloat lists (`app/src/main/assets/profiles.json` and `profiles_meta.json`, 518 profiles) synced from [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv) under the **MIT License**.
 - **Bundled Typography**: **Plus Jakarta Sans** and **JetBrains Mono** — licensed under the **SIL Open Font License 1.1**.
-- **Third-Party Libraries**: See **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)** and **About → Open-source notices** in-app for full license texts (`Kadb`, `Conscrypt`, `AndroidX`, `Kotlin`, `Kotlinx Coroutines`, `Okio`, `Bouncy Castle`, and `CleanYourTV`).
+- **Third-Party Libraries**: See **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)** and **About → Open-source notices** in-app for full license texts (`Kadb`, `Conscrypt`, `AndroidX`, `Kotlin`, `Kotlinx Coroutines`, `Okio`, and `Bouncy Castle`).
