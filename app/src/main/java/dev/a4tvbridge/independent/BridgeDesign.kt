@@ -323,3 +323,187 @@ internal fun BridgeActivity.floatingAction(label: String, icon: Mark, action: ()
         bottomMargin = px(24)
     })
 }
+
+internal class PullToRefreshLayout(
+    private val activity: BridgeActivity,
+    private val scrollTarget: () -> View?
+) : FrameLayout(activity) {
+    var onRefresh: (() -> Unit)? = null
+        set(value) {
+            field = value
+            if (value == null) resetVisuals(animate = false)
+        }
+
+    private val touchSlop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
+    private val triggerPx = activity.px(68).toFloat()
+    private val maxPullPx = activity.px(116).toFloat()
+    private val indicatorSize = activity.px(42)
+    private var downX = 0f
+    private var downY = 0f
+    private var startDragY = 0f
+    private var pullPx = 0f
+    private var dragging = false
+
+    private val spinner = PullArcView(activity)
+    private val indicator = FrameLayout(activity).apply {
+        background = activity.card(activity.field, 24, outlined = false).apply {
+            setStroke(activity.px(1), activity.accent)
+        }
+        elevation = activity.px(6).toFloat()
+        alpha = 0f
+        translationY = -indicatorSize.toFloat()
+        visibility = View.INVISIBLE
+        addView(spinner, FrameLayout.LayoutParams(activity.px(24), activity.px(24), Gravity.CENTER))
+    }
+
+    init {
+        addView(
+            indicator,
+            LayoutParams(indicatorSize, indicatorSize, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        )
+    }
+
+    override fun onViewAdded(child: View?) {
+        super.onViewAdded(child)
+        if (child !== indicator && indexOfChild(indicator) >= 0) {
+            bringChildToFront(indicator)
+        }
+    }
+
+    private fun canTargetScrollUp(): Boolean = scrollTarget()?.canScrollVertically(-1) == true
+
+    override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (onRefresh == null) return false
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                dragging = false
+                pullPx = 0f
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (!dragging && !canTargetScrollUp()) {
+                    val dx = ev.x - downX
+                    val dy = ev.y - downY
+                    if (dy > touchSlop && dy > kotlin.math.abs(dx) * 1.25f) {
+                        dragging = true
+                        startDragY = ev.y
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        return true
+                    }
+                }
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                dragging = false
+            }
+        }
+        return dragging
+    }
+
+    override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (onRefresh == null) return false
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                dragging = false
+                pullPx = 0f
+                return true
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (!dragging) {
+                    val dy = ev.y - downY
+                    if (dy > touchSlop && !canTargetScrollUp()) {
+                        dragging = true
+                        startDragY = ev.y
+                    } else {
+                        return false
+                    }
+                }
+                val rawDy = (ev.y - startDragY).coerceAtLeast(0f)
+                pullPx = (rawDy * 0.48f).coerceAtMost(maxPullPx)
+                val progress = (pullPx / triggerPx).coerceIn(0f, 1f)
+                indicator.visibility = View.VISIBLE
+                indicator.alpha = (progress * 1.3f).coerceIn(0f, 1f)
+                indicator.translationY = pullPx - activity.px(24)
+                indicator.scaleX = 0.78f + 0.22f * progress
+                indicator.scaleY = 0.78f + 0.22f * progress
+                spinner.progress = progress
+                spinner.ready = pullPx >= triggerPx
+                scrollTarget()?.translationY = pullPx * 0.42f
+                return true
+            }
+            android.view.MotionEvent.ACTION_UP -> {
+                val shouldTrigger = dragging && pullPx >= triggerPx
+                dragging = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                resetVisuals(animate = true)
+                if (shouldTrigger) {
+                    performClick()
+                    onRefresh?.invoke()
+                }
+                return true
+            }
+            android.view.MotionEvent.ACTION_CANCEL -> {
+                dragging = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                resetVisuals(animate = true)
+                return true
+            }
+        }
+        return dragging
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
+    private fun resetVisuals(animate: Boolean) {
+        pullPx = 0f
+        val target = scrollTarget()
+        if (animate) {
+            target?.animate()?.translationY(0f)?.setDuration(180L)?.start()
+            indicator.animate()
+                .translationY(-indicatorSize.toFloat())
+                .alpha(0f)
+                .setDuration(180L)
+                .withEndAction { indicator.visibility = View.INVISIBLE }
+                .start()
+        } else {
+            target?.translationY = 0f
+            indicator.translationY = -indicatorSize.toFloat()
+            indicator.alpha = 0f
+            indicator.visibility = View.INVISIBLE
+        }
+    }
+
+    private class PullArcView(private val activity: BridgeActivity) : View(activity) {
+        private val arcPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeWidth = activity.px(2).toFloat().coerceAtLeast(3f)
+        }
+        private val rect = android.graphics.RectF()
+        var progress: Float = 0f
+            set(value) {
+                field = value
+                invalidate()
+            }
+        var ready: Boolean = false
+            set(value) {
+                field = value
+                invalidate()
+            }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val pad = arcPaint.strokeWidth + activity.px(2)
+            rect.set(pad, pad, width - pad, height - pad)
+            arcPaint.color = if (ready) activity.accentBright else activity.accent
+            val startAngle = -90f + progress * 220f
+            val sweepAngle = (45f + progress * 255f).coerceAtMost(300f)
+            canvas.drawArc(rect, startAngle, sweepAngle, false, arcPaint)
+        }
+    }
+}

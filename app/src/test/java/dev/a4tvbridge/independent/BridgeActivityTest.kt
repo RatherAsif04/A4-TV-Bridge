@@ -106,9 +106,9 @@ class BridgeActivityTest {
         }
     }
 
-    @Test fun supportsDarkLightSystemAppearanceAndVersion144() {
-        assertEquals("1.4.4", BuildConfig.VERSION_NAME)
-        assertEquals(15, BuildConfig.VERSION_CODE)
+    @Test fun supportsDarkLightSystemAppearanceAndVersion145() {
+        assertEquals("1.4.5", BuildConfig.VERSION_NAME)
+        assertEquals(16, BuildConfig.VERSION_CODE)
         assertEquals(Appearance.DARK, Appearance.read("AMOLED"))
         val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
         controller.use {
@@ -248,6 +248,46 @@ class BridgeActivityTest {
             assertEquals("Screen Recording Active", notification.extras.getString(android.app.Notification.EXTRA_TITLE))
             assertEquals("Recording… · Default · 8 Mbps", notification.extras.getString(android.app.Notification.EXTRA_TEXT))
             assertTrue(notification.actions?.any { it.title.toString() == "Stop & Save" } == true)
+        }
+    }
+
+    @Test fun pullToRefreshTriggersOnlyWhenPulledPastThresholdAndEnabled() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val scroll = android.widget.ScrollView(app)
+            val pullLayout = PullToRefreshLayout(app) { scroll }
+            pullLayout.addView(scroll)
+
+            var refreshCount = 0
+            fun swipeDown(distancePx: Float) {
+                val now = android.os.SystemClock.uptimeMillis()
+                val down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, 100f, 100f, 0)
+                val move1 = android.view.MotionEvent.obtain(now, now + 16, android.view.MotionEvent.ACTION_MOVE, 100f, 130f, 0)
+                val move2 = android.view.MotionEvent.obtain(now, now + 32, android.view.MotionEvent.ACTION_MOVE, 100f, 130f + distancePx, 0)
+                val up = android.view.MotionEvent.obtain(now, now + 48, android.view.MotionEvent.ACTION_UP, 100f, 130f + distancePx, 0)
+                pullLayout.dispatchTouchEvent(down)
+                pullLayout.dispatchTouchEvent(move1)
+                pullLayout.dispatchTouchEvent(move2)
+                pullLayout.dispatchTouchEvent(up)
+                down.recycle()
+                move1.recycle()
+                move2.recycle()
+                up.recycle()
+            }
+
+            // Disabled by default (onRefresh == null)
+            swipeDown(400f)
+            assertEquals(0, refreshCount)
+
+            // Enabled: short swipe does not trigger
+            pullLayout.onRefresh = { refreshCount++ }
+            swipeDown(20f)
+            assertEquals(0, refreshCount)
+
+            // Enabled: full swipe past threshold triggers refresh once
+            swipeDown(320f)
+            assertEquals(1, refreshCount)
         }
     }
 

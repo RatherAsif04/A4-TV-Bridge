@@ -4,6 +4,15 @@ All notable changes to **A4 TV Bridge** (`dev.a4tvbridge.app`) are documented in
 
 ---
 
+## [v1.4.5]
+
+### Added & Improved
+- **Swipe-Down (Pull-to-Refresh) on Apps & File Manager**: Removed the manual `Refresh` pill from the **Apps** quick action strip and added an A4-themed swipe-down pull-to-refresh gesture with a floating arc indicator on **Apps** and **File Manager**.
+- **Dynamic Viewport-Fitting Remote Control**: Refactored the Remote Control layout to dynamically compute heights, gaps, and D-Pad proportions from the actual screen viewport so every section fits cleanly on one screen across compact (`16:9`) and tall (`19.5:9` / `20:9+`) phone ratios without clipping.
+- **Screen Record Settings & Ongoing Notification**: Added an A4-themed Screen Record settings sheet (one-tap recording toggle, `Save to Phone` / `Keep on TV` modes, resolution limit, time limit, and `2–20 Mbps` bitrate slider) plus a foreground `Screen Recording Active` notification with a live timer and `Stop & Save` action.
+
+---
+
 ## [v1.4.4]
 
 ### Added & Upgraded

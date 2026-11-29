@@ -69,6 +69,7 @@ class BridgeActivity : Activity() {
         private set
     internal lateinit var screenBody: FrameLayout
         private set
+    private lateinit var pullRefresh: PullToRefreshLayout
 
     // Preserved screen state across tab switches & rotations
     private var shellCommand = ""
@@ -327,6 +328,12 @@ class BridgeActivity : Activity() {
 
     internal fun refresh() = draw()
 
+    internal fun enablePullToRefresh(action: () -> Unit) {
+        if (::pullRefresh.isInitialized) {
+            pullRefresh.onRefresh = action
+        }
+    }
+
     private fun draw() {
         polling?.cancel()
         polling = null
@@ -482,9 +489,10 @@ class BridgeActivity : Activity() {
         }
         content = column().apply { setPadding(0, px(6), 0, px(18)) }
         scroll.addView(content)
-        screenBody = FrameLayout(this).apply {
+        pullRefresh = PullToRefreshLayout(this) { scroll }.apply {
             addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
         }
+        screenBody = pullRefresh
         shell.addView(screenBody, LinearLayout.LayoutParams(MATCH, 0, 1f))
         if (connection != null && page in primaryPanels) {
             shell.addView(dock(page, ::controls), LinearLayout.LayoutParams(MATCH, px(84)).apply { bottomMargin = px(14) })

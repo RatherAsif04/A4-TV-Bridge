@@ -10,8 +10,8 @@ android {
         applicationId = "dev.a4tvbridge.app"
         minSdk = 26
         targetSdk = 36
-        versionName = "1.4.4"
-        versionCode = 15
+        versionName = "1.4.5"
+        versionCode = 16
     }
 
     compileOptions {
