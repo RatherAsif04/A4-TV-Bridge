@@ -482,12 +482,96 @@ internal fun BridgeActivity.installPage() {
     }
     floatingAction("Choose APKs", Mark.ADD, ::pickApks)
 
-    content.addView(sectionLabel("1-Click Verified TV Apps"),
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
-
+    val selectedReleases = LinkedHashSet<ReleaseApp>()
+    val rowCards = mutableMapOf<ReleaseApp, LinearLayout>()
+    val checkboxes = mutableMapOf<ReleaseApp, android.widget.FrameLayout>()
     val actionButtons = mutableMapOf<ReleaseApp, TextView>()
     val statusSubtitles = mutableMapOf<ReleaseApp, TextView>()
     val appStatusMap = mutableMapOf<ReleaseApp, AppInstallStatus>()
+
+    val sectionTitle = text("1-CLICK VERIFIED TV APPS", 11, dim, bold = true).apply {
+        letterSpacing = 0.08f
+    }
+    val selectAllBtn = textButton("Select All") {}.apply {
+        textSize = 12f
+        minHeight = px(48)
+        minimumHeight = px(48)
+        setPadding(px(12), 0, px(6), 0)
+    }
+    val headerRow = row().apply {
+        addView(sectionTitle, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        addView(selectAllBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+    }
+    content.addView(headerRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
+
+    val installSelectedBtn = button("Select apps above to install", emphasis = true) {}.apply {
+        contentDescription = "Install Selected"
+    }
+
+    fun updateSelectionUi() {
+        val count = selectedReleases.size
+        val allSelected = count == ReleaseApp.entries.size
+        sectionTitle.text = if (count > 0) {
+            "1-CLICK VERIFIED TV APPS ($count SELECTED)"
+        } else {
+            "1-CLICK VERIFIED TV APPS"
+        }
+        selectAllBtn.text = if (allSelected) "Deselect All" else "Select All"
+        selectAllBtn.contentDescription = if (allSelected) "Deselect All" else "Select All"
+
+        installSelectedBtn.text = if (count > 0) {
+            "Install Selected ($count)"
+        } else {
+            "Select apps to batch install"
+        }
+        installSelectedBtn.isEnabled = count > 0
+        installSelectedBtn.alpha = if (count > 0) 1f else 0.55f
+
+        for (release in ReleaseApp.entries) {
+            val checked = release in selectedReleases
+            val rowCard = rowCards[release]
+            if (rowCard != null) {
+                val rowBg = card(field, 18, outlined = false).apply {
+                    setStroke(px(1), if (checked) accent else edge)
+                }
+                rowCard.background = interactiveBackground(rowBg, radius = 18)
+                rowCard.contentDescription = "${release.title}, ${if (checked) "selected" else "not selected"}"
+            }
+            val box = checkboxes[release]
+            if (box != null) {
+                box.removeAllViews()
+                box.background = if (checked) {
+                    card(accentStrong, 7, outlined = false).apply { setStroke(px(1), accent) }
+                } else {
+                    card(Color.TRANSPARENT, 7, outlined = false).apply { setStroke(px(2), dim) }
+                }
+                if (checked) {
+                    box.addView(
+                        text("✓", 14, Color.WHITE, bold = true),
+                        android.widget.FrameLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP, Gravity.CENTER)
+                    )
+                }
+            }
+        }
+    }
+
+    selectAllBtn.setOnClickListener {
+        if (selectedReleases.size == ReleaseApp.entries.size) {
+            selectedReleases.clear()
+        } else {
+            selectedReleases.addAll(ReleaseApp.entries)
+        }
+        updateSelectionUi()
+    }
+
+    installSelectedBtn.setOnClickListener {
+        val chosen = ReleaseApp.entries.filter { it in selectedReleases }
+        if (chosen.isEmpty()) return@setOnClickListener
+        installOfficialReleasesBatch(chosen) {
+            selectedReleases.clear()
+            refresh()
+        }
+    }
 
     fun applyAppStatus(
         release: ReleaseApp,
@@ -505,6 +589,7 @@ internal fun BridgeActivity.installPage() {
                 pill.background = card(tint, 14, outlined = false).apply {
                     setStroke(px(1), if (dark) accentBright else edge)
                 }
+                pill.contentDescription = "Install ${release.title}"
                 repoLine.text = release.repository
                 repoLine.setTextColor(dim)
             }
@@ -514,6 +599,7 @@ internal fun BridgeActivity.installPage() {
                 pill.background = card(greenBg, 14, outlined = false).apply {
                     setStroke(px(1), greenStroke)
                 }
+                pill.contentDescription = "${release.title} Installed"
                 val verLabel = if (!installedVer.isNullOrBlank()) " (v$installedVer)" else ""
                 repoLine.text = "Installed$verLabel · ${release.repository}"
                 repoLine.setTextColor(successInk)
@@ -524,6 +610,7 @@ internal fun BridgeActivity.installPage() {
                 pill.background = card(warningBg, 14, outlined = false).apply {
                     setStroke(px(1), orange)
                 }
+                pill.contentDescription = "Update ${release.title}"
                 val verLabel = if (!remoteVer.isNullOrBlank()) " (v$remoteVer)" else ""
                 repoLine.text = "Update available$verLabel · ${release.repository}"
                 repoLine.setTextColor(orange)
@@ -535,11 +622,19 @@ internal fun BridgeActivity.installPage() {
         appStatusMap[release] = AppInstallStatus.NOT_INSTALLED
         val rowCard = row().apply {
             background = interactiveBackground(card(field, 18, outlined = true), radius = 18)
-            setPadding(px(14), px(12), px(12), px(12))
+            setPadding(px(13), px(12), px(12), px(12))
             isClickable = true
             isFocusable = true
-            contentDescription = "Install ${release.title}"
+            contentDescription = "${release.title}, not selected"
         }
+        rowCards[release] = rowCard
+
+        val checkbox = android.widget.FrameLayout(this).apply {
+            background = card(Color.TRANSPARENT, 7, outlined = false).apply { setStroke(px(2), dim) }
+        }
+        checkboxes[release] = checkbox
+        rowCard.addView(checkbox, LinearLayout.LayoutParams(px(24), px(24)).apply { marginEnd = px(11) })
+
         rowCard.addView(appBadge(release.packageName), LinearLayout.LayoutParams(px(40), px(40)).apply { marginEnd = px(12) })
         val copy = column()
         copy.addView(text(release.title, 15, bold = true))
@@ -558,19 +653,7 @@ internal fun BridgeActivity.installPage() {
         statusSubtitles[release] = repoLine
         rowCard.addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(10) })
 
-        val pill = text("Install", 12, accent, bold = true).apply {
-            background = card(tint, 14, outlined = false).apply {
-                setStroke(px(1), if (dark) accentBright else edge)
-            }
-            minHeight = px(48)
-            minimumHeight = px(48)
-            gravity = Gravity.CENTER
-            setPadding(px(16), 0, px(16), 0)
-        }
-        actionButtons[release] = pill
-        rowCard.addView(pill, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)))
-
-        val triggerInstall = {
+        val triggerSingleInstall = {
             when (appStatusMap[release] ?: AppInstallStatus.NOT_INSTALLED) {
                 AppInstallStatus.NOT_INSTALLED -> {
                     installOfficialRelease(release, actionVerb = "Install") {
@@ -604,9 +687,35 @@ internal fun BridgeActivity.installPage() {
                 }
             }
         }
-        rowCard.setOnClickListener { triggerInstall() }
+
+        val pill = text("Install", 12, accent, bold = true).apply {
+            background = card(tint, 14, outlined = false).apply {
+                setStroke(px(1), if (dark) accentBright else edge)
+            }
+            minHeight = px(48)
+            minimumHeight = px(48)
+            gravity = Gravity.CENTER
+            setPadding(px(15), 0, px(15), 0)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Install ${release.title}"
+            setOnClickListener { triggerSingleInstall() }
+        }
+        actionButtons[release] = pill
+        rowCard.addView(pill, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)))
+
+        rowCard.setOnClickListener {
+            if (release in selectedReleases) selectedReleases.remove(release) else selectedReleases.add(release)
+            updateSelectionUi()
+        }
         content.addView(rowCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
     }
+
+    updateSelectionUi()
+    content.addView(installSelectedBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(52)).apply {
+        topMargin = px(4)
+        bottomMargin = px(12)
+    })
 
     // Check which 1-Click apps are installed and query their versions
     tvTask<Pair<Set<String>, Map<String, String>>>({
@@ -664,6 +773,61 @@ internal fun BridgeActivity.installOfficialRelease(
             val file = downloadOfficialRelease(this@installOfficialRelease, release, abis)
             try { install(listOf(file)) } finally { file.delete() }
         }) { onInstalled() }
+    }
+}
+
+internal fun BridgeActivity.installOfficialReleasesBatch(
+    releases: List<ReleaseApp>,
+    onFinished: () -> Unit
+) {
+    if (releases.isEmpty()) return
+    if (releases.size == 1) {
+        val single = releases.first()
+        installOfficialRelease(single, actionVerb = "Install") {
+            report("Installed ${single.title}.", NoticeTone.SUCCESS)
+            onFinished()
+        }
+        return
+    }
+    val names = releases.joinToString("\n") { "• ${it.title} (${it.repository})" }
+    confirm(
+        "Install ${releases.size} selected apps?",
+        "Download and install the latest verified GitHub releases onto the connected TV:\n\n$names"
+    ) {
+        tvTask({
+            val abis = command("getprop ro.product.cpu.abilist").text
+                .split(',').map(String::trim).filter(String::isNotEmpty)
+            val succeeded = mutableListOf<String>()
+            val failed = mutableListOf<String>()
+            for ((index, release) in releases.withIndex()) {
+                val step = index + 1
+                runOnUiThread {
+                    report("Installing ${release.title} ($step/${releases.size})…", NoticeTone.WORKING)
+                }
+                val file = runCatching {
+                    downloadOfficialRelease(this@installOfficialReleasesBatch, release, abis)
+                }.getOrElse { err ->
+                    failed += "${release.title}: ${err.message ?: "download failed"}"
+                    null
+                } ?: continue
+                try {
+                    install(listOf(file))
+                    succeeded += release.title
+                } catch (err: Exception) {
+                    failed += "${release.title}: ${err.message ?: "install failed"}"
+                } finally {
+                    file.delete()
+                }
+            }
+            succeeded to failed
+        }) { (succeeded, failed) ->
+            when {
+                failed.isEmpty() -> report("Installed ${succeeded.size} app(s): ${succeeded.joinToString(", ")}.", NoticeTone.SUCCESS)
+                succeeded.isEmpty() -> report("Batch install failed: ${failed.first()}", NoticeTone.ERROR)
+                else -> report("Installed ${succeeded.size}/${releases.size} app(s). Failed: ${failed.joinToString("; ")}", NoticeTone.INFO)
+            }
+            onFinished()
+        }
     }
 }
 

@@ -82,7 +82,9 @@ Before presenting or disabling any package, `CleanupProtection` probes the live 
 
 - **App Manager**: Segmented `Installed`, `Built-in`, and `Running` tabs (with `ps` fallback for Android 8–12 Toybox), instant search, Launch, Force Stop, Clear Cache, Clear Data, Disable/Enable, and Uninstall.
 - **Local APK & Split APK Sideload**: Select one `.apk` or multiple split APKs (base + config/density/ABI splits) from phone storage; streams them into a staged `pm install-create` / `pm install-write` / `pm install-commit` session on the TV.
-- **1-Click App Install**: Curated catalog of popular open-source/community TV apps fetched directly from their official GitHub Releases with:
+- **1-Click App Install & Batch Multi-Install**: Curated catalog of popular open-source/community TV apps fetched directly from their official GitHub Releases with:
+  - Live **Install / Installed / Update** status badges comparing installed TV package versions against the latest GitHub Release.
+  - **Select All & Install Selected**: Multi-select checkboxes and a one-tap **Select All / Deselect All** toggle to download, verify, and install multiple TV apps in a single batch operation.
   - Automatic TV CPU ABI selection (`armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`, or universal).
   - Pre-install **SHA-256 checksum** verification against the release digest.
   - Pre-install **expected Android package ID** verification via `PackageManager.getPackageArchiveInfo`.
