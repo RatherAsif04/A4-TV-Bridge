@@ -527,4 +527,27 @@ class ParsersTest {
         assertEquals("00:09", formatDurationMmSs(9))
         assertEquals("02:05", formatDurationMmSs(125))
     }
+
+    @Test fun scalesRemoteLayoutMetricsAcrossDisplayRatios() {
+        val compact16x9 = computeRemoteLayoutMetrics(availWidthDp = 360, availHeightDp = 520)
+        assertTrue(compact16x9.compact)
+        assertFalse(compact16x9.showTextHelper)
+        assertTrue(compact16x9.initialPadHeightDp in 136..190)
+        assertEquals(48, compact16x9.navHeightDp)
+        assertEquals(48, compact16x9.splitBtnHeightDp)
+
+        val standard19x9 = computeRemoteLayoutMetrics(availWidthDp = 360, availHeightDp = 640)
+        assertFalse(standard19x9.compact)
+        assertTrue(standard19x9.showTextHelper)
+        assertTrue(standard19x9.initialPadHeightDp in 190..250)
+
+        val tall20x9 = computeRemoteLayoutMetrics(availWidthDp = 390, availHeightDp = 760)
+        assertFalse(tall20x9.compact)
+        assertTrue(tall20x9.initialPadHeightDp > standard19x9.initialPadHeightDp)
+        assertTrue(tall20x9.initialPadHeightDp <= tall20x9.maxPadHeightDp)
+
+        val narrow = computeRemoteLayoutMetrics(availWidthDp = 320, availHeightDp = 500)
+        assertEquals(11, narrow.captureLabelSp)
+        assertTrue(narrow.maxPadHeightDp <= 308)
+    }
 }
