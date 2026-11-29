@@ -274,74 +274,226 @@ internal fun BridgeActivity.apps() {
     }
     val countLabel = text("", 12, dim, bold = true).apply {
         letterSpacing = 0.07f
-        setPadding(0, px(12), 0, px(8))
     }
+    val selectModeBtn = textButton("Select") {}.apply {
+        textSize = 12f
+        minHeight = px(48)
+        minimumHeight = px(48)
+        setPadding(px(10), 0, px(10), 0)
+    }
+    val selectAllAppsBtn = textButton("Select All") {}.apply {
+        textSize = 12f
+        minHeight = px(48)
+        minimumHeight = px(48)
+        setPadding(px(10), 0, px(6), 0)
+        visibility = View.GONE
+    }
+    val headerRow = row().apply {
+        setPadding(0, px(6), 0, px(2))
+        addView(countLabel, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        addView(selectAllAppsBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+        addView(selectModeBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+    }
+
+    val batchUninstallBtn = button("Select apps to uninstall", emphasis = true) {}.apply {
+        contentDescription = "Uninstall Selected"
+        visibility = View.GONE
+    }
+
     val list = column()
     val modes = arrayOf("Installed", "Built-in", "Running")
     var activeMode = appsFilterTab.coerceIn(0, 2)
     var showAllEntries = false
+    var selectionMode = false
+    val selectedPackageIds = LinkedHashSet<String>()
     var installedApps = emptyList<InstalledPackage>()
     var running = emptySet<String>()
 
-    fun display() {
+    fun styleBatchUninstallButton(count: Int) {
+        batchUninstallBtn.text = if (count > 0) "Uninstall Selected ($count)" else "Select apps above to uninstall"
+        batchUninstallBtn.isEnabled = count > 0
+        batchUninstallBtn.alpha = if (count > 0) 1f else 0.55f
+        batchUninstallBtn.setTextColor(if (count > 0) dangerInk else muted)
+        batchUninstallBtn.background = interactiveBackground(
+            card(if (count > 0) dangerBg else field, 15, outlined = false).apply {
+                setStroke(px(1), if (count > 0) rose else edge)
+            },
+            radius = 15
+        )
+    }
+
+    lateinit var display: () -> Unit
+
+    fun currentMatchingApps(): List<InstalledPackage> {
         val pattern = query.text.toString().trim()
-        appsSearchQuery = query.text.toString()
-        list.removeAllViews()
-        val matching = installedApps.asSequence().filter { item ->
+        return installedApps.asSequence().filter { item ->
             (item.id.contains(pattern, true) || displayName(item.id).contains(pattern, true)) && when (activeMode) {
                 0 -> !item.system
                 1 -> item.system
                 else -> item.id in running
             }
         }.toList()
+    }
+
+    selectModeBtn.setOnClickListener {
+        selectionMode = !selectionMode
+        if (!selectionMode) selectedPackageIds.clear()
+        display()
+    }
+
+    selectAllAppsBtn.setOnClickListener {
+        val matchingUserIds = currentMatchingApps().filter { !it.system }.map { it.id }
+        val allChecked = matchingUserIds.isNotEmpty() && matchingUserIds.all { it in selectedPackageIds }
+        if (allChecked) {
+            selectedPackageIds.removeAll(matchingUserIds.toSet())
+        } else {
+            selectedPackageIds.addAll(matchingUserIds)
+        }
+        display()
+    }
+
+    batchUninstallBtn.setOnClickListener {
+        val userAppsById = installedApps.filter { !it.system }.associateBy { it.id }
+        val chosen = selectedPackageIds.mapNotNull { userAppsById[it] }
+        if (chosen.isEmpty()) return@setOnClickListener
+        uninstallUserAppsBatch(chosen) {
+            selectedPackageIds.clear()
+            selectionMode = false
+            refresh()
+        }
+    }
+
+    display = {
+        val pattern = query.text.toString().trim()
+        appsSearchQuery = query.text.toString()
+        list.removeAllViews()
+        if (activeMode != 0) {
+            selectionMode = false
+            selectedPackageIds.clear()
+        }
+        val matching = currentMatchingApps()
+        val userAppIds = installedApps.asSequence().filter { !it.system }.mapTo(HashSet()) { it.id }
+        selectedPackageIds.retainAll(userAppIds)
+
+        val selectedCount = selectedPackageIds.size
         countLabel.text = when (activeMode) {
-            0 -> "APPS YOU INSTALLED (${matching.size})"
+            0 -> if (selectionMode && selectedCount > 0) {
+                "APPS YOU INSTALLED ($selectedCount/${matching.size} SELECTED)"
+            } else {
+                "APPS YOU INSTALLED (${matching.size})"
+            }
             1 -> "BUILT-IN TV APPS (${matching.size})"
             else -> "RUNNING APPS (${matching.size})"
         }
+
+        if (activeMode == 0) {
+            selectModeBtn.visibility = View.VISIBLE
+            selectModeBtn.text = if (selectionMode) "Cancel" else "Select"
+            selectModeBtn.contentDescription = if (selectionMode) "Cancel selection" else "Select apps to uninstall"
+            if (selectionMode) {
+                val matchingIds = matching.map { it.id }
+                val allMatchingSelected = matchingIds.isNotEmpty() && matchingIds.all { it in selectedPackageIds }
+                selectAllAppsBtn.visibility = View.VISIBLE
+                selectAllAppsBtn.text = if (allMatchingSelected) "Deselect All" else "Select All"
+                selectAllAppsBtn.contentDescription = if (allMatchingSelected) "Deselect All" else "Select All"
+                batchUninstallBtn.visibility = View.VISIBLE
+                styleBatchUninstallButton(selectedCount)
+            } else {
+                selectAllAppsBtn.visibility = View.GONE
+                batchUninstallBtn.visibility = View.GONE
+            }
+        } else {
+            selectModeBtn.visibility = View.GONE
+            selectAllAppsBtn.visibility = View.GONE
+            batchUninstallBtn.visibility = View.GONE
+        }
+
         if (matching.isEmpty()) {
             list.addView(outlinedCard(field, radius = 16, stroke = 1).apply {
                 addView(text(if (pattern.isNotBlank()) "No apps match \"$pattern\"." else "No apps in this category.", 14, muted))
             })
-            return
-        }
-        val visible = if (showAllEntries || pattern.isNotBlank() || matching.size <= APPS_INITIAL_RENDER_LIMIT) {
-            matching
         } else {
-            matching.take(APPS_INITIAL_RENDER_LIMIT)
-        }
-        for (app in visible) {
-            val status = if (!app.enabled) "Off" else if (app.id in running) "Running" else ""
-            val nickname = displayName(app.id)
-            val detail = listOf(app.id, status).filter(String::isNotEmpty).joinToString(" · ")
-            val entry = row().apply {
-                background = interactiveBackground(card(field, corner, outlined = true), radius = corner)
-                minimumHeight = px(64)
-                setPadding(px(12), px(10), px(12), px(10))
-                isFocusable = true
-                isClickable = true
-                contentDescription = nickname
-                setOnClickListener { packageOptions(app) }
+            val visible = if (showAllEntries || pattern.isNotBlank() || matching.size <= APPS_INITIAL_RENDER_LIMIT) {
+                matching
+            } else {
+                matching.take(APPS_INITIAL_RENDER_LIMIT)
             }
-            entry.addView(appBadge(app.id), LinearLayout.LayoutParams(px(36), px(36)))
-            val copy = column().apply {
-                addView(text(nickname, 15, bold = true))
-                addView(text(detail, 11, muted).apply {
-                    typeface = monoTypeface
-                    isSingleLine = true
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    setPadding(0, px(3), 0, 0)
-                })
+            for (app in visible) {
+                val status = if (!app.enabled) "Off" else if (app.id in running) "Running" else ""
+                val nickname = displayName(app.id)
+                val detail = listOf(app.id, status).filter(String::isNotEmpty).joinToString(" · ")
+                val checked = selectionMode && !app.system && app.id in selectedPackageIds
+                val rowBg = card(field, corner, outlined = false).apply {
+                    setStroke(px(1), if (checked) accent else edge)
+                }
+                val entry = row().apply {
+                    background = interactiveBackground(rowBg, radius = corner)
+                    minimumHeight = px(64)
+                    setPadding(px(12), px(10), px(12), px(10))
+                    isFocusable = true
+                    isClickable = true
+                    contentDescription = if (selectionMode && !app.system) {
+                        "$nickname, ${if (checked) "selected" else "not selected"}"
+                    } else {
+                        nickname
+                    }
+                    setOnClickListener {
+                        if (selectionMode && !app.system) {
+                            if (app.id in selectedPackageIds) selectedPackageIds.remove(app.id) else selectedPackageIds.add(app.id)
+                            display()
+                        } else {
+                            packageOptions(app)
+                        }
+                    }
+                    if (activeMode == 0 && !app.system) {
+                        setOnLongClickListener {
+                            if (!selectionMode) {
+                                selectionMode = true
+                                selectedPackageIds.add(app.id)
+                                display()
+                                true
+                            } else false
+                        }
+                    }
+                }
+                if (selectionMode && !app.system) {
+                    val checkbox = android.widget.FrameLayout(this).apply {
+                        background = if (checked) {
+                            card(accentStrong, 7, outlined = false).apply { setStroke(px(1), accent) }
+                        } else {
+                            card(Color.TRANSPARENT, 7, outlined = false).apply { setStroke(px(2), dim) }
+                        }
+                        if (checked) {
+                            addView(
+                                text("✓", 14, Color.WHITE, bold = true),
+                                android.widget.FrameLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP, Gravity.CENTER)
+                            )
+                        }
+                    }
+                    entry.addView(checkbox, LinearLayout.LayoutParams(px(24), px(24)).apply { marginEnd = px(11) })
+                }
+                entry.addView(appBadge(app.id), LinearLayout.LayoutParams(px(36), px(36)))
+                val copy = column().apply {
+                    addView(text(nickname, 15, bold = true))
+                    addView(text(detail, 11, muted).apply {
+                        typeface = monoTypeface
+                        isSingleLine = true
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        setPadding(0, px(3), 0, 0)
+                    })
+                }
+                entry.addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(12) })
+                if (!selectionMode) {
+                    entry.addView(text("›", 20, muted), LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(6) })
+                }
+                list.addView(entry, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
             }
-            entry.addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(12) })
-            entry.addView(text("›", 20, muted), LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(6) })
-            list.addView(entry, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
-        }
-        if (visible.size < matching.size) {
-            list.addView(button("Show all ${matching.size} apps") {
-                showAllEntries = true
-                display()
-            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { topMargin = px(4) })
+            if (visible.size < matching.size) {
+                list.addView(button("Show all ${matching.size} apps") {
+                    showAllEntries = true
+                    display()
+                }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { topMargin = px(4) })
+            }
         }
     }
 
@@ -379,9 +531,13 @@ internal fun BridgeActivity.apps() {
     styleTabs()
     content.addView(tabStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { bottomMargin = px(10) })
     content.addView(query, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
-    content.addView(countLabel)
+    content.addView(headerRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+    content.addView(batchUninstallBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)).apply {
+        bottomMargin = px(10)
+    })
     content.addView(list)
     val owner = content
+    display()
     query.addTextChangedListener(object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { display() }
@@ -392,6 +548,55 @@ internal fun BridgeActivity.apps() {
         installedApps = all
         running = current
         display()
+    }
+}
+
+internal fun BridgeActivity.uninstallUserAppsBatch(
+    appsToRemove: List<InstalledPackage>,
+    onFinished: () -> Unit
+) {
+    val userApps = appsToRemove.filter { !it.system }
+    if (userApps.isEmpty()) return
+    val count = userApps.size
+    val title = if (count == 1) "Uninstall ${displayName(userApps.first().id)}?" else "Uninstall $count selected apps?"
+    val preview = userApps.take(12).joinToString("\n") { "• ${displayName(it.id)} (${it.id})" } +
+        if (count > 12) "\n• …and ${count - 12} more" else ""
+    confirm(
+        title,
+        "This permanently removes the selected user-installed app(s) and their data from the TV:\n\n$preview"
+    ) {
+        tvTask({
+            val succeeded = mutableListOf<String>()
+            val failed = mutableListOf<String>()
+            for ((index, pkg) in userApps.withIndex()) {
+                val id = packageId(pkg.id)
+                val name = displayName(id)
+                val step = index + 1
+                runOnUiThread {
+                    report("Uninstalling $name ($step/$count)…", NoticeTone.WORKING)
+                }
+                if (protectForCleanup(id)) {
+                    failed += "$name: protected TV package"
+                    continue
+                }
+                val result = runCatching { command("pm uninstall --user 0 $id") }.getOrNull()
+                if (result != null && result.status == 0 && result.text.lineSequence().any { it.trim() == "Success" }) {
+                    setPinned(this, id, false)
+                    succeeded += name
+                } else {
+                    val reason = result?.text?.lineSequence()?.firstOrNull { it.isNotBlank() } ?: "rejected by TV"
+                    failed += "$name ($reason)"
+                }
+            }
+            succeeded to failed
+        }) { (succeeded, failed) ->
+            when {
+                failed.isEmpty() -> report("Uninstalled ${succeeded.size} app(s): ${succeeded.joinToString(", ")}.", NoticeTone.SUCCESS)
+                succeeded.isEmpty() -> report("Could not uninstall: ${failed.first()}", NoticeTone.ERROR)
+                else -> report("Uninstalled ${succeeded.size}/$count app(s). Failed: ${failed.joinToString("; ")}", NoticeTone.INFO)
+            }
+            onFinished()
+        }
     }
 }
 

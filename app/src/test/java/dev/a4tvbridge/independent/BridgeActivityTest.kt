@@ -442,6 +442,44 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun supportsBatchSelectionAndBatchUninstallConfirmationForUserApps() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            app.apps()
+
+            val initialViews = flatten(app.window.decorView).toList()
+            val selectBtn = initialViews.first { it.contentDescription == "Select apps to uninstall" } as TextView
+            assertEquals("Select", selectBtn.text.toString())
+
+            // Entering selection mode reveals Select All and the batch Uninstall Selected button
+            selectBtn.performClick()
+            val selectionViews = flatten(app.window.decorView).toList()
+            val cancelBtn = selectionViews.first { it.contentDescription == "Cancel selection" } as TextView
+            assertEquals("Cancel", cancelBtn.text.toString())
+            val batchUninstallBtn = selectionViews.first { it.contentDescription == "Uninstall Selected" } as TextView
+            assertEquals(View.VISIBLE, batchUninstallBtn.visibility)
+            assertTrue(!batchUninstallBtn.isEnabled)
+
+            // Verify batch uninstall confirmation sheet lists all selected user-installed apps
+            var finishedCalled = false
+            app.uninstallUserAppsBatch(
+                listOf(
+                    InstalledPackage("org.smarttube.stable", system = false, enabled = true),
+                    InstalledPackage("org.jellyfin.androidtv", system = false, enabled = true),
+                    InstalledPackage("com.android.systemui", system = true, enabled = true)
+                )
+            ) { finishedCalled = true }
+
+            val confirmDialog = ShadowDialog.getLatestDialog()
+            assertNotNull(confirmDialog)
+            val confirmTexts = flatten(confirmDialog.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+            assertTrue(confirmTexts.any { it.contains("Uninstall 2 selected apps?") })
+            assertTrue(confirmTexts.any { it.contains("org.smarttube.stable") && it.contains("org.jellyfin.androidtv") && !it.contains("com.android.systemui") })
+            assertTrue(!finishedCalled)
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {
