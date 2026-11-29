@@ -28,7 +28,7 @@ Official releases use Android package ID **`dev.a4tvbridge.app`**.
 
 ```sh
 sha256sum -c SHA256SUMS.txt --ignore-missing
-apksigner verify --print-certs A4-TV-Bridge-1.4.3-release.apk
+apksigner verify --print-certs A4-TV-Bridge-X.X.X-release.apk
 ```
 
 When upgrading an existing installation, Android also enforces that the new release APK is signed by the exact same signing key before allowing an in-place update.
