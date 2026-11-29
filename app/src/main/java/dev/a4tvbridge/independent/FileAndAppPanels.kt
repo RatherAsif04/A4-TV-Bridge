@@ -208,16 +208,24 @@ internal fun BridgeActivity.apps() {
     enablePullToRefresh { refresh() }
     pageHeader("Apps", "Tap an app to inspect, disable, export APK, or pin to Remote")
 
-    // Quick-access A4 pill strip (pull down anywhere to refresh the app list)
+    // Quick-access A4 pill strip (full-width balanced row; pull down anywhere to refresh)
+    val compactStrip = resources.configuration.screenWidthDp < 390
+    val stripGap = if (compactStrip) px(7) else px(8)
+    val chipPadH = if (compactStrip) px(6) else px(8)
+    val chipIconSize = if (compactStrip) px(15) else px(16)
+    val chipIconGap = if (compactStrip) px(4) else px(5)
+    val chipTextSp = if (compactStrip) 11.5f else 12f
     val quickStrip = row()
+    data class QuickActionPill(val label: String, val icon: Mark, val weight: Float, val onTap: () -> Unit)
     val quickItems = listOf(
-        Triple("1-Click Install", Mark.DOWNLOAD) { show(Panel.INSTALL) },
-        Triple("File Manager", Mark.FOLDER) { show(Panel.FILES) },
-        Triple("Send Files", Mark.UPLOAD) { show(Panel.SEND) }
+        QuickActionPill("1-Click Install", Mark.DOWNLOAD, 1.12f) { show(Panel.INSTALL) },
+        QuickActionPill("File Manager", Mark.FOLDER, 1.04f) { show(Panel.FILES) },
+        QuickActionPill("Send Files", Mark.UPLOAD, 0.94f) { show(Panel.SEND) }
     )
-    quickItems.forEachIndexed { idx, (label, icon, onTap) ->
+    quickItems.forEachIndexed { idx, item ->
         val isAccent = idx == 0
         val chip = row().apply {
+            gravity = Gravity.CENTER
             background = interactiveBackground(
                 card(if (isAccent) tint else field, 14, outlined = !isAccent).apply {
                     if (isAccent) setStroke(px(1), if (dark) accentBright else edge)
@@ -225,23 +233,28 @@ internal fun BridgeActivity.apps() {
                 radius = 14
             )
             minimumHeight = px(48)
-            setPadding(px(12), 0, px(13), 0)
+            setPadding(chipPadH, 0, chipPadH, 0)
             isClickable = true
             isFocusable = true
-            contentDescription = label
-            addView(Glyph(this@apps, icon, if (isAccent) accent else muted, 16),
-                LinearLayout.LayoutParams(px(18), px(18)).apply { marginEnd = px(6) })
-            addView(text(label, 12, if (isAccent) accent else ink, bold = true))
-            setOnClickListener { onTap() }
+            contentDescription = item.label
+            addView(
+                Glyph(this@apps, item.icon, if (isAccent) accent else muted, if (compactStrip) 15 else 16),
+                LinearLayout.LayoutParams(chipIconSize, chipIconSize).apply { marginEnd = chipIconGap }
+            )
+            addView(text(item.label, 12, if (isAccent) accent else ink, bold = true).apply {
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, chipTextSp)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            setOnClickListener { item.onTap() }
         }
-        quickStrip.addView(chip, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)).apply {
-            if (idx > 0) marginStart = px(8)
+        quickStrip.addView(chip, LinearLayout.LayoutParams(0, px(48), item.weight).apply {
+            if (idx > 0) marginStart = stripGap
         })
     }
-    content.addView(HorizontalScrollView(this).apply {
-        isHorizontalScrollBarEnabled = false
-        addView(quickStrip)
-    }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+    content.addView(quickStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(12)
+    })
 
     val query = input("Search apps or package name").apply {
         setSingleLine()
