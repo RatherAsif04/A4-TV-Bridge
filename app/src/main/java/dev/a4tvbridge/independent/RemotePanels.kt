@@ -16,105 +16,11 @@ import android.view.View
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.min
 import kotlin.math.roundToInt
-
-internal data class RemoteLayoutMetrics(
-    val compact: Boolean,
-    val titleSizeSp: Int,
-    val subtitleSizeSp: Int,
-    val headerBottomDp: Int,
-    val sectionGapDp: Int,
-    val padGapDp: Int,
-    val modeBarHeightDp: Int,
-    val captureMinHeightDp: Int,
-    val captureLabelSp: Int,
-    val navHeightDp: Int,
-    val splitCardPadDp: Int,
-    val splitBtnHeightDp: Int,
-    val textCardPadDp: Int,
-    val showTextHelper: Boolean,
-    val initialPadHeightDp: Int,
-    val minPadHeightDp: Int,
-    val maxPadHeightDp: Int
-)
-
-internal fun computeRemoteLayoutMetrics(availWidthDp: Int, availHeightDp: Int): RemoteLayoutMetrics {
-    val safeW = availWidthDp.coerceAtLeast(280)
-    val safeH = availHeightDp.coerceAtLeast(420)
-    val compact = safeH < 610
-    val spacious = safeH >= 710
-
-    val headerBottom = when {
-        compact -> 6
-        spacious -> 10
-        else -> 8
-    }
-    val sectionGap = when {
-        compact -> 6
-        spacious -> 10
-        else -> 8
-    }
-    val padGap = when {
-        compact -> 6
-        spacious -> 12
-        else -> 8
-    }
-    val modeBarH = if (compact) 44 else 48
-    val captureMinH = if (spacious) 52 else 48
-    val captureLabelSp = if (safeW < 365) 11 else 12
-    val navH = 48
-    val splitCardPad = when {
-        compact -> 6
-        spacious -> 10
-        else -> 8
-    }
-    val splitBtnH = if (spacious) 52 else 48
-    val textCardPad = when {
-        compact -> 8
-        spacious -> 12
-        else -> 10
-    }
-    val showTextHelper = !compact
-
-    val estimatedFixedDp =
-        (if (compact) 46 else if (spacious) 58 else 52) + // header + subtitle + gap
-            (modeBarH + sectionGap) +
-            (captureMinH + sectionGap) +
-            (navH + sectionGap) +
-            (splitCardPad * 2 + 18 + splitBtnH + sectionGap) +
-            (textCardPad * 2 + 18 + 48 + (if (showTextHelper) 20 else 0) + 4) +
-            (padGap * 2) + 8
-
-    val maxPad = minOf(safeW - 12, 296).coerceAtLeast(148)
-    val minPad = 136
-    val initialPad = (safeH - estimatedFixedDp).coerceIn(minPad, maxPad)
-
-    return RemoteLayoutMetrics(
-        compact = compact,
-        titleSizeSp = if (compact) 20 else if (spacious) 24 else 22,
-        subtitleSizeSp = if (spacious) 13 else 12,
-        headerBottomDp = headerBottom,
-        sectionGapDp = sectionGap,
-        padGapDp = padGap,
-        modeBarHeightDp = modeBarH,
-        captureMinHeightDp = captureMinH,
-        captureLabelSp = captureLabelSp,
-        navHeightDp = navH,
-        splitCardPadDp = splitCardPad,
-        splitBtnHeightDp = splitBtnH,
-        textCardPadDp = textCardPad,
-        showTextHelper = showTextHelper,
-        initialPadHeightDp = initialPad,
-        minPadHeightDp = minPad,
-        maxPadHeightDp = maxPad
-    )
-}
 
 internal fun BridgeActivity.pinnedPackages(tv: TvConnection): Set<String> {
     val key = "pinned-${tv.serial}"
@@ -135,29 +41,9 @@ internal fun BridgeActivity.remote() {
     val tv = connection ?: return
     var usingTouch = false
 
-    val density = resources.displayMetrics.density.coerceAtLeast(1f)
-    val initialAvailW = (resources.configuration.screenWidthDp - 36).coerceIn(280, 604)
-    val initialAvailH = (resources.configuration.screenHeightDp - 124).coerceAtLeast(420)
-    var currentMetrics = computeRemoteLayoutMetrics(initialAvailW, initialAvailH)
+    pageHeader("Remote Control", "${tvTitle() ?: tv.model} · Non-blocking key queue")
 
-    content.setPadding(0, px(2), 0, px(8))
-
-    // Adaptive Header
-    val titleView = text("Remote Control", currentMetrics.titleSizeSp, bold = true).apply {
-        setPadding(0, 0, 0, px(2))
-    }
-    val subtitleView = text("${tvTitle() ?: tv.model} · Non-blocking key queue", currentMetrics.subtitleSizeSp, muted).apply {
-        isSingleLine = true
-        ellipsize = android.text.TextUtils.TruncateAt.END
-        setPadding(0, 0, 0, px(currentMetrics.headerBottomDp))
-    }
-    val headerBox = column().apply {
-        addView(titleView)
-        addView(subtitleView)
-    }
-    content.addView(headerBox, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
-
-    // Full-width segmented D-Pad / Touchpad bar
+    // Full-width segmented D-Pad / Touchpad bar (48dp touch height)
     val modes = row().apply {
         setPadding(px(4), px(4), px(4), px(4))
         background = card(field, 15, outlined = true)
@@ -181,147 +67,69 @@ internal fun BridgeActivity.remote() {
         }
     }.apply {
         textSize = 14f
-        minHeight = px(36)
-        minimumHeight = px(36)
+        minHeight = px(40)
+        minimumHeight = px(40)
     }
-    val dpadModeBtn = mode("D-Pad", false).also { styleMode(it, true) }
-    val touchModeBtn = mode("Touchpad", true).also { styleMode(it, false) }
-    modes.addView(dpadModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.MATCH, 1f))
-    modes.addView(touchModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.MATCH, 1f))
-    val modesLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, px(currentMetrics.modeBarHeightDp)).apply {
-        bottomMargin = px(currentMetrics.sectionGapDp)
-    }
-    content.addView(modes, modesLp)
+    modes.addView(mode("D-Pad", false).also { styleMode(it, true) }, LinearLayout.LayoutParams(0, px(40), 1f))
+    modes.addView(mode("Touchpad", true).also { styleMode(it, false) }, LinearLayout.LayoutParams(0, px(40), 1f))
+    content.addView(modes, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { bottomMargin = px(12) })
 
     // 4-item Capture & Mirror Action Bar (Mirror, Screenshot, Record, Power)
     val captureBar = row()
     val captureItems = listOf(
         Triple("Mirror", accentBright) { show(Panel.MIRROR) },
         Triple("Screenshot", green) { saveScreenshot() },
-        Triple("Record", rose) { handleScreenRecordTap() },
+        Triple("Record", rose) { saveRecording() },
         Triple("Power", orange) { sendInput { key(26) } }
     )
-    var recordChipView: LinearLayout? = null
-    var recordLabelView: android.widget.TextView? = null
-    val captureChips = mutableListOf<LinearLayout>()
-    val captureLabels = mutableListOf<android.widget.TextView>()
     captureItems.forEachIndexed { idx, (lbl, dotColor, action) ->
-        val labelTv = text(lbl, currentMetrics.captureLabelSp, ink, bold = true).apply {
-            isSingleLine = true
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER
-        }
         val chip = column().apply {
             gravity = Gravity.CENTER
-            minimumHeight = px(currentMetrics.captureMinHeightDp)
+            minimumHeight = px(52)
             background = interactiveBackground(card(field, 14, outlined = true), radius = 14)
-            setPadding(px(4), px(7), px(4), px(7))
+            setPadding(px(6), px(10), px(6), px(10))
             val dot = View(this@remote).apply { background = rounded(dotColor, 8) }
-            addView(dot, LinearLayout.LayoutParams(px(8), px(8)).apply { bottomMargin = px(5) })
-            addView(labelTv, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+            addView(dot, LinearLayout.LayoutParams(px(8), px(8)).apply { bottomMargin = px(6) })
+            addView(text(lbl, 12, ink, bold = true).apply { isSingleLine = true })
             isClickable = true
             isFocusable = true
             contentDescription = lbl
             setOnClickListener { action() }
-            if (idx == 2) {
-                isLongClickable = true
-                setOnLongClickListener {
-                    openScreenRecordSettings()
-                    true
-                }
-            }
-        }
-        captureChips += chip
-        captureLabels += labelTv
-        if (idx == 2) {
-            recordChipView = chip
-            recordLabelView = labelTv
         }
         captureBar.addView(chip, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
             if (idx > 0) marginStart = px(8)
         })
     }
-    val updateRemoteRecordChip: (ScreenRecordSnapshot) -> Unit = { snap ->
-        val chip = recordChipView
-        val tvLabel = recordLabelView
-        if (chip != null && tvLabel != null) {
-            when (snap.phase) {
-                ScreenRecordPhase.RECORDING -> {
-                    chip.background = interactiveBackground(
-                        card(dangerBg, 14, outlined = false).apply { setStroke(px(1), rose) },
-                        focusFill = dangerBg,
-                        radius = 14
-                    )
-                    tvLabel.text = "Stop"
-                    tvLabel.setTextColor(dangerInk)
-                    chip.contentDescription = getString(R.string.screen_record_stop)
-                }
-                ScreenRecordPhase.SAVING -> {
-                    chip.background = interactiveBackground(
-                        card(tint, 14, outlined = false).apply { setStroke(px(1), accent) },
-                        radius = 14
-                    )
-                    tvLabel.text = "Saving"
-                    tvLabel.setTextColor(accent)
-                    chip.contentDescription = getString(R.string.screen_record_notif_saving)
-                }
-                ScreenRecordPhase.IDLE -> {
-                    chip.background = interactiveBackground(card(field, 14, outlined = true), radius = 14)
-                    tvLabel.text = "Record"
-                    tvLabel.setTextColor(ink)
-                    chip.contentDescription = "Record"
-                }
-            }
-        }
-    }
-    activeRecordUiListener = updateRemoteRecordChip
-    ScreenRecordSession.addListener(updateRemoteRecordChip)
-    val captureBarLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-        bottomMargin = px(currentMetrics.padGapDp)
-    }
-    content.addView(captureBar, captureBarLp)
+    content.addView(captureBar, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
-    // Sculpted Circular D-Pad / Touchpad (dynamically fitted to viewport height)
-    val padLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, px(currentMetrics.initialPadHeightDp)).apply {
-        bottomMargin = px(currentMetrics.padGapDp)
-    }
-    content.addView(touchSurface, padLp)
+    // Sculpted Circular D-Pad / Touchpad
+    val padHeight = px((resources.configuration.screenWidthDp - 44).coerceIn(250, 320))
+    content.addView(touchSurface, LinearLayout.LayoutParams(BridgeActivity.MATCH, padHeight).apply { bottomMargin = px(14) })
 
     // Nav Row: Back | Home | Menu
     val navRow = row()
     val navs = listOf(Triple("Back", "Back on TV", 4), Triple("Home", "Home on TV", 3), Triple("Menu", "TV menu", 82))
-    val navButtons = mutableListOf<android.widget.Button>()
     navs.forEachIndexed { idx, (lbl, desc, code) ->
         val navBtn = button(lbl, desc) { sendInput { key(code) } }.apply {
             background = interactiveBackground(card(field, 15, outlined = true), radius = 15)
             setTextColor(ink)
         }
-        navButtons += navBtn
-        navRow.addView(navBtn, LinearLayout.LayoutParams(0, px(currentMetrics.navHeightDp), 1f).apply {
+        navRow.addView(navBtn, LinearLayout.LayoutParams(0, px(50), 1f).apply {
             if (idx > 0) marginStart = px(8)
         })
     }
-    val navRowLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-        bottomMargin = px(currentMetrics.sectionGapDp)
-    }
-    content.addView(navRow, navRowLp)
+    content.addView(navRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
     // Volume & Media Split Cards
     val controlPair = row()
-    val splitCards = mutableListOf<LinearLayout>()
-    val splitTitleViews = mutableListOf<android.widget.TextView>()
-    val splitButtons = mutableListOf<android.widget.Button>()
     fun splitControlCard(title: String, keys: List<Triple<String, String, Pair<Int, Boolean>>>): LinearLayout =
         outlinedCard(field, radius = 16, stroke = 1).apply {
-            val pad = px(currentMetrics.splitCardPadDp)
-            setPadding(pad, pad, pad, pad)
-            val titleTv = text(title, 10, dim, bold = true).apply {
+            setPadding(px(10), px(10), px(10), px(10))
+            addView(text(title, 11, dim, bold = true).apply {
                 gravity = Gravity.CENTER
                 letterSpacing = 0.08f
-                setPadding(0, 0, 0, px(if (currentMetrics.compact) 5 else 7))
-            }
-            splitTitleViews += titleTv
-            addView(titleTv, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+                setPadding(0, 0, 0, px(8))
+            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
             val btnRow = row()
             keys.forEachIndexed { i, (lbl, desc, meta) ->
                 val (code, hi) = meta
@@ -335,18 +143,17 @@ internal fun BridgeActivity.remote() {
                 val b = button(lbl, desc) { sendInput { key(code) } }.apply {
                     background = interactiveBackground(keyBg, focusFill = if (hi) accentPill else tint, radius = 12)
                     setTextColor(if (hi) Color.WHITE else ink)
-                    textSize = if (lbl.length == 1) 19f else 12f
+                    textSize = if (lbl.length == 1) 20f else 12f
                     setPadding(px(2), 0, px(2), 0)
-                    minHeight = px(currentMetrics.splitBtnHeightDp)
-                    minimumHeight = px(currentMetrics.splitBtnHeightDp)
+                    minHeight = px(54)
+                    minimumHeight = px(54)
                 }
-                splitButtons += b
-                btnRow.addView(b, LinearLayout.LayoutParams(0, px(currentMetrics.splitBtnHeightDp), 1f).apply {
+                btnRow.addView(b, LinearLayout.LayoutParams(0, px(54), 1f).apply {
                     if (i > 0) marginStart = px(6)
                 })
             }
             addView(btnRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
-        }.also { splitCards += it }
+        }
 
     val volCard = splitControlCard("VOLUME", listOf(
         Triple("−", "Volume down", 25 to false),
@@ -360,21 +167,14 @@ internal fun BridgeActivity.remote() {
     ))
     controlPair.addView(volCard, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
     controlPair.addView(mediaCard, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(10) })
-    val controlPairLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-        bottomMargin = px(currentMetrics.sectionGapDp)
-    }
-    content.addView(controlPair, controlPairLp)
+    content.addView(controlPair, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
     // Inline SEND TEXT TO TV KEYBOARD Card (preserves unsent draft text + 48dp touch height)
-    val textCard = outlinedCard(field, radius = 16, stroke = 1).apply {
-        val vPad = px(currentMetrics.textCardPadDp)
-        setPadding(px(14), vPad, px(14), vPad)
-    }
-    val textCardLabel = text("SEND TEXT TO TV KEYBOARD", 10, dim, bold = true).apply {
+    val textCard = outlinedCard(field, radius = 16, stroke = 1)
+    textCard.addView(text("SEND TEXT TO TV KEYBOARD", 11, dim, bold = true).apply {
         letterSpacing = 0.08f
-        setPadding(0, 0, 0, px(if (currentMetrics.compact) 5 else 7))
-    }
-    textCard.addView(textCardLabel)
+        setPadding(0, 0, 0, px(8))
+    })
     val inputRow = row()
     val textField = input("Type search query or URL…").apply {
         setSingleLine()
@@ -406,123 +206,10 @@ internal fun BridgeActivity.remote() {
     inputRow.addView(textField, LinearLayout.LayoutParams(0, px(48), 1f))
     inputRow.addView(sendBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)).apply { marginStart = px(8) })
     textCard.addView(inputRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
-    val textHelper = text("Instant ADB input with Space, Enter & Backspace", 11, muted).apply {
-        setPadding(0, px(6), 0, 0)
-        visibility = if (currentMetrics.showTextHelper) View.VISIBLE else View.GONE
-    }
-    textCard.addView(textHelper)
-    val textCardLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-        bottomMargin = px(if (currentMetrics.compact) 2 else 6)
-    }
-    content.addView(textCard, textCardLp)
-
-    val fixedSections = listOf(headerBox, modes, captureBar, navRow, controlPair, textCard)
-
-    fun applyMetrics(m: RemoteLayoutMetrics) {
-        currentMetrics = m
-        titleView.textSize = m.titleSizeSp.toFloat()
-        subtitleView.textSize = m.subtitleSizeSp.toFloat()
-        subtitleView.setPadding(0, 0, 0, px(m.headerBottomDp))
-        modesLp.height = px(m.modeBarHeightDp)
-        modesLp.bottomMargin = px(m.sectionGapDp)
-        modes.layoutParams = modesLp
-
-        val chipVPad = px(if (m.compact) 6 else 8)
-        captureChips.forEach {
-            it.minimumHeight = px(m.captureMinHeightDp)
-            it.setPadding(px(4), chipVPad, px(4), chipVPad)
-        }
-        captureLabels.forEach { it.textSize = m.captureLabelSp.toFloat() }
-        captureBarLp.bottomMargin = px(m.padGapDp)
-        captureBar.layoutParams = captureBarLp
-
-        padLp.bottomMargin = px(m.padGapDp)
-        navRowLp.bottomMargin = px(m.sectionGapDp)
-        navRow.layoutParams = navRowLp
-        navButtons.forEach { btn ->
-            val lp = btn.layoutParams as LinearLayout.LayoutParams
-            lp.height = px(m.navHeightDp)
-            btn.layoutParams = lp
-        }
-
-        val sPad = px(m.splitCardPadDp)
-        splitCards.forEach { it.setPadding(sPad, sPad, sPad, sPad) }
-        splitTitleViews.forEach { it.setPadding(0, 0, 0, px(if (m.compact) 5 else 7)) }
-        splitButtons.forEach { btn ->
-            btn.minHeight = px(m.splitBtnHeightDp)
-            btn.minimumHeight = px(m.splitBtnHeightDp)
-            val lp = btn.layoutParams as LinearLayout.LayoutParams
-            lp.height = px(m.splitBtnHeightDp)
-            btn.layoutParams = lp
-        }
-        controlPairLp.bottomMargin = px(m.sectionGapDp)
-        controlPair.layoutParams = controlPairLp
-
-        val tPad = px(m.textCardPadDp)
-        textCard.setPadding(px(14), tPad, px(14), tPad)
-        textCardLabel.setPadding(0, 0, 0, px(if (m.compact) 5 else 7))
-        textHelper.visibility = if (m.showTextHelper) View.VISIBLE else View.GONE
-        textCardLp.bottomMargin = px(if (m.compact) 2 else 6)
-        textCard.layoutParams = textCardLp
-    }
-
-    var lastFittedW = -1
-    var lastFittedH = -1
-
-    fun fitToViewport() {
-        val wPx = screenBody.width
-        val hPx = screenBody.height
-        if (wPx <= 0 || hPx <= 0) return
-        val imeVisible = ViewCompat.getRootWindowInsets(screenBody)
-            ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        if (imeVisible) return
-        if (wPx == lastFittedW && hPx == lastFittedH) return
-
-        val availWDp = (wPx / density).roundToInt()
-        val availHDp = (hPx / density).roundToInt()
-        var metrics = computeRemoteLayoutMetrics(availWDp, availHDp)
-        applyMetrics(metrics)
-
-        fun measureFixedTotalPx(): Int {
-            val wSpec = View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY)
-            val hSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            var total = content.paddingTop + content.paddingBottom
-            for (section in fixedSections) {
-                section.measure(wSpec, hSpec)
-                val lp = section.layoutParams as LinearLayout.LayoutParams
-                total += section.measuredHeight + lp.topMargin + lp.bottomMargin
-            }
-            return total
-        }
-
-        var remainingPx = hPx - measureFixedTotalPx() - padLp.topMargin - padLp.bottomMargin - px(2)
-        if (remainingPx < px(160) && !metrics.compact) {
-            metrics = computeRemoteLayoutMetrics(availWDp, 560)
-            applyMetrics(metrics)
-            remainingPx = hPx - measureFixedTotalPx() - padLp.topMargin - padLp.bottomMargin - px(2)
-        }
-
-        val minPadPx = px(metrics.minPadHeightDp)
-        val maxPadPx = minOf(wPx - px(8), px(metrics.maxPadHeightDp)).coerceAtLeast(minPadPx)
-        val targetPadPx = remainingPx.coerceIn(minPadPx, maxPadPx)
-
-        lastFittedW = wPx
-        lastFittedH = hPx
-        if (padLp.height != targetPadPx) {
-            padLp.height = targetPadPx
-            touchSurface.layoutParams = padLp
-            touchSurface.requestLayout()
-        }
-    }
-
-    val hostBody = screenBody
-    hostBody.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-        if (content.parent?.parent !== hostBody) return@addOnLayoutChangeListener
-        if ((right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop)) {
-            hostBody.post { fitToViewport() }
-        }
-    }
-    hostBody.post { fitToViewport() }
+    textCard.addView(text("Instant ADB input with Space, Enter & Backspace", 11, muted).apply {
+        setPadding(0, px(8), 0, 0)
+    })
+    content.addView(textCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
     // Pinned TV App Shortcuts if any
     val favorites = pinnedPackages(tv).sorted()
@@ -619,75 +306,21 @@ internal fun BridgeActivity.mirror() {
 
     // Styled Capture Action Pills (matching Remote screen)
     val captureRow = row()
-    fun capturePill(
-        label: String,
-        dotColor: Int,
-        onHold: (() -> Unit)? = null,
-        action: () -> Unit
-    ): Pair<LinearLayout, android.widget.TextView> {
-        val labelTv = text(label, 13, ink, bold = true)
-        val pill = row().apply {
-            gravity = Gravity.CENTER
-            minimumHeight = px(48)
-            background = interactiveBackground(card(field, 14, outlined = true), radius = 14)
-            setPadding(px(14), px(10), px(14), px(10))
-            addView(View(this@mirror).apply { background = rounded(dotColor, 8) },
-                LinearLayout.LayoutParams(px(8), px(8)).apply { marginEnd = px(8) })
-            addView(labelTv)
-            isClickable = true
-            isFocusable = true
-            contentDescription = label
-            setOnClickListener { action() }
-            if (onHold != null) {
-                isLongClickable = true
-                setOnLongClickListener {
-                    onHold()
-                    true
-                }
-            }
-        }
-        return pill to labelTv
+    fun capturePill(label: String, dotColor: Int, action: () -> Unit): View = row().apply {
+        gravity = Gravity.CENTER
+        minimumHeight = px(48)
+        background = interactiveBackground(card(field, 14, outlined = true), radius = 14)
+        setPadding(px(14), px(10), px(14), px(10))
+        addView(View(this@mirror).apply { background = rounded(dotColor, 8) },
+            LinearLayout.LayoutParams(px(8), px(8)).apply { marginEnd = px(8) })
+        addView(text(label, 13, ink, bold = true))
+        isClickable = true
+        isFocusable = true
+        contentDescription = label
+        setOnClickListener { action() }
     }
-    val (shotPill, _) = capturePill("Take Screenshot", green, action = ::saveScreenshot)
-    val (recPill, recPillLabel) = capturePill(
-        "Record Video",
-        rose,
-        onHold = ::openScreenRecordSettings,
-        action = ::handleScreenRecordTap
-    )
-    captureRow.addView(shotPill, LinearLayout.LayoutParams(0, px(48), 1f))
-    captureRow.addView(recPill, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(10) })
-    val updateMirrorRecordPill: (ScreenRecordSnapshot) -> Unit = { snap ->
-        when (snap.phase) {
-            ScreenRecordPhase.RECORDING -> {
-                recPill.background = interactiveBackground(
-                    card(dangerBg, 14, outlined = false).apply { setStroke(px(1), rose) },
-                    focusFill = dangerBg,
-                    radius = 14
-                )
-                recPillLabel.text = "Stop (${formatDurationMmSs(snap.elapsedSeconds)})"
-                recPillLabel.setTextColor(dangerInk)
-                recPill.contentDescription = getString(R.string.screen_record_stop)
-            }
-            ScreenRecordPhase.SAVING -> {
-                recPill.background = interactiveBackground(
-                    card(tint, 14, outlined = false).apply { setStroke(px(1), accent) },
-                    radius = 14
-                )
-                recPillLabel.text = "Saving…"
-                recPillLabel.setTextColor(accent)
-                recPill.contentDescription = getString(R.string.screen_record_notif_saving)
-            }
-            ScreenRecordPhase.IDLE -> {
-                recPill.background = interactiveBackground(card(field, 14, outlined = true), radius = 14)
-                recPillLabel.text = "Record Video"
-                recPillLabel.setTextColor(ink)
-                recPill.contentDescription = "Record Video"
-            }
-        }
-    }
-    activeRecordUiListener = updateMirrorRecordPill
-    ScreenRecordSession.addListener(updateMirrorRecordPill)
+    captureRow.addView(capturePill("Take Screenshot", green, ::saveScreenshot), LinearLayout.LayoutParams(0, px(48), 1f))
+    captureRow.addView(capturePill("Record Video", rose, ::saveRecording), LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(10) })
     content.addView(captureRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
     val keys = outlinedCard(field, radius = 18, stroke = 1)
@@ -745,7 +378,7 @@ private class RemotePad(
             brush.style = Paint.Style.FILL
             brush.color = if (activity.dark) 0xFFB0DEFF.toInt() else activity.accent
             brush.textAlign = Paint.Align.CENTER
-            brush.textSize = min(activity.px(15).toFloat(), (width * 0.048f).coerceAtLeast(activity.px(12).toFloat()))
+            brush.textSize = activity.px(16).toFloat()
             brush.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             canvas.drawText("Swipe to move · Tap to select", cx, cy + brush.textSize / 3f, brush)
             return
@@ -781,7 +414,7 @@ private class RemotePad(
         brush.style = Paint.Style.FILL
         brush.color = if (activity.dark) 0xFFB0DEFF.toInt() else activity.accent
         val arrowDist = radius * 0.66f
-        val sz = (radius * 0.088f).coerceIn(activity.px(6).toFloat(), activity.px(10).toFloat())
+        val sz = activity.px(9).toFloat()
         fun drawTri(px0: Float, py0: Float, px1: Float, py1: Float, px2: Float, py2: Float) {
             val p = Path().apply { moveTo(px0, py0); lineTo(px1, py1); lineTo(px2, py2); close() }
             canvas.drawPath(p, brush)
@@ -803,7 +436,7 @@ private class RemotePad(
         brush.color = Color.WHITE
         brush.textAlign = Paint.Align.CENTER
         brush.typeface = Typeface.DEFAULT_BOLD
-        brush.textSize = (centerRadius * 0.56f).coerceIn(activity.px(13).toFloat(), activity.px(20).toFloat())
+        brush.textSize = activity.px(19).toFloat()
         canvas.drawText("OK", cx, cy + brush.textSize * 0.35f, brush)
     }
 
@@ -923,7 +556,20 @@ internal fun BridgeActivity.saveScreenshot() {
 }
 
 internal fun BridgeActivity.saveRecording() {
-    handleScreenRecordTap()
+    choose("Record TV screen", listOf(5, 15, 30).map { seconds ->
+        "$seconds seconds" to {
+            tvTask({
+                val file = File.createTempFile("screen", ".mp4", cacheDir)
+                try {
+                    record(seconds, file)
+                    file
+                } catch (error: Exception) {
+                    file.delete()
+                    throw error
+                }
+            }) { file -> saveDocument(file, "A4 TV Bridge ${System.currentTimeMillis()}.mp4", "video/mp4") }
+        }
+    })
 }
 
 internal fun formatBytes(bytes: Long?): String {

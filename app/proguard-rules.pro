@@ -1,6 +1,5 @@
 # Keep Android entrypoints & custom views
 -keep class dev.a4tvbridge.independent.BridgeActivity { *; }
--keep class dev.a4tvbridge.independent.ScreenRecordService { *; }
 -keep class dev.a4tvbridge.independent.Glyph { *; }
 
 # Keep Conscrypt TLS provider & JNI bindings

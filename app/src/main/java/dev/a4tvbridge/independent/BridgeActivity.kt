@@ -69,7 +69,6 @@ class BridgeActivity : Activity() {
         private set
     internal lateinit var screenBody: FrameLayout
         private set
-    private lateinit var pullRefresh: PullToRefreshLayout
 
     // Preserved screen state across tab switches & rotations
     private var shellCommand = ""
@@ -142,20 +141,8 @@ class BridgeActivity : Activity() {
     internal var pendingUpdateApk: File? = null
     internal var updateCheckJob: Job? = null
     internal var activeUpdateDialog: android.app.Dialog? = null
-    internal var isActivityForeground = false
-    internal var askedNotificationPermission = false
-    internal var pendingRecordStartSettings: ScreenRecordSettings? = null
-    private var recordBannerListener: ((ScreenRecordSnapshot) -> Unit)? = null
-    internal var activeRecordUiListener: ((ScreenRecordSnapshot) -> Unit)? = null
     internal var updateFetcher: suspend () -> AppUpdateInfo? = {
         withContext(Dispatchers.IO) { fetchLatestAppReleaseCached(this@BridgeActivity) }
-    }
-    internal var connectionHapticHandler: (ConnectionHapticEvent) -> Unit = { event ->
-        ConnectionHaptics.trigger(this, event)
-    }
-
-    internal fun triggerConnectionHaptic(event: ConnectionHapticEvent) {
-        connectionHapticHandler(event)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -176,11 +163,7 @@ class BridgeActivity : Activity() {
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: Exception) {
-                    if (connection === tv && isConnectionLostError(error)) {
-                        handleConnectionLost(tv)
-                    } else {
-                        report(error.message?.take(180) ?: "Command failed.", NoticeTone.ERROR)
-                    }
+                    report(error.message?.take(180) ?: "Command failed.", NoticeTone.ERROR)
                 }
             }
         }
@@ -230,42 +213,7 @@ class BridgeActivity : Activity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        isActivityForeground = true
-        ScreenRecordSession.attachActivity(this)
-    }
-
-    override fun onPause() {
-        isActivityForeground = false
-        super.onPause()
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        ScreenRecordSession.deliverPendingRecordingIfReady(this)
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == NOTIF_PERMISSION) {
-            val pending = pendingRecordStartSettings ?: return
-            pendingRecordStartSettings = null
-            val tv = connection ?: return
-            ScreenRecordSession.start(this, tv, pending)
-        }
-    }
-
     override fun onDestroy() {
-        recordBannerListener?.let(ScreenRecordSession::removeListener)
-        recordBannerListener = null
-        activeRecordUiListener?.let(ScreenRecordSession::removeListener)
-        activeRecordUiListener = null
-        ScreenRecordSession.detachActivity(this)
-        if (isFinishing) {
-            ScreenRecordSession.cancelForDisconnect(this)
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             (backCallback as? OnBackInvokedCallback)?.let { cb ->
                 runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb) }
@@ -339,19 +287,9 @@ class BridgeActivity : Activity() {
 
     internal fun refresh() = draw()
 
-    internal fun enablePullToRefresh(action: () -> Unit) {
-        if (::pullRefresh.isInitialized) {
-            pullRefresh.onRefresh = action
-        }
-    }
-
     private fun draw() {
         polling?.cancel()
         polling = null
-        recordBannerListener?.let(ScreenRecordSession::removeListener)
-        recordBannerListener = null
-        activeRecordUiListener?.let(ScreenRecordSession::removeListener)
-        activeRecordUiListener = null
         val choice = appearanceChoice()
         dark = choice.usesDark(systemUsesDark())
         useDynamicAccent = dynamicColorEnabled()
@@ -489,10 +427,6 @@ class BridgeActivity : Activity() {
         }
         notice.visibility = if (activeOperation) View.VISIBLE else View.GONE
         shell.addView(notice, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(10) })
-        val (recordBanner, renderRecordBanner) = createScreenRecordBanner()
-        shell.addView(recordBanner, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(10) })
-        recordBannerListener = renderRecordBanner
-        ScreenRecordSession.addListener(renderRecordBanner)
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
@@ -500,10 +434,9 @@ class BridgeActivity : Activity() {
         }
         content = column().apply { setPadding(0, px(6), 0, px(18)) }
         scroll.addView(content)
-        pullRefresh = PullToRefreshLayout(this) { scroll }.apply {
+        screenBody = FrameLayout(this).apply {
             addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
         }
-        screenBody = pullRefresh
         shell.addView(screenBody, LinearLayout.LayoutParams(MATCH, 0, 1f))
         if (connection != null && page in primaryPanels) {
             shell.addView(dock(page, ::controls), LinearLayout.LayoutParams(MATCH, px(84)).apply { bottomMargin = px(14) })
@@ -735,7 +668,6 @@ class BridgeActivity : Activity() {
                     targetAddress = connected.address
                 )
             )
-            triggerConnectionHaptic(ConnectionHapticEvent.ESTABLISHED)
             folders.clear()
             folders.add(TvPath.root)
             screens.clear()
@@ -744,7 +676,6 @@ class BridgeActivity : Activity() {
     }
 
     internal fun disconnect() {
-        ScreenRecordSession.cancelForDisconnect(this)
         polling?.cancel()
         polling = null
         val previous = connection
@@ -754,25 +685,12 @@ class BridgeActivity : Activity() {
         shellHistory.clear()
         appsSearchQuery = ""
         remoteDraftText = ""
-        if (previous != null) {
-            triggerConnectionHaptic(ConnectionHapticEvent.LOST)
-            scope.launch(Dispatchers.IO) { runCatching { previous.close() } }
-        }
-        if (connectionStatus.phase == ConnectionPhase.CONNECTED) {
-            updateConnectionStatus(ConnectionStatusState(ConnectionPhase.IDLE))
-        }
+        if (previous != null) scope.launch(Dispatchers.IO) { previous.close() }
         folders.clear()
         folders.add(TvPath.root)
         screens.clear()
         report("")
         show(Panel.DASHBOARD, rememberPage = false)
-    }
-
-    internal fun handleConnectionLost(tv: TvConnection) {
-        if (connection !== tv) return
-        val label = tvTitle() ?: tv.model
-        disconnect()
-        report("Connection to $label was lost.", NoticeTone.ERROR)
     }
 
     internal fun replaceConnection(connected: TvConnection?) {
@@ -783,14 +701,8 @@ class BridgeActivity : Activity() {
         if (previous != null && previous !== connected) {
             scope.launch(Dispatchers.IO) { runCatching { previous.close() } }
         }
-        when {
-            connected != null && previous !== connected -> {
-                TvDirectory(this).remember(connected)
-                triggerConnectionHaptic(ConnectionHapticEvent.ESTABLISHED)
-            }
-            connected == null && previous != null -> {
-                triggerConnectionHaptic(ConnectionHapticEvent.LOST)
-            }
+        if (connected != null) {
+            TvDirectory(this).remember(connected)
         }
     }
 
@@ -800,28 +712,11 @@ class BridgeActivity : Activity() {
                 popup.dismiss()
                 if (connection == null) connectionPicker() else action()
             }
-            val recSettings = loadScreenRecordSettings()
-            val recSnap = ScreenRecordSession.snapshot
-            val recDetail = when (recSnap.phase) {
-                ScreenRecordPhase.RECORDING -> "Recording · ${formatDurationMmSs(recSnap.elapsedSeconds)}"
-                ScreenRecordPhase.SAVING -> "Saving…"
-                ScreenRecordPhase.IDLE -> if (recSettings.oneTapStart) {
-                    "1-tap · ${recSettings.resolution.label} · ${recSettings.bitrateMbps}M"
-                } else {
-                    "${recSettings.resolution.label} · ${recSettings.bitrateMbps} Mbps"
-                }
-            }
             tiles(area, 2,
-                Tile("Remote", Mark.REMOTE, selected = !recSnap.active) { open { show(Panel.REMOTE) } },
+                Tile("Remote", Mark.REMOTE, selected = true) { open { show(Panel.REMOTE) } },
                 Tile("Screen Mirror", Mark.MIRROR) { open { show(Panel.MIRROR) } },
                 Tile("Screenshot", Mark.CAMERA) { open(::saveScreenshot) },
-                Tile(
-                    title = "Screen Record",
-                    icon = Mark.VIDEO,
-                    detail = recDetail,
-                    selected = recSnap.active,
-                    longClick = { open(::openScreenRecordSettings) }
-                ) { open(::handleScreenRecordTap) }
+                Tile("Screen Record", Mark.VIDEO) { open(::saveRecording) }
             )
         }
     }
@@ -993,16 +888,7 @@ class BridgeActivity : Activity() {
 
     internal fun <T> tvTask(work: TvConnection.() -> T, done: (T) -> Unit) {
         val tv = connection ?: return report("Connect a TV first.", NoticeTone.ERROR)
-        backgroundTask(
-            work = { tv.work() },
-            onError = { error ->
-                if (connection === tv && isConnectionLostError(error)) {
-                    handleConnectionLost(tv)
-                } else {
-                    report(error.message?.take(260) ?: "The operation failed.", NoticeTone.ERROR)
-                }
-            }
-        ) { answer ->
+        backgroundTask({ tv.work() }) { answer ->
             if (connection === tv) done(answer)
         }
     }
@@ -1043,10 +929,6 @@ class BridgeActivity : Activity() {
                     throw cancel
                 } catch (error: Exception) {
                     if (content === outside && connection === activeTv) {
-                        if (isConnectionLostError(error)) {
-                            handleConnectionLost(activeTv)
-                            break
-                        }
                         report(error.message?.take(150) ?: "The TV could not be read.", NoticeTone.ERROR)
                     }
                 }
@@ -1316,7 +1198,6 @@ class BridgeActivity : Activity() {
         private val primaryPanels = setOf(Panel.DASHBOARD, Panel.APPS, Panel.SHELL, Panel.CARE)
         private const val PICK = 501
         private const val SAVE = 502
-        internal const val NOTIF_PERMISSION = 503
     }
 }
 
