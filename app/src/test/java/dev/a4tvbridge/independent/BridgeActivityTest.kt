@@ -106,9 +106,9 @@ class BridgeActivityTest {
         }
     }
 
-    @Test fun supportsDarkLightSystemAppearanceAndVersion144() {
-        assertEquals("1.4.4", BuildConfig.VERSION_NAME)
-        assertEquals(15, BuildConfig.VERSION_CODE)
+    @Test fun supportsDarkLightSystemAppearanceAndVersion145() {
+        assertEquals("1.4.5", BuildConfig.VERSION_NAME)
+        assertEquals(16, BuildConfig.VERSION_CODE)
         assertEquals(Appearance.DARK, Appearance.read("AMOLED"))
         val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
         controller.use {
@@ -196,6 +196,124 @@ class BridgeActivityTest {
             assertEquals("Android TV Box 1", edit.text.toString())
             assertEquals(null, edit.backgroundTintList)
             assertEquals(app.ink, edit.currentTextColor)
+        }
+    }
+
+    @Test fun opensScreenRecordSettingsSheetPersistsConfigAndBuildsActiveNotification() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            app.openScreenRecordSettings()
+            val sheet = ShadowDialog.getLatestDialog()
+            assertNotNull(sheet)
+            val views = flatten(sheet.window!!.decorView).toList()
+            val texts = views.filterIsInstance<TextView>().map { it.text.toString() }
+
+            assertTrue("Screen Record" in texts)
+            assertTrue("Start recording with one tap." in texts)
+            assertTrue(texts.any { it.contains("Save to Phone") })
+            assertTrue(texts.any { it.contains("Keep on TV") })
+            assertTrue("Default" in texts)
+            assertTrue("8 Mbps" in texts)
+            assertTrue("Reset" in texts)
+            assertTrue("Save" in texts)
+            assertTrue("Start" in texts)
+
+            // Toggle one-tap & switch to Keep on TV, then Save
+            views.first { it.contentDescription == "Start recording with one tap." }.performClick()
+            views.first { it is TextView && it.text.toString().contains("Keep on TV") }.performClick()
+            views.first { it is TextView && it.text.toString() == "Save" }.performClick()
+
+            val saved = app.loadScreenRecordSettings()
+            assertTrue(saved.oneTapStart)
+            assertEquals(ScreenRecordMode.SAVE_ON_TV, saved.mode)
+            assertEquals(8, saved.bitrateMbps)
+
+            // Reopen, tap Reset and Save -> defaults restored
+            app.openScreenRecordSettings()
+            val reopened = ShadowDialog.getLatestDialog()
+            val reopenedViews = flatten(reopened.window!!.decorView).toList()
+            reopenedViews.first { it is TextView && it.text.toString() == "Reset" }.performClick()
+            reopenedViews.first { it is TextView && it.text.toString() == "Save" }.performClick()
+            val reset = app.loadScreenRecordSettings()
+            assertEquals(ScreenRecordSettings(), reset)
+
+            // Verify ongoing notification has title, recording text, and Stop & Save action
+            val notification = ScreenRecordNotifications.buildActiveNotification(
+                context = app,
+                detailText = "Recording… · Default · 8 Mbps",
+                startedAtMs = 1_700_000_000_000L,
+                saving = false
+            )
+            assertEquals("Screen Recording Active", notification.extras.getString(android.app.Notification.EXTRA_TITLE))
+            assertEquals("Recording… · Default · 8 Mbps", notification.extras.getString(android.app.Notification.EXTRA_TEXT))
+            assertTrue(notification.actions?.any { it.title.toString() == "Stop & Save" } == true)
+        }
+    }
+
+    @Test fun pullToRefreshTriggersOnlyWhenPulledPastThresholdAndEnabled() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val scroll = android.widget.ScrollView(app)
+            val pullLayout = PullToRefreshLayout(app) { scroll }
+            pullLayout.addView(scroll)
+
+            var refreshCount = 0
+            fun swipeDown(distancePx: Float) {
+                val now = android.os.SystemClock.uptimeMillis()
+                val down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, 100f, 100f, 0)
+                val move1 = android.view.MotionEvent.obtain(now, now + 16, android.view.MotionEvent.ACTION_MOVE, 100f, 130f, 0)
+                val move2 = android.view.MotionEvent.obtain(now, now + 32, android.view.MotionEvent.ACTION_MOVE, 100f, 130f + distancePx, 0)
+                val up = android.view.MotionEvent.obtain(now, now + 48, android.view.MotionEvent.ACTION_UP, 100f, 130f + distancePx, 0)
+                pullLayout.dispatchTouchEvent(down)
+                pullLayout.dispatchTouchEvent(move1)
+                pullLayout.dispatchTouchEvent(move2)
+                pullLayout.dispatchTouchEvent(up)
+                down.recycle()
+                move1.recycle()
+                move2.recycle()
+                up.recycle()
+            }
+
+            // Disabled by default (onRefresh == null)
+            swipeDown(400f)
+            assertEquals(0, refreshCount)
+
+            // Enabled: short swipe does not trigger
+            pullLayout.onRefresh = { refreshCount++ }
+            swipeDown(20f)
+            assertEquals(0, refreshCount)
+
+            // Enabled: full swipe past threshold triggers refresh once
+            swipeDown(320f)
+            assertEquals(1, refreshCount)
+        }
+    }
+
+    @Test fun triggersTactileHapticsSafelyForConnectionEvents() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            // Direct invocation of both tactile patterns succeeds safely without throwing
+            ConnectionHaptics.trigger(app, ConnectionHapticEvent.ESTABLISHED)
+            ConnectionHaptics.trigger(app, ConnectionHapticEvent.LOST)
+
+            val recorded = mutableListOf<ConnectionHapticEvent>()
+            app.connectionHapticHandler = { recorded.add(it) }
+
+            // Disconnecting while already disconnected must not emit a spurious LOST pulse
+            app.disconnect()
+            assertTrue(recorded.isEmpty())
+
+            // Replacing null -> null must not emit a spurious pulse
+            app.replaceConnection(null)
+            assertTrue(recorded.isEmpty())
+
+            // Explicit haptic triggers route through the handler cleanly
+            app.triggerConnectionHaptic(ConnectionHapticEvent.ESTABLISHED)
+            app.triggerConnectionHaptic(ConnectionHapticEvent.LOST)
+            assertEquals(listOf(ConnectionHapticEvent.ESTABLISHED, ConnectionHapticEvent.LOST), recorded)
         }
     }
 

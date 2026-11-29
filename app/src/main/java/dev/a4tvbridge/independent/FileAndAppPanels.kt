@@ -20,6 +20,7 @@ private const val APPS_INITIAL_RENDER_LIMIT = 60
 
 internal fun BridgeActivity.fileManager() {
     val current = folder
+    enablePullToRefresh { refresh() }
     pageHeader("File Manager", "Browse TV storage, create folders, download, or upload files")
     val title = if (current == TvPath.root) "TV storage (/sdcard)" else "TV storage / ${current.removePrefix("/sdcard/").replace("/", " / ")}"
     val place = outlinedCard(field, radius = 18, stroke = 1)
@@ -204,15 +205,15 @@ private fun BridgeActivity.fileOptions(current: String, item: RemoteFile) {
 }
 
 internal fun BridgeActivity.apps() {
+    enablePullToRefresh { refresh() }
     pageHeader("Apps", "Tap an app to inspect, disable, export APK, or pin to Remote")
 
-    // Quick-access A4 pill strip (replaces old intermediate Apps & Files hub)
+    // Quick-access A4 pill strip (pull down anywhere to refresh the app list)
     val quickStrip = row()
     val quickItems = listOf(
         Triple("1-Click Install", Mark.DOWNLOAD) { show(Panel.INSTALL) },
         Triple("File Manager", Mark.FOLDER) { show(Panel.FILES) },
-        Triple("Send Files", Mark.UPLOAD) { show(Panel.SEND) },
-        Triple("Refresh", Mark.RESTORE) { refresh() }
+        Triple("Send Files", Mark.UPLOAD) { show(Panel.SEND) }
     )
     quickItems.forEachIndexed { idx, (label, icon, onTap) ->
         val isAccent = idx == 0

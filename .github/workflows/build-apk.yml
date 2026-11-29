@@ -75,6 +75,18 @@ jobs:
             gradle :app:assembleDebug :app:assembleRelease --stacktrace
           fi
 
+      - name: Resolve app version
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_VERSION="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          if [ -z "$APP_VERSION" ]; then
+            echo "ERROR: Could not read versionName from app/build.gradle.kts"
+            exit 1
+          fi
+          echo "Resolved app version: $APP_VERSION"
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+
       - name: Prepare APK artifacts, sign release, & checksums
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
@@ -85,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ci-apks public-release
-          cp app/build/outputs/apk/debug/app-debug.apk ci-apks/A4-TV-Bridge-1.4.4-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "ci-apks/A4-TV-Bridge-${APP_VERSION}-debug.apk"
 
           SIGNED_RELEASE=false
           if [ -n "${SIGNING_KEY_BASE64:-}" ] && [ -n "${SIGNING_STORE_PASSWORD:-}" ] && [ -n "${SIGNING_KEY_ALIAS:-}" ]; then
@@ -115,18 +127,18 @@ jobs:
               --ks-key-alias "$SIGNING_KEY_ALIAS" \
               --ks-pass env:KS_PASS \
               --key-pass env:KEY_PASS \
-              --out ci-apks/A4-TV-Bridge-1.4.4-release.apk \
+              --out "ci-apks/A4-TV-Bridge-${APP_VERSION}-release.apk" \
               app/build/outputs/apk/release/app-release-unsigned.apk
 
             rm -f ci-apks/*.idsig
-            "$APKSIGNER" verify --print-certs ci-apks/A4-TV-Bridge-1.4.4-release.apk
-            cp ci-apks/A4-TV-Bridge-1.4.4-release.apk public-release/A4-TV-Bridge-1.4.4-release.apk
+            "$APKSIGNER" verify --print-certs "ci-apks/A4-TV-Bridge-${APP_VERSION}-release.apk"
+            cp "ci-apks/A4-TV-Bridge-${APP_VERSION}-release.apk" "public-release/A4-TV-Bridge-${APP_VERSION}-release.apk"
             SIGNED_RELEASE=true
           else
             echo "Signing secrets not configured; falling back to debug + unsigned release APKs."
-            cp app/build/outputs/apk/release/app-release-unsigned.apk ci-apks/A4-TV-Bridge-1.4.4-release-unsigned.apk
-            cp ci-apks/A4-TV-Bridge-1.4.4-debug.apk public-release/A4-TV-Bridge-1.4.4-debug.apk
-            cp ci-apks/A4-TV-Bridge-1.4.4-release-unsigned.apk public-release/A4-TV-Bridge-1.4.4-release-unsigned.apk
+            cp app/build/outputs/apk/release/app-release-unsigned.apk "ci-apks/A4-TV-Bridge-${APP_VERSION}-release-unsigned.apk"
+            cp "ci-apks/A4-TV-Bridge-${APP_VERSION}-debug.apk" "public-release/A4-TV-Bridge-${APP_VERSION}-debug.apk"
+            cp "ci-apks/A4-TV-Bridge-${APP_VERSION}-release-unsigned.apk" "public-release/A4-TV-Bridge-${APP_VERSION}-release-unsigned.apk"
           fi
 
           echo "SIGNED_RELEASE=$SIGNED_RELEASE" >> "$GITHUB_ENV"
@@ -138,7 +150,7 @@ jobs:
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: A4-TV-Bridge-1.4.4-APKs
+          name: A4-TV-Bridge-${{ env.APP_VERSION }}-APKs
           path: ci-apks/*
 
       - name: Publish GitHub Release (on main push)
@@ -146,22 +158,22 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.4.4"
-          TITLE="A4 TV Bridge 1.4.4 (Modern Android Standards, Adaptive Icon & UX Polish)"
+          TAG="v${APP_VERSION}"
+          TITLE="A4 TV Bridge ${APP_VERSION} (Screen Record Settings, Adaptive Remote, Pull-to-Refresh & Connection Haptics)"
           if [ "${SIGNED_RELEASE:-false}" = "true" ]; then
-            INSTALL_NOTE='> **Public install:** Download and install `A4-TV-Bridge-1.4.4-release.apk` directly on Android phones or tablets (signed with the official release keystore). Existing users can also update in one tap via **About → Check for updates**. Debug APKs remain available under the GitHub Actions workflow artifacts.'
+            INSTALL_NOTE="> **Public install:** Download and install \`A4-TV-Bridge-${APP_VERSION}-release.apk\` directly on Android phones or tablets (signed with the official release keystore). Existing users can also update in one tap via **About → Check for updates**. Debug APKs remain available under the GitHub Actions workflow artifacts."
           else
-            INSTALL_NOTE='> **Install note:** Install `A4-TV-Bridge-1.4.4-debug.apk` directly on Android phones/tablets for testing, or add your signing secrets (`SIGNING_KEY_BASE64`, `SIGNING_KEY_ALIAS`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_PASSWORD`) in repository Settings to auto-sign the public release APK.'
+            INSTALL_NOTE="> **Install note:** Install \`A4-TV-Bridge-${APP_VERSION}-debug.apk\` directly on Android phones/tablets for testing, or add your signing secrets (\`SIGNING_KEY_BASE64\`, \`SIGNING_KEY_ALIAS\`, \`SIGNING_STORE_PASSWORD\`, \`SIGNING_KEY_PASSWORD\`) in repository Settings to auto-sign the public release APK."
           fi
           NOTES=$(cat <<EOF
-          ## A4 TV Bridge 1.4.4 — Modern Android Standards & UX Polish
+          ## A4 TV Bridge ${APP_VERSION} — Screen Record, Adaptive Remote, Pull-to-Refresh & Haptics
           Authored and licensed under **RatherAsif04 (MIT License)**. Built automatically from source via GitHub Actions.
 
-          ### What's New in 1.4.4
-          - **Adaptive & Monochrome Launcher Icons + Bundled Fonts**: Added full Android adaptive/round/monochrome icons alongside bundled **Plus Jakarta Sans** UI typography and **JetBrains Mono** for IPs, package IDs, and ADB shell output.
-          - **Material You Dynamic Color**: Added an Android 12+ **Dynamic Color** accent toggle in **Appearance** alongside **System Default**, **Light**, and **Dark** themes.
-          - **Android 15/16 Standards & Accessibility**: Enabled Predictive Back (\`OnBackInvokedCallback\`), guarded edge-to-edge system bar APIs on API 35+, enforced 48dp minimum touch targets across interactive controls, added D-pad focus rings, and added responsive tablet/TV container limits.
-          - **Streamlined Navigation & Polish**: Added 1-tap **Saved TVs** on Welcome, **Rename TV** on Dashboard, direct **Apps** dock landing with quick pill strip, live **Installed / Update** badges in 1-Click Apps, upgraded **Free up space** storage overview card, quick command presets & history in **ADB Shell**, and semantic auto-dismissing notice banners.
+          ### What's New in ${APP_VERSION}
+          - **Screen Record Settings & Ongoing Notification**: Added an A4-themed Screen Record settings sheet (one-tap recording toggle, **Save to Phone** / **Keep on TV** modes, resolution limit, time limit, and **2–20 Mbps** bitrate slider) plus a foreground **Screen Recording Active** notification with a live timer and **Stop & Save** action.
+          - **Dynamic Viewport-Fitting Remote Control**: Refactored the Remote Control layout to dynamically scale heights, gaps, and D-Pad proportions to fit cleanly on one screen across compact (\`16:9\`) and tall (\`19.5:9\` / \`20:9+\`) phone display ratios without clipping.
+          - **Swipe-Down Pull-to-Refresh**: Removed the manual **Refresh** button from **Apps** and added a smooth A4-themed swipe-down pull-to-refresh gesture on **Apps** and **File Manager**.
+          - **Tactile Connection Haptics & Live Drop Detection**: Added distinct tactile haptic feedback when a TV connection is established or lost, with automatic live socket-drop detection across polling, remote input, tasks, and screen recording.
 
           Debloat app lists and safety rules are based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) (MIT License, snapshot \`be60870\`).
 
@@ -170,14 +182,12 @@ jobs:
           )
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" public-release/* --clobber
-            gh release delete-asset "$TAG" A4-TV-Bridge-1.4.4-release.apk.idsig -y >/dev/null 2>&1 || true
+            gh release delete-asset "$TAG" "A4-TV-Bridge-${APP_VERSION}-release.apk.idsig" -y >/dev/null 2>&1 || true
             if [ "${SIGNED_RELEASE:-false}" = "true" ]; then
-              gh release delete-asset "$TAG" A4-TV-Bridge-1.4.4-debug.apk -y >/dev/null 2>&1 || true
-              gh release delete-asset "$TAG" A4-TV-Bridge-1.4.4-release-unsigned.apk -y >/dev/null 2>&1 || true
+              gh release delete-asset "$TAG" "A4-TV-Bridge-${APP_VERSION}-debug.apk" -y >/dev/null 2>&1 || true
+              gh release delete-asset "$TAG" "A4-TV-Bridge-${APP_VERSION}-release-unsigned.apk" -y >/dev/null 2>&1 || true
             fi
             gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
           else
             gh release create "$TAG" public-release/* --title "$TITLE" --notes "$NOTES"
           fi
-
-

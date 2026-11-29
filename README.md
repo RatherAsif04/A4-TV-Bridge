@@ -81,7 +81,7 @@
 
 - **Direct Local Control**: Commands, files, captures, and live telemetry travel directly between your phone and your TV over your local Wi-Fi/LAN — no cloud relay, no account login, and no analytics or telemetry SDKs.
 - **Built for Safety**: Every system-modifying workflow includes plain-English safety guidance, live ADB readback verification, boot-loop protection (`CORE_RE` + Home/HDMI/Wi-Fi setup guards), and one-tap undo in **Restore**.
-- **Modern Android Polish (v1.4.4)**: Bundled **Plus Jakarta Sans** &amp; **JetBrains Mono** typography, **System Default**, **Light**, **Dark**, and **Android 12+ Material You Dynamic Color** themes, adaptive &amp; monochrome launcher icons, Android 13+ Predictive Back, edge-to-edge insets, and responsive phone/tablet layouts.
+- **Modern Android Polish (v1.4.5)**: Bundled **Plus Jakarta Sans** &amp; **JetBrains Mono** typography, **System Default**, **Light**, **Dark**, and **Android 12+ Material You Dynamic Color** themes, adaptive &amp; monochrome launcher icons, Android 13+ Predictive Back, edge-to-edge insets, and responsive phone/tablet layouts.
 - **Independent Open Source**: Authored and maintained by [RatherAsif04](https://github.com/RatherAsif04) under the [MIT License](LICENSE), with community TV debloat profiles powered by [CleanYourTV](https://github.com/Gathin23/cleanyourtv) (MIT).
 
 ---
@@ -114,7 +114,7 @@
 - **Screenshot &amp; Screen Record**: Capture crisp PNG screenshots or silent MP4 recordings (with automatic bitrate fallback on older Android TV devices) directly to your phone.
 
 ### 5. Apps Manager, Safety Sheet &amp; 1-Click Verified App Installer
-- **Direct Apps Hub**: Bottom dock **Apps** tab lands directly in **Apps** with a quick pill strip (`1-Click Install`, `File Manager`, `Send Files`, `Refresh`), segmented `Installed` / `Built-in` / `Running` filters, preserved search/tab state, and smooth 60-item pagination.
+- **Direct Apps Hub**: Bottom dock **Apps** tab lands directly in **Apps** with a quick pill strip (`1-Click Install`, `File Manager`, `Send Files`), swipe-down pull-to-refresh, segmented `Installed` / `Built-in` / `Running` filters, preserved search/tab state, and smooth 60-item pagination.
 - **A4 App Detail &amp; Safety Sheet**: Tap any app for plain-English guidance (`EASY TO UNDO` / `THINK FIRST` / `USER INSTALLED APP`), one-tap **Turn off / Turn on**, **Uninstall**, and collapsible **More app options** (`Open on TV`, `Add/Remove Shortcut`, `Permissions`, `Export APK`, `Force stop`, `Clear data`, `Open app info settings`, `Play Store`).
 - **1-Click Verified App Install**: Fetches official GitHub releases for **SmartTube**, **Jellyfin for Android TV**, **Aerial Views**, and **Projectivy Launcher** with live **Installed / Update** status badges, TV ABI matching, and **SHA-256 + package ID verification** before install, plus direct `.apk` and split-APK bundle sideloading.
 
@@ -171,7 +171,7 @@
 
 > See the complete step-by-step manual with troubleshooting in **[docs/USAGE.md](docs/USAGE.md)**.
 
-1. **Install the App**: Download `A4-TV-Bridge-1.4.4-release.apk` from the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) on your Android phone or tablet (Android 8.0+) and install it.
+1. **Install the App**: Download `A4-TV-Bridge-1.4.5-release.apk` from the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) on your Android phone or tablet (Android 8.0+) and install it.
 2. **Enable Debugging on Your TV**:
    - Open **Settings → System → About** on your TV and click **Android TV OS build** 7 times to unlock Developer Options (or follow the in-app **ADB Debugging Guide** for Google TV, Android TV, and Fire TV).
    - Open **Settings → System → Developer options** and turn on **Wireless debugging**, **Network debugging**, or **USB/ADB debugging**.
