@@ -15,8 +15,16 @@ import android.widget.TextView
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val APPS_INITIAL_RENDER_LIMIT = 60
+
+internal enum class AppInstallStatus {
+    NOT_INSTALLED,
+    INSTALLED,
+    UPDATE_AVAILABLE
+}
 
 internal fun BridgeActivity.fileManager() {
     val current = folder
@@ -479,9 +487,52 @@ internal fun BridgeActivity.installPage() {
 
     val actionButtons = mutableMapOf<ReleaseApp, TextView>()
     val statusSubtitles = mutableMapOf<ReleaseApp, TextView>()
-    var installedSet = emptySet<String>()
+    val appStatusMap = mutableMapOf<ReleaseApp, AppInstallStatus>()
+
+    fun applyAppStatus(
+        release: ReleaseApp,
+        status: AppInstallStatus,
+        installedVer: String? = null,
+        remoteVer: String? = null
+    ) {
+        appStatusMap[release] = status
+        val pill = actionButtons[release] ?: return
+        val repoLine = statusSubtitles[release] ?: return
+        when (status) {
+            AppInstallStatus.NOT_INSTALLED -> {
+                pill.text = "Install"
+                pill.setTextColor(accent)
+                pill.background = card(tint, 14, outlined = false).apply {
+                    setStroke(px(1), if (dark) accentBright else edge)
+                }
+                repoLine.text = release.repository
+                repoLine.setTextColor(dim)
+            }
+            AppInstallStatus.INSTALLED -> {
+                pill.text = "Installed"
+                pill.setTextColor(successInk)
+                pill.background = card(greenBg, 14, outlined = false).apply {
+                    setStroke(px(1), greenStroke)
+                }
+                val verLabel = if (!installedVer.isNullOrBlank()) " (v$installedVer)" else ""
+                repoLine.text = "Installed$verLabel · ${release.repository}"
+                repoLine.setTextColor(successInk)
+            }
+            AppInstallStatus.UPDATE_AVAILABLE -> {
+                pill.text = "Update"
+                pill.setTextColor(orange)
+                pill.background = card(warningBg, 14, outlined = false).apply {
+                    setStroke(px(1), orange)
+                }
+                val verLabel = if (!remoteVer.isNullOrBlank()) " (v$remoteVer)" else ""
+                repoLine.text = "Update available$verLabel · ${release.repository}"
+                repoLine.setTextColor(orange)
+            }
+        }
+    }
 
     for (release in ReleaseApp.entries) {
+        appStatusMap[release] = AppInstallStatus.NOT_INSTALLED
         val rowCard = row().apply {
             background = interactiveBackground(card(field, 18, outlined = true), radius = 18)
             setPadding(px(14), px(12), px(12), px(12))
@@ -520,31 +571,79 @@ internal fun BridgeActivity.installPage() {
         rowCard.addView(pill, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)))
 
         val triggerInstall = {
-            val already = release.packageName.lowercase() in installedSet
-            val verb = if (already) "Update" else "Install"
-            installOfficialRelease(release, actionVerb = verb) {
-                report(if (already) "Updated ${release.title}." else "Installed ${release.title}.", NoticeTone.SUCCESS)
-                refresh()
+            when (appStatusMap[release] ?: AppInstallStatus.NOT_INSTALLED) {
+                AppInstallStatus.NOT_INSTALLED -> {
+                    installOfficialRelease(release, actionVerb = "Install") {
+                        report("Installed ${release.title}.", NoticeTone.SUCCESS)
+                        refresh()
+                    }
+                }
+                AppInstallStatus.UPDATE_AVAILABLE -> {
+                    installOfficialRelease(release, actionVerb = "Update") {
+                        report("Updated ${release.title}.", NoticeTone.SUCCESS)
+                        refresh()
+                    }
+                }
+                AppInstallStatus.INSTALLED -> {
+                    choose(
+                        "${release.title} is already installed",
+                        listOf(
+                            "Open on TV" to {
+                                tvTask({ openApp(release.packageName) }) {
+                                    report("Opened ${release.title} on TV.", NoticeTone.SUCCESS)
+                                }
+                            },
+                            "Reinstall ${release.title}" to {
+                                installOfficialRelease(release, actionVerb = "Reinstall") {
+                                    report("Reinstalled ${release.title}.", NoticeTone.SUCCESS)
+                                    refresh()
+                                }
+                            }
+                        )
+                    )
+                }
             }
         }
         rowCard.setOnClickListener { triggerInstall() }
         content.addView(rowCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
     }
 
-    // Check which 1-Click apps are already installed on the TV
-    tvTask({ installed().mapTo(HashSet()) { it.id.lowercase() } }) { present ->
+    // Check which 1-Click apps are installed and query their versions
+    tvTask<Pair<Set<String>, Map<String, String>>>({
+        val installedPkgs = installed().mapTo(HashSet()) { it.id.lowercase() }
+        val releasePkgs = ReleaseApp.entries.map { it.packageName }.filter { it.lowercase() in installedPkgs }
+        val versions = packageVersions(releasePkgs)
+        installedPkgs to versions
+    }) { pair ->
         if (content !== owner) return@tvTask
-        installedSet = present
+        val present: Set<String> = pair.first
+        val versions: Map<String, String> = pair.second
         for (release in ReleaseApp.entries) {
-            val isInstalled = release.packageName.lowercase() in present
-            val pill = actionButtons[release] ?: continue
-            val repoLine = statusSubtitles[release]
-            if (isInstalled) {
-                pill.text = "Update"
-                pill.setTextColor(successInk)
-                pill.background = card(greenBg, 14, outlined = false).apply { setStroke(px(1), greenStroke) }
-                repoLine?.text = "Installed · ${release.repository}"
-                repoLine?.setTextColor(successInk)
+            val pkg = release.packageName.lowercase()
+            if (pkg in present) {
+                val installedVer: String? = versions[pkg]
+                applyAppStatus(release, AppInstallStatus.INSTALLED, installedVer = installedVer)
+            } else {
+                applyAppStatus(release, AppInstallStatus.NOT_INSTALLED)
+            }
+        }
+
+        // Asynchronously check if newer releases are available on GitHub
+        launchSheetTask {
+            for (release in ReleaseApp.entries) {
+                if (content !== owner) break
+                val pkg = release.packageName.lowercase()
+                if (pkg !in present) continue
+                val installedVer: String? = versions[pkg]
+                val remoteVer: String? = withContext(Dispatchers.IO) {
+                    runCatching { releaseVersionFetcher(release) }.getOrNull()
+                }
+                if (content !== owner) break
+                if (remoteVer != null && installedVer != null && isNewerVersion(remoteVer, installedVer)) {
+                    applyAppStatus(release, AppInstallStatus.UPDATE_AVAILABLE, installedVer = installedVer, remoteVer = remoteVer)
+                } else if (pkg in present) {
+                    applyAppStatus(release, AppInstallStatus.INSTALLED, installedVer = installedVer)
+                }
             }
         }
     }

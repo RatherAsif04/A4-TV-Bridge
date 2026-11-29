@@ -150,6 +150,9 @@ class BridgeActivity : Activity() {
     internal var updateFetcher: suspend () -> AppUpdateInfo? = {
         withContext(Dispatchers.IO) { fetchLatestAppReleaseCached(this@BridgeActivity) }
     }
+    internal var releaseVersionFetcher: (ReleaseApp) -> String? = { release ->
+        fetchOfficialReleaseLatestVersion(this, release)
+    }
     internal var connectionHapticHandler: (ConnectionHapticEvent) -> Unit = { event ->
         ConnectionHaptics.trigger(this, event)
     }

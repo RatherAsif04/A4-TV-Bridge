@@ -246,6 +246,15 @@ internal class TvConnection private constructor(
     fun packageApkPaths(): Map<String, String> =
         parsePackageApkPaths(command("pm list packages -f --user 0 2>/dev/null || true").text)
 
+    fun packageVersions(names: Collection<String>): Map<String, String> {
+        val valid = names.mapNotNull { runCatching { packageId(it) }.getOrNull() }
+        if (valid.isEmpty()) return emptyMap()
+        val script = valid.joinToString(";") { pkg ->
+            "echo '__pkg:$pkg'; dumpsys package $pkg 2>/dev/null | grep 'versionName=' | head -n 1 || true"
+        }
+        return parsePackageVersionNames(command(script).text)
+    }
+
     fun packageSplitPaths(name: String): List<String> =
         command("pm path ${packageId(name)} 2>/dev/null || true").text.lines()
             .filter { it.startsWith("package:/") && it.endsWith(".apk") }
@@ -667,4 +676,21 @@ internal class TvConnection private constructor(
             }
         }
     }
+}
+
+internal fun parsePackageVersionNames(raw: String): Map<String, String> {
+    val result = mutableMapOf<String, String>()
+    var currentPkg = ""
+    for (line in raw.lineSequence()) {
+        val trimmed = line.trim()
+        if (trimmed.startsWith("__pkg:")) {
+            currentPkg = trimmed.removePrefix("__pkg:").trim().lowercase()
+        } else if (currentPkg.isNotEmpty() && trimmed.contains("versionName=")) {
+            val ver = trimmed.substringAfter("versionName=").substringBefore(' ').trim().trim('\'', '"')
+            if (ver.isNotEmpty() && ver != "null") {
+                result[currentPkg] = ver
+            }
+        }
+    }
+    return result
 }

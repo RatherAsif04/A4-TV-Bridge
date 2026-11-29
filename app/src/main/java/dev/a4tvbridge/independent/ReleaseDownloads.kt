@@ -144,3 +144,39 @@ private fun <T> get(start: URL, trustedHosts: Set<String>, read: (HttpURLConnect
     }
     error("GitHub redirected the download too many times.")
 }
+
+internal fun fetchOfficialReleaseLatestVersion(context: Context, app: ReleaseApp): String? {
+    val prefs = context.getSharedPreferences("bridge_releases", Context.MODE_PRIVATE)
+    val cacheKey = "ver_${app.name}"
+    val timeKey = "time_${app.name}"
+    val now = System.currentTimeMillis()
+    val cachedVer = prefs.getString(cacheKey, null)?.takeIf { it.isNotBlank() }
+    val cachedTime = prefs.getLong(timeKey, 0L)
+
+    if (cachedVer != null && (now - cachedTime) in 0..(30 * 60 * 1000L)) {
+        return cachedVer
+    }
+
+    return try {
+        val tag = get(
+            URL("https://api.github.com/repos/${app.repository}/releases/latest"),
+            setOf("api.github.com")
+        ) { conn ->
+            if (conn.responseCode != 200) return@get null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(body)
+            if (json.optBoolean("draft") || json.optBoolean("prerelease")) return@get null
+            json.optString("tag_name").trim().takeIf { it.isNotBlank() }
+        }
+        val ver = tag?.let(::normalizeVersion)?.takeIf { it.isNotBlank() }
+        if (ver != null) {
+            prefs.edit().putString(cacheKey, ver).putLong(timeKey, now).apply()
+            ver
+        } else {
+            cachedVer
+        }
+    } catch (_: Exception) {
+        cachedVer
+    }
+}
+

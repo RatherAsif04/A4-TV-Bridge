@@ -566,4 +566,37 @@ class ParsersTest {
         assertFalse(isConnectionLostError(IllegalArgumentException("Invalid package name.")))
         assertFalse(isConnectionLostError(IllegalStateException("The TV did not apply the requested package state.")))
     }
+
+    @Test fun parsesPackageVersionNamesAndComparesReleases() {
+        val raw = """
+            __pkg:org.smarttube.stable
+                versionName=24.50
+            __pkg:org.jellyfin.androidtv
+                versionName=0.17.6 versionCode=170600
+            __pkg:com.neilturner.aerialviews
+            __pkg:com.spocky.projengmenu
+                versionName='4.54'
+        """.trimIndent()
+        val parsed = parsePackageVersionNames(raw)
+        assertEquals(3, parsed.size)
+        assertEquals("24.50", parsed["org.smarttube.stable"])
+        assertEquals("0.17.6", parsed["org.jellyfin.androidtv"])
+        assertEquals("4.54", parsed["com.spocky.projengmenu"])
+        assertEquals(null, parsed["com.neilturner.aerialviews"])
+
+        // When remote is newer than installed -> Update
+        assertTrue(isNewerVersion("24.51", "24.50"))
+        assertTrue(isNewerVersion("0.17.7", "0.17.6"))
+        assertTrue(isNewerVersion("v4.55", "4.54"))
+
+        // When remote is same as installed -> Installed (NOT Update)
+        assertFalse(isNewerVersion("24.50", "24.50"))
+        assertFalse(isNewerVersion("v24.50", "24.50"))
+        assertFalse(isNewerVersion("0.17.6", "0.17.6"))
+        assertFalse(isNewerVersion("4.54", "4.54"))
+
+        // When remote is older than installed -> Installed (NOT Update)
+        assertFalse(isNewerVersion("24.49", "24.50"))
+        assertFalse(isNewerVersion("0.16.0", "0.17.6"))
+    }
 }

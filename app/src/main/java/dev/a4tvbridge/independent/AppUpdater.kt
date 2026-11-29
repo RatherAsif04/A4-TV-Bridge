@@ -44,7 +44,7 @@ internal data class AppUpdateInfo(
 )
 
 internal fun normalizeVersion(raw: String): String =
-    raw.trim().removePrefix("v").removePrefix("V").substringBefore('-').substringBefore('+').trim()
+    raw.trim().removePrefix("v").removePrefix("V").substringBefore('-').substringBefore('+').substringBefore('_').trim()
 
 internal fun compareAppVersions(remote: String, current: String): Int {
     val a = normalizeVersion(remote).split('.').map { it.toIntOrNull() ?: 0 }

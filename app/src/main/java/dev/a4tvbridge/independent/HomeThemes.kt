@@ -342,12 +342,18 @@ internal fun BridgeActivity.homeScreenPage() {
     tvTask({ homeOptions() to activeHomeActivity() }) { (options, active) ->
         if (content !== owner) return@tvTask
         projectivyInstalled = options.any { it.substringBefore('/').equals(ReleaseApp.PROJECTIVY.packageName, ignoreCase = true) }
-        projectivyBtn.text = if (projectivyInstalled) "Update" else "Install"
+        projectivyBtn.text = if (projectivyInstalled) "Installed" else "Install"
         projectivyBtn.contentDescription = "${projectivyBtn.text} Projectivy Launcher"
-        projectivySubtitle.text = if (projectivyInstalled) {
-            "Installed · Tap Update for latest release (${ReleaseApp.PROJECTIVY.repository})"
+        if (projectivyInstalled) {
+            projectivyBtn.setTextColor(successInk)
+            projectivyBtn.background = card(greenBg, 24, outlined = false).apply { setStroke(px(1), greenStroke) }
+            projectivySubtitle.text = "Installed · ${ReleaseApp.PROJECTIVY.repository}"
+            projectivySubtitle.setTextColor(successInk)
         } else {
-            "Latest official GitHub release · ${ReleaseApp.PROJECTIVY.repository}"
+            projectivyBtn.setTextColor(accent)
+            projectivyBtn.background = interactiveBackground(card(tint, 24, false), radius = 24)
+            projectivySubtitle.text = "Latest official GitHub release · ${ReleaseApp.PROJECTIVY.repository}"
+            projectivySubtitle.setTextColor(muted)
         }
         launcherList.removeAllViews()
         if (options.isEmpty()) {
