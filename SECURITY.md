@@ -23,7 +23,7 @@ Use **A4 TV Bridge** only with TVs you own or administer. ADB grants Android she
 
 Official releases use Android package ID **`dev.a4tvbridge.app`**.
 
-1. Download **`A4-TV-Bridge-1.4.3-release.apk`** and **`SHA256SUMS.txt`** from the same [GitHub Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest).
+1. Download **`A4-TV-Bridge-X.X.X-release.apk`** and **`SHA256SUMS.txt`** from the same [GitHub Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest).
 2. Verify the file checksum and inspect the APK signing certificate:
 
 ```sh
