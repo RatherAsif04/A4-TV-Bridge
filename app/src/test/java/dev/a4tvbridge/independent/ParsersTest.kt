@@ -491,4 +491,40 @@ class ParsersTest {
         val extracted = extractZipEntryPayload(slice, picked)!!
         assertTrue(fakeIconPayload.contentEquals(extracted))
     }
+
+    @Test fun buildsScreenRecordCommandsAndFormatsDurations() {
+        val defaultCmd = buildScreenRecordCommand("/data/local/tmp/rec.mp4", ScreenRecordSettings())
+        assertEquals(
+            "screenrecord --bit-rate 8000000 --time-limit 180 '/data/local/tmp/rec.mp4'",
+            defaultCmd
+        )
+
+        val customCmd = buildScreenRecordCommand(
+            "/sdcard/Movies/A4TVBridge/clip.mp4",
+            ScreenRecordSettings(
+                oneTapStart = true,
+                mode = ScreenRecordMode.SAVE_ON_TV,
+                resolution = ScreenRecordResolution.P1080,
+                bitrateMbps = 12,
+                timeLimitSeconds = 60
+            )
+        )
+        assertEquals(
+            "screenrecord --size 1920x1080 --bit-rate 12000000 --time-limit 60 '/sdcard/Movies/A4TVBridge/clip.mp4'",
+            customCmd
+        )
+
+        val clamped = buildScreenRecordCommand(
+            "/data/local/tmp/a.mp4",
+            ScreenRecordSettings(resolution = ScreenRecordResolution.P720, bitrateMbps = 99, timeLimitSeconds = 999)
+        )
+        assertEquals(
+            "screenrecord --size 1280x720 --bit-rate 20000000 --time-limit 180 '/data/local/tmp/a.mp4'",
+            clamped
+        )
+
+        assertEquals("00:00", formatDurationMmSs(0))
+        assertEquals("00:09", formatDurationMmSs(9))
+        assertEquals("02:05", formatDurationMmSs(125))
+    }
 }

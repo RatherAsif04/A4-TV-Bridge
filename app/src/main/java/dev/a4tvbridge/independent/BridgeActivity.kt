@@ -141,6 +141,11 @@ class BridgeActivity : Activity() {
     internal var pendingUpdateApk: File? = null
     internal var updateCheckJob: Job? = null
     internal var activeUpdateDialog: android.app.Dialog? = null
+    internal var isActivityForeground = false
+    internal var askedNotificationPermission = false
+    internal var pendingRecordStartSettings: ScreenRecordSettings? = null
+    private var recordBannerListener: ((ScreenRecordSnapshot) -> Unit)? = null
+    internal var activeRecordUiListener: ((ScreenRecordSnapshot) -> Unit)? = null
     internal var updateFetcher: suspend () -> AppUpdateInfo? = {
         withContext(Dispatchers.IO) { fetchLatestAppReleaseCached(this@BridgeActivity) }
     }
@@ -213,7 +218,42 @@ class BridgeActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        isActivityForeground = true
+        ScreenRecordSession.attachActivity(this)
+    }
+
+    override fun onPause() {
+        isActivityForeground = false
+        super.onPause()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        ScreenRecordSession.deliverPendingRecordingIfReady(this)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NOTIF_PERMISSION) {
+            val pending = pendingRecordStartSettings ?: return
+            pendingRecordStartSettings = null
+            val tv = connection ?: return
+            ScreenRecordSession.start(this, tv, pending)
+        }
+    }
+
     override fun onDestroy() {
+        recordBannerListener?.let(ScreenRecordSession::removeListener)
+        recordBannerListener = null
+        activeRecordUiListener?.let(ScreenRecordSession::removeListener)
+        activeRecordUiListener = null
+        ScreenRecordSession.detachActivity(this)
+        if (isFinishing) {
+            ScreenRecordSession.cancelForDisconnect(this)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             (backCallback as? OnBackInvokedCallback)?.let { cb ->
                 runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb) }
@@ -290,6 +330,10 @@ class BridgeActivity : Activity() {
     private fun draw() {
         polling?.cancel()
         polling = null
+        recordBannerListener?.let(ScreenRecordSession::removeListener)
+        recordBannerListener = null
+        activeRecordUiListener?.let(ScreenRecordSession::removeListener)
+        activeRecordUiListener = null
         val choice = appearanceChoice()
         dark = choice.usesDark(systemUsesDark())
         useDynamicAccent = dynamicColorEnabled()
@@ -427,6 +471,10 @@ class BridgeActivity : Activity() {
         }
         notice.visibility = if (activeOperation) View.VISIBLE else View.GONE
         shell.addView(notice, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(10) })
+        val (recordBanner, renderRecordBanner) = createScreenRecordBanner()
+        shell.addView(recordBanner, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(10) })
+        recordBannerListener = renderRecordBanner
+        ScreenRecordSession.addListener(renderRecordBanner)
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
@@ -676,6 +724,7 @@ class BridgeActivity : Activity() {
     }
 
     internal fun disconnect() {
+        ScreenRecordSession.cancelForDisconnect(this)
         polling?.cancel()
         polling = null
         val previous = connection
@@ -712,11 +761,28 @@ class BridgeActivity : Activity() {
                 popup.dismiss()
                 if (connection == null) connectionPicker() else action()
             }
+            val recSettings = loadScreenRecordSettings()
+            val recSnap = ScreenRecordSession.snapshot
+            val recDetail = when (recSnap.phase) {
+                ScreenRecordPhase.RECORDING -> "Recording · ${formatDurationMmSs(recSnap.elapsedSeconds)}"
+                ScreenRecordPhase.SAVING -> "Saving…"
+                ScreenRecordPhase.IDLE -> if (recSettings.oneTapStart) {
+                    "1-tap · ${recSettings.resolution.label} · ${recSettings.bitrateMbps}M"
+                } else {
+                    "${recSettings.resolution.label} · ${recSettings.bitrateMbps} Mbps"
+                }
+            }
             tiles(area, 2,
-                Tile("Remote", Mark.REMOTE, selected = true) { open { show(Panel.REMOTE) } },
+                Tile("Remote", Mark.REMOTE, selected = !recSnap.active) { open { show(Panel.REMOTE) } },
                 Tile("Screen Mirror", Mark.MIRROR) { open { show(Panel.MIRROR) } },
                 Tile("Screenshot", Mark.CAMERA) { open(::saveScreenshot) },
-                Tile("Screen Record", Mark.VIDEO) { open(::saveRecording) }
+                Tile(
+                    title = "Screen Record",
+                    icon = Mark.VIDEO,
+                    detail = recDetail,
+                    selected = recSnap.active,
+                    longClick = { open(::openScreenRecordSettings) }
+                ) { open(::handleScreenRecordTap) }
             )
         }
     }
@@ -1198,6 +1264,7 @@ class BridgeActivity : Activity() {
         private val primaryPanels = setOf(Panel.DASHBOARD, Panel.APPS, Panel.SHELL, Panel.CARE)
         private const val PICK = 501
         private const val SAVE = 502
+        internal const val NOTIF_PERMISSION = 503
     }
 }
 

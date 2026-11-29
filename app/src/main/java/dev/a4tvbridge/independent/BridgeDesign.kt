@@ -19,6 +19,7 @@ internal data class Tile(
     val icon: Mark,
     val detail: String = "",
     val selected: Boolean = false,
+    val longClick: (() -> Unit)? = null,
     val click: () -> Unit
 )
 
@@ -104,6 +105,13 @@ internal fun BridgeActivity.tile(tile: Tile): View = row().apply {
     isClickable = true
     contentDescription = tile.title
     setOnClickListener { tile.click() }
+    tile.longClick?.let { onHold ->
+        isLongClickable = true
+        setOnLongClickListener {
+            onHold()
+            true
+        }
+    }
 }
 
 internal fun BridgeActivity.tiles(parent: LinearLayout, columns: Int = 2, vararg items: Tile, gap: Int = 10) {
@@ -198,6 +206,7 @@ internal fun BridgeActivity.dock(current: Panel, control: () -> Unit): View {
 internal fun BridgeActivity.showSheet(
     title: String,
     closeIcon: Boolean = true,
+    icon: Mark? = null,
     populate: (Dialog, LinearLayout) -> Unit
 ) {
     val popup = Dialog(this, dialogTheme)
@@ -218,6 +227,15 @@ internal fun BridgeActivity.showSheet(
         val handle = View(this@showSheet).apply { background = card(dim, 5, false) }
         addView(handle, LinearLayout.LayoutParams(px(36), px(4)).apply { gravity = Gravity.CENTER; bottomMargin = px(14) })
         val header = row()
+        if (icon != null) {
+            val badge = FrameLayout(this@showSheet).apply {
+                background = card(tint, 11, outlined = false).apply {
+                    setStroke(px(1), if (dark) accent else edge)
+                }
+                addView(Glyph(this@showSheet, icon, accent, 18), FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+            }
+            header.addView(badge, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(11) })
+        }
         header.addView(text(title, 20, bold = true).apply {
             maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END

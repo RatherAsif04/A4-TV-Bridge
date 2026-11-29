@@ -79,10 +79,13 @@ internal fun BridgeActivity.remote() {
     val captureItems = listOf(
         Triple("Mirror", accentBright) { show(Panel.MIRROR) },
         Triple("Screenshot", green) { saveScreenshot() },
-        Triple("Record", rose) { saveRecording() },
+        Triple("Record", rose) { handleScreenRecordTap() },
         Triple("Power", orange) { sendInput { key(26) } }
     )
+    var recordChipView: LinearLayout? = null
+    var recordLabelView: android.widget.TextView? = null
     captureItems.forEachIndexed { idx, (lbl, dotColor, action) ->
+        val labelTv = text(lbl, 12, ink, bold = true).apply { isSingleLine = true }
         val chip = column().apply {
             gravity = Gravity.CENTER
             minimumHeight = px(52)
@@ -90,16 +93,62 @@ internal fun BridgeActivity.remote() {
             setPadding(px(6), px(10), px(6), px(10))
             val dot = View(this@remote).apply { background = rounded(dotColor, 8) }
             addView(dot, LinearLayout.LayoutParams(px(8), px(8)).apply { bottomMargin = px(6) })
-            addView(text(lbl, 12, ink, bold = true).apply { isSingleLine = true })
+            addView(labelTv)
             isClickable = true
             isFocusable = true
             contentDescription = lbl
             setOnClickListener { action() }
+            if (idx == 2) {
+                isLongClickable = true
+                setOnLongClickListener {
+                    openScreenRecordSettings()
+                    true
+                }
+            }
+        }
+        if (idx == 2) {
+            recordChipView = chip
+            recordLabelView = labelTv
         }
         captureBar.addView(chip, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
             if (idx > 0) marginStart = px(8)
         })
     }
+    val updateRemoteRecordChip: (ScreenRecordSnapshot) -> Unit = { snap ->
+        val chip = recordChipView
+        val tvLabel = recordLabelView
+        if (chip != null && tvLabel != null) {
+            when (snap.phase) {
+                ScreenRecordPhase.RECORDING -> {
+                    chip.background = interactiveBackground(
+                        card(dangerBg, 14, outlined = false).apply { setStroke(px(1), rose) },
+                        focusFill = dangerBg,
+                        radius = 14
+                    )
+                    tvLabel.text = "Stop"
+                    tvLabel.setTextColor(dangerInk)
+                    chip.contentDescription = getString(R.string.screen_record_stop)
+                }
+                ScreenRecordPhase.SAVING -> {
+                    chip.background = interactiveBackground(
+                        card(tint, 14, outlined = false).apply { setStroke(px(1), accent) },
+                        radius = 14
+                    )
+                    tvLabel.text = "Saving"
+                    tvLabel.setTextColor(accent)
+                    chip.contentDescription = getString(R.string.screen_record_notif_saving)
+                }
+                ScreenRecordPhase.IDLE -> {
+                    chip.background = interactiveBackground(card(field, 14, outlined = true), radius = 14)
+                    tvLabel.text = "Record"
+                    tvLabel.setTextColor(ink)
+                    chip.contentDescription = "Record"
+                }
+            }
+        }
+    }
+    activeRecordUiListener = updateRemoteRecordChip
+    ScreenRecordSession.addListener(updateRemoteRecordChip)
     content.addView(captureBar, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
     // Sculpted Circular D-Pad / Touchpad
@@ -306,21 +355,75 @@ internal fun BridgeActivity.mirror() {
 
     // Styled Capture Action Pills (matching Remote screen)
     val captureRow = row()
-    fun capturePill(label: String, dotColor: Int, action: () -> Unit): View = row().apply {
-        gravity = Gravity.CENTER
-        minimumHeight = px(48)
-        background = interactiveBackground(card(field, 14, outlined = true), radius = 14)
-        setPadding(px(14), px(10), px(14), px(10))
-        addView(View(this@mirror).apply { background = rounded(dotColor, 8) },
-            LinearLayout.LayoutParams(px(8), px(8)).apply { marginEnd = px(8) })
-        addView(text(label, 13, ink, bold = true))
-        isClickable = true
-        isFocusable = true
-        contentDescription = label
-        setOnClickListener { action() }
+    fun capturePill(
+        label: String,
+        dotColor: Int,
+        onHold: (() -> Unit)? = null,
+        action: () -> Unit
+    ): Pair<LinearLayout, android.widget.TextView> {
+        val labelTv = text(label, 13, ink, bold = true)
+        val pill = row().apply {
+            gravity = Gravity.CENTER
+            minimumHeight = px(48)
+            background = interactiveBackground(card(field, 14, outlined = true), radius = 14)
+            setPadding(px(14), px(10), px(14), px(10))
+            addView(View(this@mirror).apply { background = rounded(dotColor, 8) },
+                LinearLayout.LayoutParams(px(8), px(8)).apply { marginEnd = px(8) })
+            addView(labelTv)
+            isClickable = true
+            isFocusable = true
+            contentDescription = label
+            setOnClickListener { action() }
+            if (onHold != null) {
+                isLongClickable = true
+                setOnLongClickListener {
+                    onHold()
+                    true
+                }
+            }
+        }
+        return pill to labelTv
     }
-    captureRow.addView(capturePill("Take Screenshot", green, ::saveScreenshot), LinearLayout.LayoutParams(0, px(48), 1f))
-    captureRow.addView(capturePill("Record Video", rose, ::saveRecording), LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(10) })
+    val (shotPill, _) = capturePill("Take Screenshot", green, action = ::saveScreenshot)
+    val (recPill, recPillLabel) = capturePill(
+        "Record Video",
+        rose,
+        onHold = ::openScreenRecordSettings,
+        action = ::handleScreenRecordTap
+    )
+    captureRow.addView(shotPill, LinearLayout.LayoutParams(0, px(48), 1f))
+    captureRow.addView(recPill, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(10) })
+    val updateMirrorRecordPill: (ScreenRecordSnapshot) -> Unit = { snap ->
+        when (snap.phase) {
+            ScreenRecordPhase.RECORDING -> {
+                recPill.background = interactiveBackground(
+                    card(dangerBg, 14, outlined = false).apply { setStroke(px(1), rose) },
+                    focusFill = dangerBg,
+                    radius = 14
+                )
+                recPillLabel.text = "Stop (${formatDurationMmSs(snap.elapsedSeconds)})"
+                recPillLabel.setTextColor(dangerInk)
+                recPill.contentDescription = getString(R.string.screen_record_stop)
+            }
+            ScreenRecordPhase.SAVING -> {
+                recPill.background = interactiveBackground(
+                    card(tint, 14, outlined = false).apply { setStroke(px(1), accent) },
+                    radius = 14
+                )
+                recPillLabel.text = "Saving…"
+                recPillLabel.setTextColor(accent)
+                recPill.contentDescription = getString(R.string.screen_record_notif_saving)
+            }
+            ScreenRecordPhase.IDLE -> {
+                recPill.background = interactiveBackground(card(field, 14, outlined = true), radius = 14)
+                recPillLabel.text = "Record Video"
+                recPillLabel.setTextColor(ink)
+                recPill.contentDescription = "Record Video"
+            }
+        }
+    }
+    activeRecordUiListener = updateMirrorRecordPill
+    ScreenRecordSession.addListener(updateMirrorRecordPill)
     content.addView(captureRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
     val keys = outlinedCard(field, radius = 18, stroke = 1)
@@ -556,20 +659,7 @@ internal fun BridgeActivity.saveScreenshot() {
 }
 
 internal fun BridgeActivity.saveRecording() {
-    choose("Record TV screen", listOf(5, 15, 30).map { seconds ->
-        "$seconds seconds" to {
-            tvTask({
-                val file = File.createTempFile("screen", ".mp4", cacheDir)
-                try {
-                    record(seconds, file)
-                    file
-                } catch (error: Exception) {
-                    file.delete()
-                    throw error
-                }
-            }) { file -> saveDocument(file, "A4 TV Bridge ${System.currentTimeMillis()}.mp4", "video/mp4") }
-        }
-    })
+    handleScreenRecordTap()
 }
 
 internal fun formatBytes(bytes: Long?): String {

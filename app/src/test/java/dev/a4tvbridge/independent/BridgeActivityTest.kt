@@ -199,6 +199,58 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun opensScreenRecordSettingsSheetPersistsConfigAndBuildsActiveNotification() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            app.openScreenRecordSettings()
+            val sheet = ShadowDialog.getLatestDialog()
+            assertNotNull(sheet)
+            val views = flatten(sheet.window!!.decorView).toList()
+            val texts = views.filterIsInstance<TextView>().map { it.text.toString() }
+
+            assertTrue("Screen Record" in texts)
+            assertTrue("Start recording with one tap." in texts)
+            assertTrue(texts.any { it.contains("Save to Phone") })
+            assertTrue(texts.any { it.contains("Keep on TV") })
+            assertTrue("Default" in texts)
+            assertTrue("8 Mbps" in texts)
+            assertTrue("Reset" in texts)
+            assertTrue("Save" in texts)
+            assertTrue("Start" in texts)
+
+            // Toggle one-tap & switch to Keep on TV, then Save
+            views.first { it.contentDescription == "Start recording with one tap." }.performClick()
+            views.first { it is TextView && it.text.toString().contains("Keep on TV") }.performClick()
+            views.first { it is TextView && it.text.toString() == "Save" }.performClick()
+
+            val saved = app.loadScreenRecordSettings()
+            assertTrue(saved.oneTapStart)
+            assertEquals(ScreenRecordMode.SAVE_ON_TV, saved.mode)
+            assertEquals(8, saved.bitrateMbps)
+
+            // Reopen, tap Reset and Save -> defaults restored
+            app.openScreenRecordSettings()
+            val reopened = ShadowDialog.getLatestDialog()
+            val reopenedViews = flatten(reopened.window!!.decorView).toList()
+            reopenedViews.first { it is TextView && it.text.toString() == "Reset" }.performClick()
+            reopenedViews.first { it is TextView && it.text.toString() == "Save" }.performClick()
+            val reset = app.loadScreenRecordSettings()
+            assertEquals(ScreenRecordSettings(), reset)
+
+            // Verify ongoing notification has title, recording text, and Stop & Save action
+            val notification = ScreenRecordNotifications.buildActiveNotification(
+                context = app,
+                detailText = "Recording… · Default · 8 Mbps",
+                startedAtMs = 1_700_000_000_000L,
+                saving = false
+            )
+            assertEquals("Screen Recording Active", notification.extras.getString(android.app.Notification.EXTRA_TITLE))
+            assertEquals("Recording… · Default · 8 Mbps", notification.extras.getString(android.app.Notification.EXTRA_TEXT))
+            assertTrue(notification.actions?.any { it.title.toString() == "Stop & Save" } == true)
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

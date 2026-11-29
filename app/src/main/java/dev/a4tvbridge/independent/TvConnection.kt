@@ -455,6 +455,48 @@ internal class TvConnection private constructor(
         }
     }
 
+    fun startScreenRecordProcess(commandLine: String, remotePath: String, errorLogPath: String): Int {
+        val quotedOut = shellText(remotePath)
+        val quotedErr = shellText(errorLogPath)
+        val raw = checked(
+            "rm -f $quotedOut $quotedErr; " +
+                "($commandLine </dev/null >/dev/null 2>$quotedErr & printf '%s\n' \"\$!\")"
+        )
+        return raw.lineSequence().map(String::trim).firstNotNullOfOrNull { it.toIntOrNull() }
+            ?: throw IOException("Could not start screenrecord on the TV.")
+    }
+
+    fun isRemoteProcessAlive(pid: Int): Boolean {
+        if (pid <= 0) return false
+        return command("kill -0 $pid 2>/dev/null").status == 0
+    }
+
+    fun stopScreenRecordProcess(pid: Int) {
+        if (pid <= 0) return
+        // SIGINT (-2) signals Android screenrecord to flush MediaMuxer and write the MP4 moov atom cleanly.
+        command("kill -2 $pid 2>/dev/null || kill -15 $pid 2>/dev/null || true")
+    }
+
+    fun remoteFileSize(remotePath: String): Long {
+        val out = command("stat -c %s ${shellText(remotePath)} 2>/dev/null || wc -c < ${shellText(remotePath)} 2>/dev/null || echo 0").text
+        return out.trim().split(Regex("\\s+")).firstOrNull()?.toLongOrNull() ?: 0L
+    }
+
+    fun readRemoteErrorLog(errorLogPath: String): String =
+        command("if [ -f ${shellText(errorLogPath)} ]; then head -c 400 ${shellText(errorLogPath)}; fi").text.trim()
+
+    fun pullRemoteRecording(remotePath: String, output: File) {
+        synchronized(commandLock) { client.pull(output, remotePath) }
+        check(output.length() > 0L) { "The TV did not produce a valid MP4 recording." }
+    }
+
+    fun cleanupRemotePaths(vararg paths: String) {
+        val valid = paths.filter { it.isNotBlank() }
+        if (valid.isEmpty()) return
+        val quoted = valid.joinToString(" ") { shellText(it) }
+        runCatching { command("rm -f $quoted") }
+    }
+
     fun details() = checked("""
         echo __cpu
         grep '^cpu' /proc/stat

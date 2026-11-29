@@ -15,4 +15,24 @@
     <string name="action_back">Back</string>
     <string name="status_working">Working…</string>
     <string name="status_connected">Connected</string>
+    <string name="screen_record_title">Screen Record</string>
+    <string name="screen_record_one_tap_title">Start recording with one tap.</string>
+    <string name="screen_record_one_tap_subtitle">Long press Record to configure.</string>
+    <string name="screen_record_mode_phone">Save to Phone</string>
+    <string name="screen_record_mode_tv">Keep on TV</string>
+    <string name="screen_record_info_phone">Uses native Android TV \'screenrecord\' over ADB. Only video is supported; audio is ignored. Pulls the MP4 to your phone when stopped.</string>
+    <string name="screen_record_info_tv">Uses native Android TV \'screenrecord\' over ADB. Only video is supported; audio is ignored. Saves directly to /sdcard/Movies/A4TVBridge/ on your TV.</string>
+    <string name="screen_record_resolution_label">Resolution Limit</string>
+    <string name="screen_record_time_limit_label">Time Limit</string>
+    <string name="screen_record_bitrate_label">Video Bitrate</string>
+    <string name="screen_record_reset">Reset</string>
+    <string name="screen_record_save">Save</string>
+    <string name="screen_record_start">Start</string>
+    <string name="screen_record_stop">Stop &amp; Save</string>
+    <string name="screen_record_notif_channel_active">Screen Recording</string>
+    <string name="screen_record_notif_channel_saved">Saved Recordings</string>
+    <string name="screen_record_notif_active_title">Screen Recording Active</string>
+    <string name="screen_record_notif_recording">Recording…</string>
+    <string name="screen_record_notif_saving">Saving recording…</string>
+    <string name="screen_record_notif_saved_title">Screen Recording Saved</string>
 </resources>
