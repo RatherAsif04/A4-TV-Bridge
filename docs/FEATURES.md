@@ -1,6 +1,6 @@
-# A4 TV Bridge — Complete Feature Reference (v1.4.7)
+# A4 TV Bridge — Complete Feature Reference (v1.4.6)
 
-This document describes every screen, safety mechanism, and technical capability included in **A4 TV Bridge (`v1.4.7`)**.
+This document describes every screen, safety mechanism, and technical capability included in **A4 TV Bridge (`v1.4.6`)**.
 
 ---
 
@@ -80,7 +80,7 @@ Before presenting or disabling any package, `CleanupProtection` probes the live 
 
 ## 6. Apps, Split APKs & 1-Click App Installer
 
-- **App Manager & Batch Uninstall**: Segmented `Installed`, `Built-in`, and `Running` tabs (with `ps` fallback for Android 8–12 Toybox), instant search, Launch, Force Stop, Clear Cache, Clear Data, Disable/Enable, single Uninstall, and multi-select **Batch Uninstall** (`Select`, `Select All / Deselect All`, and `Uninstall Selected`) for removing multiple user-installed TV applications simultaneously.
+- **App Manager, Smart Categorisation & Batch Uninstall with Undo**: Segmented `Installed`, `Built-in`, and `Running` tabs (with `ps` fallback for Android 8–12 Toybox), horizontal **Category Filter Pills** (`All`, `Media & Video`, `Launchers`, `Tools & Files`, `Games`, `System & OEM`) with color-coded category badges on each app row, instant search, Launch, Force Stop, Clear Cache, Clear Data, Disable/Enable, single Uninstall, and multi-select **Batch Uninstall** (`Select`, `Select All / Deselect All`, and `Uninstall Selected`) with a 6-second floating **Undo Toast Notification** to revert accidental batch removals before `pm uninstall --user 0` executes.
 - **Local APK & Split APK Sideload**: Select one `.apk` or multiple split APKs (base + config/density/ABI splits) from phone storage; streams them into a staged `pm install-create` / `pm install-write` / `pm install-commit` session on the TV.
 - **1-Click App Install & Batch Multi-Install**: Curated catalog of popular open-source/community TV apps fetched directly from their official GitHub Releases with:
   - Live **Install / Installed / Update** status badges comparing installed TV package versions against the latest GitHub Release.
