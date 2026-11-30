@@ -142,7 +142,7 @@ internal fun BridgeActivity.remote() {
 
     content.setPadding(0, px(2), 0, px(8))
 
-    // Adaptive Header
+    // Adaptive Header + Hardware Volume Keys toggle chip
     val titleView = text("Remote Control", currentMetrics.titleSizeSp, bold = true).apply {
         setPadding(0, 0, 0, px(2))
     }
@@ -151,9 +151,45 @@ internal fun BridgeActivity.remote() {
         ellipsize = android.text.TextUtils.TruncateAt.END
         setPadding(0, 0, 0, px(currentMetrics.headerBottomDp))
     }
-    val headerBox = column().apply {
+    val titleCol = column().apply {
         addView(titleView)
         addView(subtitleView)
+    }
+    val hwVolChip = text("", 11, ink, bold = true).apply {
+        gravity = Gravity.CENTER
+        minHeight = px(40)
+        minimumHeight = px(40)
+        setPadding(px(10), px(4), px(10), px(4))
+        isClickable = true
+        isFocusable = true
+        contentDescription = "Toggle phone hardware volume keys for TV"
+    }
+    fun syncHwVolChip() {
+        val enabled = hardwareVolumeKeysEnabled()
+        hwVolChip.text = if (enabled) "Vol Keys: On" else "Vol Keys: Off"
+        hwVolChip.setTextColor(if (enabled) accent else muted)
+        hwVolChip.background = interactiveBackground(
+            card(if (enabled) tint else surfaceElevated, 12, outlined = false).apply {
+                setStroke(px(1), if (enabled) accent else edge)
+            },
+            radius = 12
+        )
+    }
+    syncHwVolChip()
+    hwVolChip.setOnClickListener {
+        val next = !hardwareVolumeKeysEnabled()
+        preferences.edit().putBoolean("hw_volume_keys", next).apply()
+        syncHwVolChip()
+        report(
+            if (next) "Phone hardware volume buttons now control TV volume."
+            else "Phone hardware volume buttons restored to phone volume.",
+            NoticeTone.INFO
+        )
+    }
+    val headerBox = row().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(titleCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+        addView(hwVolChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
     }
     content.addView(headerBox, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 

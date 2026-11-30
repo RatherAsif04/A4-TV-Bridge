@@ -35,4 +35,21 @@
     <string name="screen_record_notif_recording">Recording…</string>
     <string name="screen_record_notif_saving">Saving recording…</string>
     <string name="screen_record_notif_saved_title">Screen Recording Saved</string>
+    <string name="share_open_on_tv_label">Open on TV</string>
+    <string name="sleep_timer_title">TV Sleep Timer</string>
+    <string name="sleep_timer_channel_active">TV Sleep Timer</string>
+    <string name="sleep_timer_channel_done">Sleep Timer Complete</string>
+    <string name="sleep_timer_extend_15">+15 min</string>
+    <string name="sleep_timer_cancel">Cancel</string>
+    <string name="qs_tile_tv_remote">TV Remote</string>
+    <string name="widget_remote_title">A4 TV Remote</string>
+    <string name="widget_remote_description">Quick Power, Mute, Volume, and Remote launcher for your Android TV.</string>
+    <string name="widget_remote_tap_open">Tap Remote to connect</string>
+    <string name="widget_open_remote">Remote</string>
+    <string name="widget_power">Power</string>
+    <string name="widget_mute">Mute</string>
+    <string name="widget_vol_down">Volume down</string>
+    <string name="widget_vol_up">Volume up</string>
+    <string name="widget_vol_down_short">Vol −</string>
+    <string name="widget_vol_up_short">Vol +</string>
 </resources>

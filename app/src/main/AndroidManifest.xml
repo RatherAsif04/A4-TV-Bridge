@@ -25,6 +25,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <intent-filter android:label="@string/share_open_on_tv_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
         <activity-alias android:name="dev.a4tvbridge.app.MainActivity"
             android:targetActivity=".BridgeActivity" android:exported="true" />
@@ -32,6 +37,31 @@
             android:name=".ScreenRecordService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".SleepTimerService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".TvQuickTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_tv_remote"
+            android:label="@string/qs_tile_tv_remote"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".TvRemoteWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_remote_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tv_remote_widget_info" />
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

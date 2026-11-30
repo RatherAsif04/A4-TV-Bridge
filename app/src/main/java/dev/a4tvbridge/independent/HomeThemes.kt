@@ -415,4 +415,12 @@ internal fun BridgeActivity.homeScreenPage() {
             })
         }
     }
+
+    content.addView(sectionLabel("Screensaver & Display"),
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8); bottomMargin = px(8) })
+    tiles(content, 1,
+        Tile("Screensaver & Display", Mark.DISPLAY, "Switch Aerial Views screensaver, timeout, Stay Awake & HDMI-CEC") {
+            show(Panel.DISPLAY)
+        }
+    )
 }

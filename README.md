@@ -131,12 +131,13 @@
 - **Free Up Space &amp; 1-Tap Restore**: Visual **TV Storage Overview** card with progress bar and cache trimming (`pm trim-caches`), plus **Restore** to re-enable individual apps, **Turn all apps back on**, reinstall removed system apps, or revert animation scales.
 - **JSON Setup Backup &amp; Post-Reset Restore**: Export your TV's installed user apps (versions, enabled states, runtime permissions, and Remote pins) alongside animation scales, Private DNS, active launcher, and disabled bloatware to a portable `.json` file on your phone. After a TV factory reset, import the JSON file to preview differences, re-apply settings and bloatware cleanup with Safety Guards, restore permissions on reinstalled apps, and reinstall missing apps via 1-Click Install, Google Play, or local APKs.
 
-### 4. Adaptive Remote Control, Screen Mirror &amp; Screen Record Studio
-- **Dynamic Viewport-Fitting Remote**: Adapts spacing, button heights, and D-Pad proportions dynamically to fit cleanly on one screen across compact (`16:9`) and tall (`19.5:9` / `20:9+`) displays, powered by a non-blocking coroutine key queue.
+### 4. Adaptive Remote Control, Hardware Volume Keys, Sleep Timer, Quick Tile &amp; Widget
+- **Dynamic Viewport-Fitting Remote &amp; Phone Volume Keys**: Adapts spacing, button heights, and D-Pad proportions dynamically across compact (`16:9`) and tall (`19.5:9` / `20:9+`) displays, with a **Vol Keys: On/Off** toggle that maps your phone's physical Volume Up/Down buttons directly to TV volume.
 - **D-Pad &amp; Touchpad Modes**: Full directional navigation, OK, Back, Home, Menu, Volume +/-/Mute, Power, Media playback controls, pinned app shortcuts, and an inline **Send Text to TV Keyboard** bar that preserves drafts.
-- **Interactive Screen Mirror**: Live-status mirror view supporting direct taps, swipes, directional keys, and clean capture controls.
-- **Screen Record Settings &amp; Live Notification**: A4-themed settings sheet with **Start recording with one tap** toggle (long-press to reconfigure), **Save to Phone** (`Movies/A4 TV Bridge`) or **Keep on TV** modes, **Resolution Limit** (`Default`, `1080p`, `720p`, `480p`), **Time Limit** (`30s`, `60s`, `2m`, `3m`), and **2–20 Mbps Video Bitrate** slider — plus an ongoing **Screen Recording Active** notification with a live elapsed timer and one-tap **Stop &amp; Save**.
-- **Instant Screenshots**: Capture crisp PNG screenshots directly to your phone's gallery (`Pictures/A4 TV Bridge`).
+- **Android Share Sheet → "Open on TV"**: Share any YouTube link, web page, or direct stream URL from any phone app straight to your TV — with automatic **SmartTube** detection for ad-free YouTube playback.
+- **TV Sleep Timer**: Schedule `15m`–`120m` (or custom) timers to pause media and/or put your TV to sleep, backed by a live in-app banner and ongoing notification with **`+15 min`** and **`Cancel`** buttons.
+- **Quick Settings Tile &amp; Home Screen Widget**: Launch the Remote from Android's Quick Settings shade or tap **Power**, **Mute**, **Vol −**, and **Vol +** straight from the **A4 TV Remote** home screen widget.
+- **Interactive Screen Mirror &amp; Screen Record Studio**: Live-status mirror view with tap/swipe gestures, PNG screenshots, and configurable MP4 screen recording (`Save to Phone` or `Keep on TV`, resolution, time limit, `2–20 Mbps` bitrate) with an ongoing **Stop &amp; Save** notification.
 
 ### 5. Apps Manager, Smart Categorisation, Batch Uninstall with Undo &amp; 1-Click Verified App Installer
 - **Direct Apps Hub &amp; Smart Categorisation**: Bottom dock **Apps** tab lands directly in **Apps** with a balanced full-width quick strip (`1-Click Install`, `File Manager`, `Send Files`), **swipe-down pull-to-refresh**, original TV app icons extracted directly from installed APKs, segmented `Installed` / `Built-in` / `Running` filters, horizontal **Category Filter Pills** (`All`, `Media & Video`, `Launchers`, `Tools & Files`, `Games`, `System & OEM`) with color-coded category badges on each row, preserved search/tab state, and smooth 60-item pagination.
@@ -146,19 +147,21 @@
 
 ### 6. File Manager &amp; Send Files to TV
 - **Full TV Storage Browser**: Navigate `/sdcard` with **swipe-down pull-to-refresh**, quick destination pills, create folder, rename, move, delete, upload from phone, or download files back to your phone (compatible with Android 8–16 Toybox).
-- **Direct Send Files to TV**: Push APKs and media directly into `Downloads`, `Movies`, `Music`, `Pictures`, or `Documents` under an organized `A4TVBridge/` folder without extra popups.
+- **Direct Send Files to TV**: Push APKs and media directly into `Downloads`, `Movies`, `Music`, `Pictures`, or `Documents` under an organized `A4TVBridge/` subfolder without extra popups.
 
 ### 7. Live Device Info, Connected Devices &amp; Network Telemetry
 - **4 Diagnostic Tabs**: `Overview` (live CPU/Memory/Storage gauges, **Connected Devices** card with category icons for paired/connected Bluetooth remotes, phones, audio, gamepads, TVs &amp; streaming sticks plus active **Audio Output**, uptime &amp; Private DNS), `CPU` (utilization, per-core metrics &amp; **CPU by Process Group**), `Memory` (RAM, reclaimable, swap, top process PSS/RSS with user-app force-stop &amp; refresh), and `Network` (1-second live Down/Up area chart, Wi-Fi band/RSSI/link speed, and per-app UID traffic attribution).
 - **Share Device Info**: Export a clean text summary of your TV's hardware, connected devices, audio route, and network profile in one tap.
 
-### 8. Home Launchers, 1080p Theme Studio &amp; Block Ads (Private DNS)
+### 8. Home Launchers, Screensaver &amp; Display Control, TV Routines &amp; Block Ads
+- **Screensaver &amp; Display Control (Aerial Views Helper)**: Inspect active display resolution, DPI, and refresh rate; switch your TV's active screensaver in one tap (highlighting **Aerial Views** with an instant **Test now** button); adjust screensaver timeout presets (`5m`–`Never`); and toggle **Stay Awake** and **HDMI-CEC**.
+- **One-Tap TV Routines &amp; Macros**: Trigger built-in or custom multi-step macros right from the Dashboard (**Switch HDMI Input**, **Movie Night**, **Ambient Art Mode**, **Quick Pause &amp; Mute**, or your own custom step sequences combining app launches, keys, URLs, delays, and screensaver/sleep).
 - **Launcher Switcher &amp; 1-Click Projectivy**: Lists real TV launchers (filtering out `FallbackHome`, `setupwraith`, and `factorytest`), switches your default Home launcher, remembers it for **Check my TV**, and offers 1-tap **Install / Update** for Projectivy Launcher.
 - **Clean-Room 1080p Theme Studio**: Generates 4 crisp `1920×1080` PNG wallpapers on-device (`Nordic Slate`, `Obsidian Gold`, `Deep Ocean`, `Emerald Dusk`) and pushes them directly to your TV — zero cloud downloads.
 - **Block Ads (Private DNS)**: Styled A4 bottom sheet with live TV DNS detection, 1-tap **AdGuard DNS**, **Mullvad Adblock**, **Control D**, **NextDNS**, or custom DoT hostname setup, and 1-tap restore of previous DNS settings.
 
-### 9. ADB Shell Terminal, Appearance &amp; Automatic In-App Updates
-- **ADB Shell**: Run TV commands with `13sp` **JetBrains Mono** output, quick command preset chips, clickable recent command history, and exit code feedback.
+### 9. ADB Shell, Filtered Logcat Inspector, Appearance &amp; Automatic In-App Updates
+- **ADB Shell &amp; Filtered Logcat Inspector**: Run TV commands with `13sp` **JetBrains Mono** output, quick command preset chips, and command history — plus a dedicated **Logcat Inspector** with severity filters (`All`, `Info+`, `Warn+`, `Errors`), package/tag search, crash shortcuts (`AndroidRuntime` / `FATAL`), TV buffer clear, and one-tap share export.
 - **Appearance &amp; Accessibility**: Switch instantly between **System Default**, **Light**, and **Dark**, toggle **Android 12+ Material You Dynamic Color**, and enjoy semantic auto-dismissing status banners, 48dp touch targets, and D-pad focus rings.
 - **Automatic In-App Updates**: Checks `RatherAsif04/A4-TV-Bridge` GitHub Releases automatically when the app opens (with lightweight `ETag` conditional caching) and on demand via **About → Check for updates**, verifies APK SHA-256 and package ID (`dev.a4tvbridge.app`), shows live download progress, and launches Android's installer in one tap.
 

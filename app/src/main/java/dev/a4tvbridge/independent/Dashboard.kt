@@ -287,16 +287,29 @@ internal fun BridgeActivity.dashboard() {
         content.addView(gridRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
     }
 
+    // 3b. ONE-TAP TV ROUTINES STRIP
+    addDashboardRoutinesStrip()
+
     // 4. MORE TOOLS (grouped hairline list card)
     content.addView(sectionLabel("More tools"),
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(2); bottomMargin = px(8) })
 
     val moreCard = outlinedCard(field, radius = 18, stroke = 1).apply {
         setPadding(0, px(4), 0, px(4))
     }
     val updateHint = availableUpdate?.let { "Update ${it.tagName} available" }
         ?: "Up to date · v${BuildConfig.VERSION_NAME}"
+    val sleepSnap = SleepTimerSession.snapshot
+    val sleepHint = if (sleepSnap.active) {
+        "Active · ${formatSleepCountdown(sleepSnap.remainingSeconds)} left"
+    } else {
+        "Auto-pause & sleep TV with +15m notification"
+    }
     val moreItems = listOf(
+        Triple("Open Link on TV", "Send YouTube (SmartTube) or web URLs straight to TV") { openLinkOnTvSheet() },
+        Triple("TV Sleep Timer", sleepHint) { showSleepTimerSheet() },
+        Triple("Screensaver & Display", "Switch Aerial Views, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },
+        Triple("TV Routines & Macros", "Create & run 1-tap multi-step TV shortcuts") { show(Panel.ROUTINES) },
         Triple("File Manager", "Browse TV /sdcard storage & folders") { show(Panel.FILES) },
         Triple("Send Files to TV", "Push APKs, videos & media over Wi-Fi") { show(Panel.SEND) },
         Triple("Backup & Restore Setup", "Export apps & settings to JSON or restore after reset") { show(Panel.BACKUP) },

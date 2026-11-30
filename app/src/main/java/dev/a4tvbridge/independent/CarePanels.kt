@@ -135,7 +135,17 @@ internal fun BridgeActivity.care() {
     )
     content.addView(sectionLabel("Device tools"),
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })
+    val sleepSnap = SleepTimerSession.snapshot
+    val sleepDetail = if (sleepSnap.active) {
+        "Active · ${formatSleepCountdown(sleepSnap.remainingSeconds)} remaining"
+    } else {
+        "Auto-pause & sleep TV on a countdown"
+    }
     tiles(content, 1,
+        Tile("Screensaver & Display", Mark.DISPLAY, "Aerial Views switcher, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },
+        Tile("TV Sleep Timer", Mark.TIMER, sleepDetail, selected = sleepSnap.active) { showSleepTimerSheet() },
+        Tile("TV Routines & Macros", Mark.SPARK, "1-tap multi-step TV shortcuts & HDMI switch") { show(Panel.ROUTINES) },
+        Tile("Logcat Inspector", Mark.BUG, "Filtered TV crash, warning & app logs") { show(Panel.LOGCAT) },
         Tile("Device Info", Mark.INFO, "Live CPU, memory & network telemetry") { show(Panel.INFO) },
         Tile("Home & Themes", Mark.HOME, "Launchers & 4 clean-room 1080p themes") { show(Panel.HOME) }
     )

@@ -40,7 +40,8 @@ import kotlinx.coroutines.withContext
 
 internal enum class Panel {
     DASHBOARD, LIBRARY, APPS, FILES, SHELL, CARE, CLEAN, CHECK, RESTORE, BACKUP, SPACE, SEND,
-    REMOTE, MIRROR, INFO, INSTALL, APPEARANCE, HOME, ADB_GUIDE, SCANNER
+    REMOTE, MIRROR, INFO, INSTALL, APPEARANCE, HOME, ADB_GUIDE, SCANNER,
+    DISPLAY, ROUTINES, LOGCAT
 }
 
 internal enum class NoticeTone { INFO, WORKING, SUCCESS, ERROR }
@@ -155,7 +156,11 @@ class BridgeActivity : Activity() {
     internal var askedNotificationPermission = false
     internal var pendingRecordStartSettings: ScreenRecordSettings? = null
     private var recordBannerListener: ((ScreenRecordSnapshot) -> Unit)? = null
+    private var sleepBannerListener: ((SleepTimerSnapshot) -> Unit)? = null
     internal var activeRecordUiListener: ((ScreenRecordSnapshot) -> Unit)? = null
+    internal var pendingSharedUrl: String? = null
+    internal var lastInterceptedVolumeKeyCode: Int? = null
+    internal fun hardwareVolumeKeysEnabled(): Boolean = preferences.getBoolean("hw_volume_keys", true)
     internal var updateFetcher: suspend () -> AppUpdateInfo? = {
         withContext(Dispatchers.IO) { fetchLatestAppReleaseCached(this@BridgeActivity) }
     }
@@ -180,6 +185,7 @@ class BridgeActivity : Activity() {
         }
         registerPredictiveBack()
         draw()
+        handleLaunchIntents(intent)
         scope.launch {
             for ((tv, action) in inputQueue) {
                 if (connection !== tv) continue
@@ -257,6 +263,51 @@ class BridgeActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         ScreenRecordSession.deliverPendingRecordingIfReady(this)
+        handleLaunchIntents(intent)
+    }
+
+    internal fun handleLaunchIntents(incoming: Intent?) {
+        if (incoming == null) return
+        if (incoming.action == Intent.ACTION_SEND) {
+            handleIncomingShareIntent(incoming)
+            return
+        }
+        val requestedPanel = incoming.getStringExtra(EXTRA_OPEN_PANEL)
+        if (!requestedPanel.isNullOrBlank()) {
+            incoming.removeExtra(EXTRA_OPEN_PANEL)
+            val target = runCatching { Panel.valueOf(requestedPanel) }.getOrNull() ?: return
+            if (connection != null) {
+                show(target)
+            } else {
+                val saved = TvDirectory(this).saved().firstOrNull()
+                if (saved != null) {
+                    report("Connecting to ${saved.model}…", NoticeTone.WORKING)
+                    connect(saved.address, after = target)
+                } else {
+                    openScanner(after = target)
+                }
+            }
+        }
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val code = event.keyCode
+        if ((code == android.view.KeyEvent.KEYCODE_VOLUME_UP || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            page in setOf(Panel.REMOTE, Panel.MIRROR) &&
+            connection != null &&
+            hardwareVolumeKeysEnabled()
+        ) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+                val tvKeyCode = if (code == android.view.KeyEvent.KEYCODE_VOLUME_UP) 24 else 25
+                lastInterceptedVolumeKeyCode = tvKeyCode
+                sendInput { key(tvKeyCode) }
+                runCatching {
+                    window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                }
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -272,11 +323,15 @@ class BridgeActivity : Activity() {
     override fun onDestroy() {
         recordBannerListener?.let(ScreenRecordSession::removeListener)
         recordBannerListener = null
+        sleepBannerListener?.let(SleepTimerSession::removeListener)
+        sleepBannerListener = null
         activeRecordUiListener?.let(ScreenRecordSession::removeListener)
         activeRecordUiListener = null
         ScreenRecordSession.detachActivity(this)
         if (isFinishing) {
             ScreenRecordSession.cancelForDisconnect(this)
+            ActiveTvConnectionHolder.set(null)
+            TvRemoteWidgetProvider.refreshAll(this)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             (backCallback as? OnBackInvokedCallback)?.let { cb ->
@@ -365,6 +420,8 @@ class BridgeActivity : Activity() {
         polling = null
         recordBannerListener?.let(ScreenRecordSession::removeListener)
         recordBannerListener = null
+        sleepBannerListener?.let(SleepTimerSession::removeListener)
+        sleepBannerListener = null
         activeRecordUiListener?.let(ScreenRecordSession::removeListener)
         activeRecordUiListener = null
         val choice = appearanceChoice()
@@ -490,7 +547,11 @@ class BridgeActivity : Activity() {
                 addHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
             }
             else -> {
-                val label = if (page in setOf(Panel.FILES, Panel.REMOTE, Panel.INSTALL, Panel.SEND, Panel.BACKUP)) getString(R.string.action_back) else "My TV"
+                val label = if (page in setOf(Panel.FILES, Panel.REMOTE, Panel.INSTALL, Panel.SEND, Panel.BACKUP, Panel.DISPLAY, Panel.ROUTINES, Panel.LOGCAT)) {
+                    getString(R.string.action_back)
+                } else {
+                    "My TV"
+                }
                 header.addView(backButton(label))
                 header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
                 if (page != Panel.INFO) tvTitle()?.let { title ->
@@ -517,6 +578,10 @@ class BridgeActivity : Activity() {
         shell.addView(recordBanner, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(10) })
         recordBannerListener = renderRecordBanner
         ScreenRecordSession.addListener(renderRecordBanner)
+        val (sleepBanner, renderSleepBanner) = createSleepTimerBanner()
+        shell.addView(sleepBanner, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(10) })
+        sleepBannerListener = renderSleepBanner
+        SleepTimerSession.addListener(renderSleepBanner)
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
@@ -564,6 +629,9 @@ class BridgeActivity : Activity() {
             Panel.HOME -> homeScreenPage()
             Panel.ADB_GUIDE -> adbGuidePage()
             Panel.SCANNER -> tvScannerPage()
+            Panel.DISPLAY -> displayScreensaverPage()
+            Panel.ROUTINES -> routinesPage()
+            Panel.LOGCAT -> logcatPage()
         }
     }
 
@@ -749,6 +817,8 @@ class BridgeActivity : Activity() {
             report("")
             val previous = connection
             connection = connected
+            ActiveTvConnectionHolder.set(connected)
+            TvRemoteWidgetProvider.refreshAll(this@BridgeActivity)
             if (previous?.serial != connected.serial) {
                 shellCommand = ""
                 shellOutput = ""
@@ -772,6 +842,11 @@ class BridgeActivity : Activity() {
             folders.add(TvPath.root)
             screens.clear()
             show(after, rememberPage = false)
+            val queuedUrl = pendingSharedUrl
+            if (!queuedUrl.isNullOrBlank()) {
+                pendingSharedUrl = null
+                openLinkOnTvSheet(queuedUrl)
+            }
         }
     }
 
@@ -784,6 +859,8 @@ class BridgeActivity : Activity() {
         polling = null
         val previous = connection
         connection = null
+        ActiveTvConnectionHolder.set(null)
+        TvRemoteWidgetProvider.refreshAll(this)
         shellCommand = ""
         shellOutput = ""
         shellHistory.clear()
@@ -816,6 +893,8 @@ class BridgeActivity : Activity() {
         polling = null
         val previous = connection
         connection = connected
+        ActiveTvConnectionHolder.set(connected)
+        TvRemoteWidgetProvider.refreshAll(this)
         if (previous != null && previous !== connected) {
             scope.launch(Dispatchers.IO) { runCatching { previous.close() } }
         }
@@ -847,6 +926,12 @@ class BridgeActivity : Activity() {
                     "${recSettings.resolution.label} · ${recSettings.bitrateMbps} Mbps"
                 }
             }
+            val sleepSnap = SleepTimerSession.snapshot
+            val sleepDetail = if (sleepSnap.active) {
+                "Active · ${formatSleepCountdown(sleepSnap.remainingSeconds)}"
+            } else {
+                "15m / 30m / 60m"
+            }
             val body = column()
             tiles(body, 2,
                 Tile("Remote", Mark.REMOTE, selected = !recSnap.active) { open { show(Panel.REMOTE) } },
@@ -858,7 +943,9 @@ class BridgeActivity : Activity() {
                     detail = recDetail,
                     selected = recSnap.active,
                     longClick = { open(::openScreenRecordSettings) }
-                ) { open(::handleScreenRecordTap) }
+                ) { open(::handleScreenRecordTap) },
+                Tile("Sleep Timer", Mark.TIMER, sleepDetail, selected = sleepSnap.active) { open(::showSleepTimerSheet) },
+                Tile("Open Link", Mark.LINK, "YouTube / URL") { open { openLinkOnTvSheet() } }
             )
             attachSheetBody(area, body)
         }
@@ -881,12 +968,20 @@ class BridgeActivity : Activity() {
                 preferences.edit().putString(key, trimmed).apply()
                 report("Renamed TV to $trimmed.", NoticeTone.SUCCESS)
             }
+            TvRemoteWidgetProvider.refreshAll(this)
             refresh()
         }
     }
 
     private fun terminal() {
         pageHeader("ADB Shell / Terminal", "Run non-interactive commands as the TV’s shell user")
+
+        // Direct link to Filtered Logcat Inspector
+        tiles(content, 1,
+            Tile("Logcat Inspector", Mark.BUG, "Filter live TV crashes, warnings & app logs by package") {
+                show(Panel.LOGCAT)
+            }
+        )
 
         // Quick Command Chips
         val presets = listOf(

@@ -16,7 +16,8 @@ internal enum class Mark {
     TV, CLEAN, ADD, DOCUMENT, MORE, EXTERNAL, DASHBOARD, APPS, CONTROL, REMOTE, MIRROR, SHELL,
     CARE, FOLDER, UPLOAD, DOWNLOAD, CAMERA, VIDEO, INFO, SETTINGS, SHIELD, HOME, RESTORE, CHECK, STORAGE,
     BACK, CLOSE, KEYBOARD, MENU, MUTE, PLAY, PREVIOUS, NEXT, MINUS, UP, LEFT, RIGHT, DOWN,
-    BLUETOOTH, HEADPHONES, SPEAKER, PHONE, STREAMING_STICK, GAMEPAD, LAPTOP, HDMI
+    BLUETOOTH, HEADPHONES, SPEAKER, PHONE, STREAMING_STICK, GAMEPAD, LAPTOP, HDMI,
+    TIMER, LINK, SPARK, DISPLAY, BUG, POWER
 }
 
 internal class Glyph(activity: BridgeActivity, mark: Mark, color: Int, sizeDp: Int = 22) : View(activity) {
@@ -439,6 +440,51 @@ internal class BridgeIcon(private val mark: Mark, color: Int, private val intrin
             Mark.LAPTOP -> {
                 box(4f, 4.5f, 20f, 16f, 1.5f, stroke)
                 line(2f, 19.2f, 22f, 19.2f)
+            }
+            Mark.TIMER -> {
+                line(9.5f, 2.8f, 14.5f, 2.8f)
+                canvas.drawCircle(12f, 13.5f, 7.5f, stroke)
+                line(12f, 13.5f, 12f, 9.2f)
+                line(12f, 13.5f, 15.2f, 15.2f)
+            }
+            Mark.LINK -> {
+                box(3f, 8.5f, 11.5f, 15.5f, 3.5f, stroke)
+                box(12.5f, 8.5f, 21f, 15.5f, 3.5f, stroke)
+                line(8.5f, 12f, 15.5f, 12f)
+            }
+            Mark.SPARK -> {
+                shape {
+                    moveTo(12f, 2.5f)
+                    lineTo(14.3f, 9.7f)
+                    lineTo(21.5f, 12f)
+                    lineTo(14.3f, 14.3f)
+                    lineTo(12f, 21.5f)
+                    lineTo(9.7f, 14.3f)
+                    lineTo(2.5f, 12f)
+                    lineTo(9.7f, 9.7f)
+                    close()
+                }
+            }
+            Mark.DISPLAY -> {
+                box(2.5f, 4f, 21.5f, 16.5f, 2f, stroke)
+                line(8.5f, 20f, 15.5f, 20f)
+                line(12f, 16.5f, 12f, 20f)
+                dot(12f, 10.2f, 2.2f)
+            }
+            Mark.BUG -> {
+                box(7.5f, 7.5f, 16.5f, 18.5f, 4.5f, stroke)
+                arc(12f, 7.5f, 3f, 180f, 180f)
+                line(4f, 10f, 7.5f, 11f)
+                line(4f, 14f, 7.5f, 14f)
+                line(4f, 18f, 7.5f, 16.5f)
+                line(16.5f, 11f, 20f, 10f)
+                line(16.5f, 14f, 20f, 14f)
+                line(16.5f, 16.5f, 20f, 18f)
+                line(12f, 11f, 12f, 18f)
+            }
+            Mark.POWER -> {
+                line(12f, 3f, 12f, 11f)
+                arc(12f, 12.5f, 7.2f, -55f, 290f)
             }
         }
     }

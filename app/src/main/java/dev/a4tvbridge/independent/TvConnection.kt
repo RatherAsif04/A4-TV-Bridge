@@ -653,6 +653,106 @@ internal class TvConnection private constructor(
         checked("am start -a android.settings.HOME_SETTINGS")
     }
 
+    fun openUrl(url: String, targetPackage: String? = null) {
+        val safeUrl = extractShareableUrl(url) ?: throw IllegalArgumentException("Enter a valid http:// or https:// URL.")
+        val pkg = targetPackage?.takeIf { it.isNotBlank() }?.let(::packageId)
+        if (pkg != null) {
+            val targeted = command("am start --user 0 -a android.intent.action.VIEW -d ${shellText(safeUrl)} -p $pkg 2>&1")
+            if (targeted.status == 0 && !targeted.text.contains("Error:", ignoreCase = true)) return
+        }
+        checked("am start --user 0 -a android.intent.action.VIEW -d ${shellText(safeUrl)}")
+    }
+
+    fun putTvToSleep(action: SleepTimerAction) {
+        when (action) {
+            SleepTimerAction.PAUSE_ONLY -> {
+                key(127) // KEYCODE_MEDIA_PAUSE
+            }
+            SleepTimerAction.SLEEP_ONLY -> {
+                if (command("input keyevent 223").status != 0) key(26)
+            }
+            SleepTimerAction.PAUSE_AND_SLEEP -> {
+                runCatching { key(127) }
+                if (command("input keyevent 223").status != 0) key(26)
+            }
+        }
+    }
+
+    fun setMediaVolumePercent(percent: Int) {
+        val clamped = percent.coerceIn(0, 100)
+        val raw = command("cmd media_session volume --stream 3 --get 2>/dev/null || dumpsys audio 2>/dev/null | grep -A 8 'STREAM_MUSIC:' || true").text
+        val maxVol = parseMaxMusicVolume(raw)
+        val targetIndex = ((clamped / 100.0) * maxVol).toInt().coerceIn(0, maxVol)
+        val res = command("cmd media_session volume --stream 3 --set $targetIndex 2>&1")
+        if (res.status != 0 || res.text.contains("Error", ignoreCase = true)) {
+            command("media volume --stream 3 --set $targetIndex 2>/dev/null || true")
+        }
+    }
+
+    fun readDisplayScreensaverState(): TvDisplayState {
+        val raw = command("""
+            echo __saver_comp
+            settings get secure screensaver_components 2>/dev/null || true
+            echo __saver_en
+            settings get secure screensaver_enabled 2>/dev/null || true
+            echo __timeout
+            settings get system screen_off_timeout 2>/dev/null || true
+            echo __stay_awake
+            settings get global stay_on_while_plugged_in 2>/dev/null || true
+            echo __hdmi_cec
+            settings get global hdmi_control_enabled 2>/dev/null || true
+            echo __dreams
+            pm query-services --components -a android.service.dreams.DreamService 2>/dev/null || cmd package query-services --brief -a android.service.dreams.DreamService 2>/dev/null || true
+            echo __wm_size
+            wm size 2>/dev/null || true
+            echo __wm_density
+            wm density 2>/dev/null || true
+            echo __display_mode
+            dumpsys display 2>/dev/null | grep -iE 'mBaseDisplayInfo|mActiveMode|DisplayModeRecord|renderFrameRate|fps=|refreshRate' | head -n 12 || true
+        """.trimIndent()).text
+        return parseTvDisplayState(raw)
+    }
+
+    fun setScreensaverComponent(component: String) {
+        require(component.matches(Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+"))) { "Invalid screensaver component." }
+        checked("settings put secure screensaver_enabled 1")
+        checked("settings put secure screensaver_activate_on_sleep 1")
+        checked("settings put secure screensaver_components ${shellText(component)}")
+    }
+
+    fun setScreensaverTimeoutMs(timeoutMs: Long) {
+        require(timeoutMs in 15_000L..2_147_483_647L) { "Invalid timeout value." }
+        checked("settings put system screen_off_timeout $timeoutMs")
+    }
+
+    fun setStayAwake(enabled: Boolean) {
+        checked("settings put global stay_on_while_plugged_in ${if (enabled) 3 else 0}")
+    }
+
+    fun setHdmiCecEnabled(enabled: Boolean) {
+        checked("settings put global hdmi_control_enabled ${if (enabled) 1 else 0}")
+    }
+
+    fun startScreensaverNow() {
+        val primary = command("cmd dreams start-dreaming 2>&1")
+        if (primary.status == 0 && !primary.text.contains("Error", ignoreCase = true) && !primary.text.contains("Unknown", ignoreCase = true)) {
+            return
+        }
+        val fallback = command("am start --user 0 -n com.android.systemui/.Somnambulator 2>&1")
+        if (fallback.status != 0 || fallback.text.contains("Error", ignoreCase = true)) {
+            checked("am start --user 0 -a android.intent.action.MAIN -c android.intent.category.DEFAULT -n com.android.systemui/.Somnambulator")
+        }
+    }
+
+    fun readLogcat(minLevel: LogcatLevel, maxLines: Int = 250): String {
+        val count = maxLines.coerceIn(50, 500)
+        return command("logcat -d -t $count -v time ${minLevel.filterSpec} 2>&1 || true").text
+    }
+
+    fun clearLogcat() {
+        checked("logcat -c")
+    }
+
     override fun close() = client.close()
 
     companion object {
@@ -795,4 +895,21 @@ internal fun parseUserAppBackupDetails(raw: String): Map<String, UserAppBackupDe
     }
     flush()
     return result
+}
+
+internal fun parseMaxMusicVolume(raw: String): Int {
+    val rangeMatch = Regex("""range\s*=\s*\[\s*\d+\s*\.\.\s*(\d+)\s*]""", RegexOption.IGNORE_CASE).find(raw)
+        ?: Regex("""Max:\s*(\d+)""", RegexOption.IGNORE_CASE).find(raw)
+    return rangeMatch?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 100) ?: 15
+}
+
+internal object ActiveTvConnectionHolder {
+    @Volatile
+    private var active: TvConnection? = null
+
+    fun set(tv: TvConnection?) {
+        active = tv
+    }
+
+    fun current(): TvConnection? = active
 }
