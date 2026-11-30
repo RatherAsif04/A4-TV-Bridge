@@ -753,6 +753,104 @@ internal class TvConnection private constructor(
         checked("logcat -c")
     }
 
+    fun readMacAddress(): String? {
+        val raw = command("""
+            echo __eth
+            cat /sys/class/net/eth0/address 2>/dev/null || true
+            echo __wlan
+            cat /sys/class/net/wlan0/address 2>/dev/null || true
+            echo __ip
+            ip link show 2>/dev/null | grep -i 'link/ether' | head -n 6 || true
+        """.trimIndent()).text
+        return parseTvMacAddress(raw)
+    }
+
+    fun powerOff() {
+        val primary = command("reboot -p 2>&1 || true")
+        if (primary.status != 0 || primary.text.contains("Permission denied", ignoreCase = true)) {
+            command("svc power shutdown 2>&1 || true")
+        }
+    }
+
+    fun rebootToMode(mode: String) {
+        require(mode in setOf("recovery", "bootloader")) { "Unsupported reboot mode." }
+        synchronized(commandLock) { client.open("reboot:$mode").close() }
+    }
+
+    fun readNowPlayingAndVolume(): TvNowPlayingState {
+        val raw = command("""
+            echo __media
+            dumpsys media_session 2>/dev/null | grep -E 'ownerPid=|package=|active=|state=PlaybackState|metadata:' | head -n 60 || true
+            echo __volume
+            cmd media_session volume --stream 3 --get 2>/dev/null || true
+            dumpsys audio 2>/dev/null | grep -A 7 'STREAM_MUSIC:' | head -n 10 || true
+        """.trimIndent()).text
+        return parseNowPlayingAndVolume(raw)
+    }
+
+    fun setMediaVolumeIndex(index: Int) {
+        val safe = index.coerceIn(0, 100)
+        val res = command("cmd media_session volume --stream 3 --set $safe 2>&1")
+        if (res.status != 0 || res.text.contains("Error", ignoreCase = true)) {
+            command("media volume --stream 3 --set $safe 2>/dev/null || true")
+        }
+    }
+
+    fun readHdmiInputs(): List<TvHdmiInput> {
+        val raw = command("""
+            dumpsys tv_input 2>/dev/null | grep -iE 'TvInputInfo\{|mLabel|customLabel|portId|hdmiPortId|INPUT_STATE_|state=|isConnected|/HW[0-9]' | head -n 160 || true
+            dumpsys hdmi_control 2>/dev/null | grep -iE 'port_id|display_name|osd_name' | head -n 40 || true
+        """.trimIndent()).text
+        return parseTvHdmiInputs(raw)
+    }
+
+    fun switchHdmiInput(input: TvHdmiInput) {
+        switchHdmiInputById(input.id)
+    }
+
+    fun switchHdmiInputById(inputId: String) {
+        val trimmed = inputId.trim()
+        require(trimmed.matches(Regex("[A-Za-z0-9._/$:+-]{3,160}"))) { "Invalid TV input ID." }
+        val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+        val uri = "content://android.media.tv/passthrough/$encoded"
+        val res = command("am start --user 0 -a android.intent.action.VIEW -d ${shellText(uri)} 2>&1")
+        if (res.status != 0 || res.text.contains("Error:", ignoreCase = true)) {
+            key(178) // Fallback to TV Input menu
+        }
+    }
+
+    fun pasteClipboardText(text: String): String {
+        val setClip = command("cmd clipboard set-text ${shellText(text)} 2>&1")
+        if (setClip.status == 0 && !setClip.text.contains("Unknown", ignoreCase = true) &&
+            !setClip.text.contains("Error", ignoreCase = true) && !setClip.text.contains("Can't find", ignoreCase = true)
+        ) {
+            key(279) // KEYCODE_PASTE
+            return "clipboard paste"
+        }
+        val cmds = buildSafeInputTextCommands(text)
+        for (cmd in cmds) {
+            checked(cmd)
+        }
+        return "keyboard input"
+    }
+
+    fun readTvClipboard(): String? {
+        val primary = command("cmd clipboard get-text 2>&1").text
+        parseTvClipboardOutput(primary)?.let { return it }
+        val fallback = command("service call clipboard 2 i32 1 2>&1 || true").text
+        return parseTvClipboardOutput(fallback)
+    }
+
+    fun readStorageBreakdown(): TvStorageBreakdown {
+        val raw = command("""
+            echo __diskstats
+            dumpsys diskstats 2>/dev/null | grep -E '^(Package Names:|App Sizes:|App Data Sizes:|Cache Sizes:)' || true
+            echo __folders
+            du -sk /sdcard/* 2>/dev/null | head -n 40 || true
+        """.trimIndent()).text
+        return parseStorageBreakdown(raw)
+    }
+
     override fun close() = client.close()
 
     companion object {

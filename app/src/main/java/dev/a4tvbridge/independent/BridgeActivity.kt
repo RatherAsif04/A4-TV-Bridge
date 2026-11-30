@@ -148,6 +148,8 @@ class BridgeActivity : Activity() {
     internal val dialogTheme get() = if (dark) R.style.BridgeDialogDark else R.style.BridgeDialogLight
     private var onDocuments: ((List<Uri>) -> Unit)? = null
     private var pendingSave: File? = null
+    private var onSpeechResult: ((String) -> Unit)? = null
+    private var speechSearchMode = false
     internal var availableUpdate: AppUpdateInfo? = null
     internal var pendingUpdateApk: File? = null
     internal var updateCheckJob: Job? = null
@@ -829,6 +831,7 @@ class BridgeActivity : Activity() {
             }
             if (previous != null) scope.launch(Dispatchers.IO) { previous.close() }
             TvDirectory(this@BridgeActivity).remember(connected)
+            captureMacInBackground(connected)
             updateConnectionStatus(
                 ConnectionStatusState(
                     phase = ConnectionPhase.CONNECTED,
@@ -901,6 +904,7 @@ class BridgeActivity : Activity() {
         when {
             connected != null && previous !== connected -> {
                 TvDirectory(this).remember(connected)
+                captureMacInBackground(connected)
                 triggerConnectionHaptic(ConnectionHapticEvent.ESTABLISHED)
             }
             connected == null && previous != null -> {
@@ -945,9 +949,42 @@ class BridgeActivity : Activity() {
                     longClick = { open(::openScreenRecordSettings) }
                 ) { open(::handleScreenRecordTap) },
                 Tile("Sleep Timer", Mark.TIMER, sleepDetail, selected = sleepSnap.active) { open(::showSleepTimerSheet) },
-                Tile("Open Link", Mark.LINK, "YouTube / URL") { open { openLinkOnTvSheet() } }
+                Tile("Open Link", Mark.LINK, "YouTube / URL") { open { openLinkOnTvSheet() } },
+                Tile("Power Menu", Mark.POWER, "Sleep, Restart & Off") { open(::showPowerMenuSheet) },
+                Tile("HDMI Input", Mark.HDMI, "Switch TV port") { open { showHdmiInputSwitcherSheet() } }
             )
             attachSheetBody(area, body)
+        }
+    }
+
+    private fun captureMacInBackground(tv: TvConnection) {
+        scope.launch(Dispatchers.IO) {
+            val mac = runCatching { tv.readMacAddress() }.getOrNull() ?: return@launch
+            TvDirectory(this@BridgeActivity).saveMac(tv.address, mac)
+            TvRemoteWidgetProvider.refreshAll(this@BridgeActivity)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun startVoiceToTv(searchMode: Boolean = false, onRecognized: ((String) -> Unit)? = null) {
+        if (connection == null) return report("Connect a TV first.", NoticeTone.ERROR)
+        val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(
+                android.speech.RecognizerIntent.EXTRA_PROMPT,
+                if (searchMode) "Speak to search on TV" else "Speak to type on TV"
+            )
+        }
+        onSpeechResult = onRecognized
+        speechSearchMode = searchMode
+        try {
+            startActivityForResult(intent, SPEECH)
+        } catch (_: android.content.ActivityNotFoundException) {
+            onSpeechResult = null
+            report("No speech recognizer app is installed on this phone.", NoticeTone.ERROR)
         }
     }
 
@@ -1246,6 +1283,31 @@ class BridgeActivity : Activity() {
                     file.delete()
                 }
             }) { report("Saved.", NoticeTone.SUCCESS) }
+        } else if (requestCode == SPEECH) {
+            val callback = onSpeechResult
+            val searchMode = speechSearchMode
+            onSpeechResult = null
+            speechSearchMode = false
+            if (resultCode != RESULT_OK || data == null) return
+            val spoken = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()?.trim().orEmpty()
+            if (spoken.isEmpty()) return
+            callback?.invoke(spoken)
+            if (searchMode) {
+                tvTask({
+                    key(84) // KEYCODE_SEARCH
+                    Thread.sleep(450)
+                    pasteClipboardText(spoken)
+                    Thread.sleep(150)
+                    key(66) // KEYCODE_ENTER
+                }) {
+                    report("Searched \"$spoken\" on TV.", NoticeTone.SUCCESS)
+                }
+            } else {
+                tvTask({ pasteClipboardText(spoken) }) {
+                    report("Typed \"$spoken\" on TV.", NoticeTone.SUCCESS)
+                }
+            }
         }
     }
 
@@ -1525,6 +1587,7 @@ class BridgeActivity : Activity() {
         private const val PICK = 501
         private const val SAVE = 502
         internal const val NOTIF_PERMISSION = 503
+        private const val SPEECH = 504
     }
 }
 

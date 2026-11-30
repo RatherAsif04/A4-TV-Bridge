@@ -19,7 +19,7 @@ import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.util.concurrent.CancellationException
 
-internal data class SavedTv(val address: TvAddress, val model: String)
+internal data class SavedTv(val address: TvAddress, val model: String, val mac: String? = null)
 
 internal class TvDirectory(private val context: Context) {
     private val preferences get() = context.getSharedPreferences("bridge", Context.MODE_PRIVATE)
@@ -30,13 +30,33 @@ internal class TvDirectory(private val context: Context) {
         runCatching {
             val record = JSONObject(profile.readText())
             val address = TvAddress.parse(record.optString("host")) ?: return@runCatching null
-            SavedTv(address, record.optString("title").ifBlank { record.optString("model", "Android TV") })
+            SavedTv(
+                address,
+                record.optString("title").ifBlank { record.optString("model", "Android TV") },
+                macFor(address)
+            )
         }.getOrNull()
+    }
+
+    fun macFor(address: TvAddress): String? =
+        normalizeMacAddress(
+            preferences.getString("tv-mac-$address", null)
+                ?: preferences.getString("tv-mac-host-${address.host}", null)
+        )
+
+    fun saveMac(address: TvAddress, mac: String) {
+        val clean = normalizeMacAddress(mac) ?: return
+        preferences.edit()
+            .putString("tv-mac-$address", clean)
+            .putString("tv-mac-host-${address.host}", clean)
+            .apply()
     }
 
     fun saved(): List<SavedTv> {
         val newer = preferences.getStringSet("tv-addresses", emptySet()).orEmpty().mapNotNull { text ->
-            TvAddress.parse(text)?.let { SavedTv(it, preferences.getString("tv-model-$text", null) ?: "Android TV") }
+            TvAddress.parse(text)?.let { addr ->
+                SavedTv(addr, preferences.getString("tv-model-$text", null) ?: "Android TV", macFor(addr))
+            }
         }
         return (newer + previous()).distinctBy(SavedTv::address).sortedBy(SavedTv::model)
     }

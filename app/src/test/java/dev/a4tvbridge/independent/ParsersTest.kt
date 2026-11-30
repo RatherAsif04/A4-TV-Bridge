@@ -109,7 +109,7 @@ class ParsersTest {
             uids
         )
         assertEquals(2, qtaguid.size)
-        assertEquals("Stable", qtaguid[0].label)
+        assertEquals("SmartTube", qtaguid[0].label)
         assertEquals(6000L, qtaguid[0].totalBytes)
 
         val netstats = parseNetstatsUidTraffic(

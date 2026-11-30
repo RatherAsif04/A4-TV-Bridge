@@ -913,7 +913,7 @@ internal fun BridgeActivity.commitBatchUninstallNow(
 }
 
 internal fun displayName(id: String): String {
-    if (id.equals(ReleaseApp.PROJECTIVY.packageName, ignoreCase = true)) return ReleaseApp.PROJECTIVY.title
+    ReleaseApp.entries.firstOrNull { it.packageName.equals(id, ignoreCase = true) }?.let { return it.title }
     val segment = id.split('.').lastOrNull { it !in setOf("tv", "androidtv", "app", "leanback") }.orEmpty()
     val cleaned = segment.replace('_', ' ').replace('-', ' ').trim()
     return cleaned.ifBlank { id }.replaceFirstChar(Char::uppercase)

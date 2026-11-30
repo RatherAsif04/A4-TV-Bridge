@@ -328,37 +328,42 @@ class BridgeActivityTest {
                     ReleaseApp.PROJECTIVY -> "4.55"
                     ReleaseApp.JELLYFIN -> "0.17.6"
                     ReleaseApp.AERIAL -> "1.7.0"
+                    ReleaseApp.MOONLIGHT -> "12.1"
+                    ReleaseApp.NOVA_PLAYER -> "6.2.80"
+                    ReleaseApp.LOCALSEND -> "1.17.0"
                 }
             }
             app.installPage()
 
-            // Verify initial state renders "Install" for all 4 apps, "Select All", and disabled batch button
+            val totalReleases = ReleaseApp.entries.size
+            // Verify initial state renders "Install" for all apps, "Select All", and disabled batch button
             val initialViews = flatten(app.window.decorView).toList()
             val initialTexts = initialViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
-            assertEquals(4, initialTexts.count { it == "Install" })
+            assertEquals(totalReleases, initialTexts.count { it == "Install" })
             assertTrue("Select All" in initialTexts)
             val installSelectedBtn = initialViews.first { it.contentDescription == "Install Selected" } as TextView
             assertTrue(!installSelectedBtn.isEnabled)
 
-            // Tap "Select All" -> selects all 4 apps, button updates to "Install Selected (4)" and becomes enabled
+            // Tap "Select All" -> selects all apps, button updates to "Install Selected (N)" and becomes enabled
             initialViews.first { it.contentDescription == "Select All" }.performClick()
-            assertEquals("Install Selected (4)", installSelectedBtn.text.toString())
+            assertEquals("Install Selected ($totalReleases)", installSelectedBtn.text.toString())
             assertTrue(installSelectedBtn.isEnabled)
             val afterSelectAllTexts = flatten(app.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
             assertTrue("Deselect All" in afterSelectAllTexts)
-            assertTrue("1-CLICK VERIFIED TV APPS (4 SELECTED)" in afterSelectAllTexts)
+            assertTrue("1-CLICK VERIFIED TV APPS ($totalReleases SELECTED)" in afterSelectAllTexts)
 
-            // Tap a single row to deselect 1 app -> count drops to 3
+            // Tap a single row to deselect 1 app -> count drops by 1
+            val afterOneDeselected = totalReleases - 1
             flatten(app.window.decorView).first { it.contentDescription == "SmartTube, selected" }.performClick()
-            assertEquals("Install Selected (3)", installSelectedBtn.text.toString())
+            assertEquals("Install Selected ($afterOneDeselected)", installSelectedBtn.text.toString())
 
-            // Tap "Install Selected" -> opens confirmation sheet listing the 3 selected apps
+            // Tap "Install Selected" -> opens confirmation sheet listing the selected apps
             installSelectedBtn.performClick()
             val confirmDialog = ShadowDialog.getLatestDialog()
             assertNotNull(confirmDialog)
             val confirmTexts = flatten(confirmDialog.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
-            assertTrue(confirmTexts.any { it.contains("Install 3 selected apps?") })
-            assertTrue(confirmTexts.any { it.contains("Jellyfin for Android TV") && it.contains("Projectivy Launcher") })
+            assertTrue(confirmTexts.any { it.contains("Install $afterOneDeselected selected apps?") })
+            assertTrue(confirmTexts.any { it.contains("Jellyfin for Android TV") && it.contains("Projectivy Launcher") && it.contains("Moonlight") })
         }
     }
 

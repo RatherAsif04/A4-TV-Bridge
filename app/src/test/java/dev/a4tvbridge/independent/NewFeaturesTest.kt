@@ -235,6 +235,163 @@ class NewFeaturesTest {
         }
     }
 
+    @Test
+    fun parsesMacAndBuildsValidWakeOnLanMagicPacket() {
+        val raw = """
+            __eth
+            00:00:00:00:00:00
+            __wlan
+            a4:5e:60:11:22:33
+            __ip
+            link/ether 02:00:00:00:00:00 brd ff:ff:ff:ff:ff:ff
+        """.trimIndent()
+        val mac = parseTvMacAddress(raw)
+        assertEquals("A4:5E:60:11:22:33", mac)
+        assertNull(normalizeMacAddress("00:00:00:00:00:00"))
+        assertNull(normalizeMacAddress("02:00:00:00:00:00"))
+
+        val packet = buildWakeOnLanPacket(mac!!)
+        assertEquals(102, packet.size)
+        for (i in 0 until 6) assertEquals(0xFF.toByte(), packet[i])
+        assertEquals(0xA4.toByte(), packet[6])
+        assertEquals(0x33.toByte(), packet[11])
+        assertEquals(0xA4.toByte(), packet[96])
+        assertEquals(0x33.toByte(), packet[101])
+
+        assertEquals("192.168.1.255", computeDirectedBroadcastAddress("192.168.1.42", 24))
+
+        val context = RuntimeEnvironment.getApplication()
+        val dir = TvDirectory(context)
+        val addr = TvAddress("192.168.1.42", 5555)
+        dir.saveMac(addr, mac)
+        assertEquals("A4:5E:60:11:22:33", dir.macFor(addr))
+    }
+
+    @Test
+    fun parsesNowPlayingMediaSessionAndVolumeSliderState() {
+        val sample = """
+            __media
+            com.google.android.youtube.tv/YouTubeTV (userId=0)
+              ownerPid=4120, ownerUid=10085, userId=0
+              package=org.smarttube.stable
+              active=true
+              state=PlaybackState {state=3, position=42100, buffered position=90000, speed=1.0}
+              metadata: size=4, description=4K HDR Nature Walk, Aerial Channel, null
+            __volume
+            [v] will get volume
+            [v] volume is 9 in range [0..15]
+            STREAM_MUSIC:
+               Muted: false
+               Current: 400 (speaker): 9
+        """.trimIndent()
+
+        val state = parseNowPlayingAndVolume(sample)
+        assertTrue(state.hasSession)
+        assertEquals("org.smarttube.stable", state.packageName)
+        assertEquals("SmartTube", state.appLabel)
+        assertEquals("4K HDR Nature Walk", state.title)
+        assertEquals("Aerial Channel", state.artist)
+        assertTrue(state.isPlaying)
+        assertEquals(9, state.volumeCurrent)
+        assertEquals(15, state.volumeMax)
+        assertEquals(60, state.volumePercent)
+        assertFalse(state.isMuted)
+    }
+
+    @Test
+    fun escapesClipboardInputSafelyAndParsesTvClipboardOutput() {
+        val cmds = buildSafeInputTextCommands("Hello World!\nP@ss\$w0rd&1")
+        assertEquals(3, cmds.size)
+        assertTrue(cmds[0].contains("Hello%sWorld\\!"))
+        assertEquals("input keyevent 66", cmds[1])
+        assertTrue(cmds[2].contains("\\\$"))
+        assertTrue(cmds[2].contains("\\&"))
+
+        assertEquals("copied from tv", parseTvClipboardOutput("copied from tv\n"))
+        assertNull(parseTvClipboardOutput("No text in clipboard"))
+        assertNull(parseTvClipboardOutput("Unknown command: get-text"))
+    }
+
+    @Test
+    fun parsesHdmiInputsAndSupportsHdmiRoutineStep() {
+        val sample = """
+            TvInputInfo{id=com.droidlogic.tvinput/.services.Hdmi1InputService/HW5, pkg=com.droidlogic.tvinput, mLabel=HDMI 1, portId=1, state=0}
+            TvInputInfo{id=com.droidlogic.tvinput/.services.Hdmi2InputService/HW6, pkg=com.droidlogic.tvinput, mLabel=HDMI 2, portId=2, state=2}
+            port_id: 1, display_name: PlayStation 5
+        """.trimIndent()
+
+        val inputs = parseTvHdmiInputs(sample)
+        assertEquals(2, inputs.size)
+        assertEquals("HDMI 1 · PlayStation 5", inputs[0].label)
+        assertTrue(inputs[0].connected)
+        assertEquals(1, inputs[0].portNumber)
+        assertEquals("HDMI 2", inputs[1].label)
+        assertFalse(inputs[1].connected)
+
+        val step = RoutineStep(RoutineStepType.SWITCH_HDMI, "${inputs[0].id}|${inputs[0].label}")
+        assertEquals("Switch to HDMI 1 · PlayStation 5", step.describe())
+        val roundTrip = parseTvRoutines(serializeTvRoutines(listOf(TvRoutine("r1", "PS5", "", listOf(step)))))
+        assertEquals(RoutineStepType.SWITCH_HDMI, roundTrip.first().steps.first().type)
+    }
+
+    @Test
+    fun parsesStorageBreakdownAppsAndFolders() {
+        val sample = """
+            __diskstats
+            Package Names: ["org.jellyfin.androidtv", "org.smarttube.stable", "com.limelight"]
+            App Sizes: [50000000, 80000000, 20000000]
+            App Data Sizes: [120000000, 30000000, 5000000]
+            Cache Sizes: [40000000, 10000000, 1000000]
+            __folders
+            512000	/sdcard/Movies
+            102400	/sdcard/Download
+            0	/sdcard/Empty
+        """.trimIndent()
+
+        val breakdown = parseStorageBreakdown(sample)
+        assertEquals(3, breakdown.apps.size)
+        assertEquals("org.jellyfin.androidtv", breakdown.apps[0].packageName)
+        assertEquals(210_000_000L, breakdown.apps[0].totalBytes)
+        assertEquals("org.smarttube.stable", breakdown.apps[1].packageName)
+        assertEquals(2, breakdown.folders.size)
+        assertEquals("Movies", breakdown.folders[0].name)
+        assertEquals(512000L * 1024L, breakdown.folders[0].bytes)
+    }
+
+    @Test
+    fun picksVerifiedReleaseAssetsForMoonlightNovaAndLocalSend() {
+        val moonlightAssets = listOf(
+            OfficialReleaseAsset("app-root-release.apk", "https://github.com/moonlight-stream/moonlight-android/releases/download/v12/app-root-release.apk", 10L),
+            OfficialReleaseAsset("app-nonRoot-release.apk", "https://github.com/moonlight-stream/moonlight-android/releases/download/v12/app-nonRoot-release.apk", 10L)
+        )
+        assertEquals(
+            "app-nonRoot-release.apk",
+            pickOfficialReleaseAsset(ReleaseApp.MOONLIGHT, moonlightAssets, listOf("arm64-v8a"))?.name
+        )
+
+        val novaAssets = listOf(
+            OfficialReleaseAsset("org.courville.nova-armeabi-v7a-release.apk", "https://github.com/nova-video-player/aos-AVP/releases/download/v6/org.courville.nova-armeabi-v7a-release.apk", 10L),
+            OfficialReleaseAsset("org.courville.nova-arm64-v8a-release.apk", "https://github.com/nova-video-player/aos-AVP/releases/download/v6/org.courville.nova-arm64-v8a-release.apk", 10L)
+        )
+        assertEquals(
+            "org.courville.nova-arm64-v8a-release.apk",
+            pickOfficialReleaseAsset(ReleaseApp.NOVA_PLAYER, novaAssets, listOf("arm64-v8a"))?.name
+        )
+
+        val localSendAssets = listOf(
+            OfficialReleaseAsset("LocalSend-1.17.0-android-arm32v7.apk", "https://github.com/localsend/localsend/releases/download/v1.17.0/LocalSend-1.17.0-android-arm32v7.apk", 10L),
+            OfficialReleaseAsset("LocalSend-1.17.0-android-arm64v8.apk", "https://github.com/localsend/localsend/releases/download/v1.17.0/LocalSend-1.17.0-android-arm64v8.apk", 10L)
+        )
+        assertEquals(
+            "LocalSend-1.17.0-android-arm64v8.apk",
+            pickOfficialReleaseAsset(ReleaseApp.LOCALSEND, localSendAssets, listOf("arm64-v8a"))?.name
+        )
+
+        assertEquals("Moonlight", displayName("com.limelight"))
+        assertEquals("Nova Video Player", displayName("org.courville.nova"))
+        assertEquals("LocalSend", displayName("org.localsend.localsend_app"))
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

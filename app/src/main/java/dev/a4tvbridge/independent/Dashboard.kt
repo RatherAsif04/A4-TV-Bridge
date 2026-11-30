@@ -75,19 +75,39 @@ internal fun BridgeActivity.dashboard() {
                         isSingleLine = true
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
-                    addView(text("${saved.address} · Saved", 11, muted).apply {
+                    val savedMeta = if (saved.mac != null) "${saved.address} · WoL ready" else "${saved.address} · Saved"
+                    addView(text(savedMeta, 11, muted).apply {
                         typeface = monoTypeface
                         setPadding(0, px(2), 0, 0)
                         isSingleLine = true
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                 }
-                savedRow.addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(10) })
+                savedRow.addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+                val wakeBtn = text("Wake", 12, green, bold = true).apply {
+                    background = interactiveBackground(
+                        card(greenBg, 12, outlined = false).apply { setStroke(px(1), greenStroke) },
+                        focusFill = greenBg,
+                        radius = 12
+                    )
+                    minHeight = px(40)
+                    minimumHeight = px(40)
+                    gravity = Gravity.CENTER
+                    setPadding(px(11), px(6), px(11), px(6))
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "Wake ${saved.model} via Wake-on-LAN"
+                    setOnClickListener { wakeSavedTv(saved) }
+                }
+                savedRow.addView(wakeBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)).apply { marginEnd = px(6) })
                 savedRow.addView(text("Connect", 12, onAccent, bold = true).apply {
                     background = card(accentStrong, 12, outlined = false).apply {
                         if (dark) setStroke(px(1), accent)
                     }
-                    setPadding(px(13), px(8), px(13), px(8))
+                    minHeight = px(40)
+                    minimumHeight = px(40)
+                    gravity = Gravity.CENTER
+                    setPadding(px(12), px(6), px(12), px(6))
                 })
                 content.addView(savedRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                     bottomMargin = px(if (idx == savedTvs.take(4).lastIndex) 14 else 8)
@@ -141,6 +161,22 @@ internal fun BridgeActivity.dashboard() {
         contentDescription = "Rename TV"
         setOnClickListener { renameConnectedTv() }
     }
+    val powerIconBtn = FrameLayout(this).apply {
+        background = interactiveBackground(
+            card(if (dark) warningBg else surfaceElevated, 12, outlined = false).apply {
+                setStroke(px(1), orange)
+            },
+            focusFill = warningBg,
+            radius = 12
+        )
+        isClickable = true
+        isFocusable = true
+        contentDescription = "Open TV Power Menu"
+        addView(Glyph(this@dashboard, Mark.POWER, orange, 20),
+            FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER))
+        setOnClickListener { showPowerMenuSheet() }
+    }
+    topRow.addView(powerIconBtn, LinearLayout.LayoutParams(px(48), px(48)).apply { marginEnd = px(6) })
     topRow.addView(renameBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)))
     tvCard.addView(topRow)
 
@@ -208,7 +244,15 @@ internal fun BridgeActivity.dashboard() {
     val (cpuVal, cpuSub) = metricCard("CPU", accentBright, "Reading…")
     val (ramVal, ramSub) = metricCard("Memory", purple, "Reading…")
     val (netVal, netSub) = metricCard("Network", green, "Live rate", isLast = true)
-    content.addView(monitors, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(18) })
+    content.addView(monitors, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
+
+    // 2b. LIVE NOW PLAYING & TV VOLUME SLIDER
+    content.addView(sectionLabel("Now playing & volume", "HDMI") { showHdmiInputSwitcherSheet() },
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
+    val nowPlayingHolder = createNowPlayingVolumeCard()
+    content.addView(nowPlayingHolder.root, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(18)
+    })
 
     // 3. QUICK ACTIONS (2x2 signature feature cards)
     content.addView(sectionLabel("Quick actions"),
@@ -235,7 +279,7 @@ internal fun BridgeActivity.dashboard() {
         QuickCardSpec(
             "1-Click Apps",
             "Verified GitHub APKs",
-            "SmartTube, Projectivy…",
+            "SmartTube, Moonlight…",
             Mark.DOWNLOAD,
             purple,
             if (dark) 0xFF1C1436.toInt() else 0xFFF3E8FF.toInt()
@@ -306,6 +350,8 @@ internal fun BridgeActivity.dashboard() {
         "Auto-pause & sleep TV with +15m notification"
     }
     val moreItems = listOf(
+        Triple("Power Menu", "Sleep, Wake, Restart, Power Off, Recovery & Wake-on-LAN") { showPowerMenuSheet() },
+        Triple("HDMI Input Switcher", "Jump directly to HDMI 1 / 2 / 3 / eARC ports") { showHdmiInputSwitcherSheet() },
         Triple("Open Link on TV", "Send YouTube (SmartTube) or web URLs straight to TV") { openLinkOnTvSheet() },
         Triple("TV Sleep Timer", sleepHint) { showSleepTimerSheet() },
         Triple("Screensaver & Display", "Switch Aerial Views, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },
@@ -345,11 +391,17 @@ internal fun BridgeActivity.dashboard() {
     }
     content.addView(moreCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
-    // Live 1s TV polling loop
+    // Live 1s TV polling loop (Now Playing & Volume refreshed every 2 ticks)
     var previous: DeviceReading? = null
     var previousAt = 0L
+    var pollTick = 0
     watch {
         val snapshot = withContext(Dispatchers.IO) { tv.details() }
+        val mediaState = if (pollTick % 2 == 0) {
+            withContext(Dispatchers.IO) { runCatching { tv.readNowPlayingAndVolume() }.getOrNull() }
+        } else null
+        pollTick++
+        mediaState?.let(nowPlayingHolder.update)
         val now = SystemClock.elapsedRealtime()
         val total = snapshot.diskTotal
         val free = snapshot.diskFree

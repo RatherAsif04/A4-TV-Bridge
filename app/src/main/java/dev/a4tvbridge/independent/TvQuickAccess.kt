@@ -75,16 +75,17 @@ class TvRemoteWidgetProvider : AppWidgetProvider() {
             val pendingResult = goAsync()
             widgetScope.launch {
                 try {
-                    val sent = sendWidgetKeyCommand(context.applicationContext, code)
-                    val statusLabel = when {
-                        sent -> when (code) {
+                    val outcome = sendWidgetKeyCommand(context.applicationContext, code)
+                    val statusLabel = when (outcome) {
+                        WidgetKeyOutcome.SENT -> when (code) {
                             26 -> "Sent Power"
                             164 -> "Toggled Mute"
                             24 -> "Volume Up"
                             25 -> "Volume Down"
                             else -> "Command sent"
                         }
-                        else -> "Tap Remote to connect TV"
+                        WidgetKeyOutcome.WOKE_LAN -> "Sent Wake-on-LAN"
+                        WidgetKeyOutcome.UNREACHABLE -> "Tap Remote to connect TV"
                     }
                     refreshAll(context.applicationContext, transientStatus = statusLabel)
                 } finally {
@@ -93,6 +94,8 @@ class TvRemoteWidgetProvider : AppWidgetProvider() {
             }
         }
     }
+
+    private enum class WidgetKeyOutcome { SENT, WOKE_LAN, UNREACHABLE }
 
     companion object {
         const val ACTION_WIDGET_KEY = "dev.a4tvbridge.independent.ACTION_WIDGET_KEY"
@@ -111,7 +114,7 @@ class TvRemoteWidgetProvider : AppWidgetProvider() {
             }
             val statusLine = transientStatus ?: when {
                 active != null -> "Connected · ${active.address.host}"
-                saved != null -> "Saved · ${saved.address.host}"
+                saved != null -> if (saved.mac != null) "Saved · ${saved.address.host} · WoL" else "Saved · ${saved.address.host}"
                 else -> context.getString(R.string.widget_remote_tap_open)
             }
             views.setTextViewText(R.id.widget_tv_name, tvTitle)
@@ -155,20 +158,31 @@ class TvRemoteWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun sendWidgetKeyCommand(context: Context, keyCode: Int): Boolean {
-            return runCatching {
-                val active = ActiveTvConnectionHolder.current()
-                if (active != null) {
-                    active.key(keyCode)
-                    return@runCatching true
+        private fun sendWidgetKeyCommand(context: Context, keyCode: Int): WidgetKeyOutcome {
+            val active = ActiveTvConnectionHolder.current()
+            if (active != null) {
+                if (runCatching { active.key(keyCode) }.isSuccess) {
+                    return WidgetKeyOutcome.SENT
                 }
-                val saved = TvDirectory(context).saved().firstOrNull() ?: return@runCatching false
+            }
+            val saved = TvDirectory(context).saved().firstOrNull() ?: return WidgetKeyOutcome.UNREACHABLE
+            val adbSent = runCatching {
                 TvConnection.configureIdentity(context.filesDir)
                 TvConnection.connect(saved.address).use { transient ->
                     transient.key(keyCode)
                 }
                 true
             }.getOrDefault(false)
+            if (adbSent) return WidgetKeyOutcome.SENT
+
+            if (keyCode == 26 && !saved.mac.isNullOrBlank()) {
+                val wolSent = runCatching {
+                    sendWakeOnLan(context, saved.mac, saved.address.host)
+                    true
+                }.getOrDefault(false)
+                if (wolSent) return WidgetKeyOutcome.WOKE_LAN
+            }
+            return WidgetKeyOutcome.UNREACHABLE
         }
     }
 }

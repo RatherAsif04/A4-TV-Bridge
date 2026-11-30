@@ -43,7 +43,10 @@ internal object AppBrandRegistry {
         "hbo" to AppBadgeStyle("MX", 0xFF1D4ED8.toInt()),
         "apple.atve" to AppBadgeStyle("TV", 0xFF111827.toInt()),
         "hulu" to AppBadgeStyle("HL", 0xFF16A34A.toInt()),
-        "telegram" to AppBadgeStyle("TG", 0xFF0284C7.toInt())
+        "telegram" to AppBadgeStyle("TG", 0xFF0284C7.toInt()),
+        "limelight" to AppBadgeStyle("ML", 0xFF0E7490.toInt()),
+        "courville.nova" to AppBadgeStyle("NV", 0xFF2563EB.toInt()),
+        "localsend" to AppBadgeStyle("LS", 0xFF0D9488.toInt())
     )
 
     private val palette = intArrayOf(

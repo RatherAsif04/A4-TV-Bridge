@@ -389,6 +389,12 @@ internal fun BridgeActivity.displayScreensaverPage() {
                     loadState()
                 }
             }
+
+            tiles(container, 1,
+                Tile("HDMI Input Switcher", Mark.HDMI, "Jump straight to HDMI 1 / 2 / 3 / eARC inputs") {
+                    showHdmiInputSwitcherSheet()
+                }
+            )
         }
     }
 

@@ -17,6 +17,9 @@ internal enum class ReleaseApp(
     JELLYFIN("Jellyfin for Android TV", "jellyfin/jellyfin-androidtv", "org.jellyfin.androidtv", "Open-source self-hosted media player"),
     AERIAL("Aerial Views", "theothernt/AerialViews", "com.neilturner.aerialviews", "4K HDR Apple TV & nature screensaver"),
     PROJECTIVY("Projectivy Launcher", "spocky/miproja1", "com.spocky.projengmenu", "Clean, customizable ad-free TV launcher"),
+    MOONLIGHT("Moonlight", "moonlight-stream/moonlight-android", "com.limelight", "Open-source PC game streaming for TV (Sunshine / GameStream)"),
+    NOVA_PLAYER("Nova Video Player", "nova-video-player/aos-AVP", "org.courville.nova", "Open-source local, SMB & NAS 4K video player"),
+    LOCALSEND("LocalSend", "localsend/localsend", "org.localsend.localsend_app", "Private LAN file sharing between phone, PC & TV"),
 }
 
 internal data class OfficialReleaseAsset(
@@ -53,6 +56,48 @@ internal fun pickOfficialReleaseAsset(
             ?: candidates.firstOrNull { it.name.endsWith("-release.apk", true) }
             ?: projectivyApks.firstOrNull()
             ?: stableApks.singleOrNull()
+    }
+    ReleaseApp.MOONLIGHT -> {
+        val stable = files.filter { asset ->
+            val lower = asset.name.lowercase()
+            !lower.contains("debug") && !lower.contains("unsigned")
+        }
+        stable.firstOrNull { it.name.contains("nonRoot", true) && it.name.endsWith("-release.apk", true) }
+            ?: stable.firstOrNull { it.name.contains("nonRoot", true) }
+            ?: stable.firstOrNull { !it.name.contains("root", true) && it.name.endsWith("-release.apk", true) }
+            ?: stable.firstOrNull { it.name.endsWith("-release.apk", true) }
+            ?: stable.firstOrNull()
+    }
+    ReleaseApp.NOVA_PLAYER -> {
+        val stable = files.filter { asset ->
+            val lower = asset.name.lowercase()
+            !lower.contains("debug") && !lower.contains("unsigned")
+        }
+        (abis + "universal").firstNotNullOfOrNull { abi ->
+            stable.firstOrNull { it.name.contains(abi, true) }
+        }
+            ?: stable.firstOrNull { it.name.contains("universal", true) }
+            ?: stable.firstOrNull { it.name.contains("release", true) }
+            ?: stable.firstOrNull()
+    }
+    ReleaseApp.LOCALSEND -> {
+        val androidApks = files.filter { asset ->
+            val lower = asset.name.lowercase()
+            lower.endsWith(".apk") && !lower.contains("debug") && !lower.contains("unsigned")
+        }
+        val mappedAbis = abis.mapNotNull { abi ->
+            when (abi.lowercase()) {
+                "arm64-v8a" -> "arm64v8"
+                "armeabi-v7a" -> "arm32v7"
+                "x86_64" -> "x64"
+                "x86" -> "x86"
+                else -> null
+            }
+        } + listOf("arm64v8", "arm32v7", "universal")
+        mappedAbis.firstNotNullOfOrNull { token ->
+            androidApks.firstOrNull { it.name.contains(token, true) }
+        } ?: androidApks.firstOrNull { it.name.contains("android", true) }
+            ?: androidApks.firstOrNull()
     }
 }
 

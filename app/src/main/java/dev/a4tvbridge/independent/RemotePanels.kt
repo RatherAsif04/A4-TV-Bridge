@@ -75,21 +75,17 @@ internal fun computeRemoteLayoutMetrics(availWidthDp: Int, availHeightDp: Int): 
         else -> 8
     }
     val splitBtnH = if (spacious) 52 else 48
-    val textCardPad = when {
-        compact -> 8
-        spacious -> 12
-        else -> 10
-    }
+    val textCardPad = if (spacious) 12 else 8
     val showTextHelper = !compact
 
     val estimatedFixedDp =
-        (if (compact) 46 else if (spacious) 58 else 52) + // header + subtitle + gap
+        (if (compact) 46 else if (spacious) 58 else 50) + // header + subtitle + gap
             (modeBarH + sectionGap) +
             (captureMinH + sectionGap) +
             (navH + sectionGap) +
-            (splitCardPad * 2 + 18 + splitBtnH + sectionGap) +
-            (textCardPad * 2 + 18 + 48 + (if (showTextHelper) 20 else 0) + 4) +
-            (padGap * 2) + 8
+            (splitCardPad * 2 + 16 + splitBtnH + sectionGap) +
+            (textCardPad * 2 + 16 + 48 + (if (spacious) 44 else 38) + (if (spacious) 18 else 0) + 4) +
+            (padGap * 2) + 4
 
     val maxPad = minOf(safeW - 12, 296).coerceAtLeast(148)
     val minPad = 136
@@ -229,13 +225,13 @@ internal fun BridgeActivity.remote() {
     }
     content.addView(modes, modesLp)
 
-    // 4-item Capture & Mirror Action Bar (Mirror, Screenshot, Record, Power)
+    // 4-item Capture & Mirror Action Bar (Mirror, Screenshot, Record, Power Menu)
     val captureBar = row()
     val captureItems = listOf(
         Triple("Mirror", accentBright) { show(Panel.MIRROR) },
         Triple("Screenshot", green) { saveScreenshot() },
         Triple("Record", rose) { handleScreenRecordTap() },
-        Triple("Power", orange) { sendInput { key(26) } }
+        Triple("Power", orange) { showPowerMenuSheet() }
     )
     var recordChipView: LinearLayout? = null
     var recordLabelView: android.widget.TextView? = null
@@ -257,12 +253,19 @@ internal fun BridgeActivity.remote() {
             addView(labelTv, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
             isClickable = true
             isFocusable = true
-            contentDescription = lbl
+            contentDescription = if (idx == 3) "Power Menu (long press for instant power toggle)" else lbl
             setOnClickListener { action() }
             if (idx == 2) {
                 isLongClickable = true
                 setOnLongClickListener {
                     openScreenRecordSettings()
+                    true
+                }
+            } else if (idx == 3) {
+                isLongClickable = true
+                setOnLongClickListener {
+                    sendInput { key(26) }
+                    report("Sent Power toggle to TV.", NoticeTone.SUCCESS)
                     true
                 }
             }
@@ -442,8 +445,77 @@ internal fun BridgeActivity.remote() {
     inputRow.addView(textField, LinearLayout.LayoutParams(0, px(48), 1f))
     inputRow.addView(sendBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)).apply { marginStart = px(8) })
     textCard.addView(inputRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
-    val textHelper = text("Instant ADB input with Space, Enter & Backspace", 11, muted).apply {
-        setPadding(0, px(6), 0, 0)
+
+    // Compact 4-action quick strip: Paste Clip | Pull TV | Voice | HDMI
+    val remoteToolsRow = row()
+    fun remoteToolPill(
+        label: String,
+        desc: String,
+        accentTint: Int,
+        onLong: (() -> Unit)? = null,
+        onClick: () -> Unit
+    ): android.widget.TextView = text(label, 11, accentTint, bold = true).apply {
+        gravity = Gravity.CENTER
+        isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        minHeight = px(38)
+        minimumHeight = px(38)
+        setPadding(px(4), px(4), px(4), px(4))
+        background = interactiveBackground(card(surfaceElevated, 10, outlined = true), radius = 10)
+        isClickable = true
+        isFocusable = true
+        contentDescription = desc
+        setOnClickListener { onClick() }
+        if (onLong != null) {
+            isLongClickable = true
+            setOnLongClickListener {
+                onLong()
+                true
+            }
+        }
+    }
+    val pasteClipPill = remoteToolPill("Paste Clip", "Paste phone clipboard to TV", accent) {
+        pastePhoneClipboardToTv()
+    }
+    val pullClipPill = remoteToolPill("Pull TV", "Copy TV clipboard to phone", muted) {
+        pullTvClipboardToPhone { pulled ->
+            remoteDraftText = pulled
+            textField.setText(pulled)
+            textField.setSelection(pulled.length)
+        }
+    }
+    val voicePill = remoteToolPill(
+        "Voice",
+        "Voice type to TV (long press for TV Search)",
+        purple,
+        onLong = {
+            startVoiceToTv(searchMode = true) { spoken ->
+                remoteDraftText = spoken
+                textField.setText(spoken)
+                textField.setSelection(spoken.length)
+            }
+        }
+    ) {
+        startVoiceToTv(searchMode = false) { spoken ->
+            remoteDraftText = spoken
+            textField.setText(spoken)
+            textField.setSelection(spoken.length)
+        }
+    }
+    val hdmiPill = remoteToolPill("HDMI", "Switch TV HDMI input", green) {
+        showHdmiInputSwitcherSheet()
+    }
+    listOf(pasteClipPill, pullClipPill, voicePill, hdmiPill).forEachIndexed { idx, pill ->
+        remoteToolsRow.addView(pill, LinearLayout.LayoutParams(0, px(38), 1f).apply {
+            if (idx > 0) marginStart = px(6)
+        })
+    }
+    val remoteToolsLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        topMargin = px(8)
+    }
+    textCard.addView(remoteToolsRow, remoteToolsLp)
+    val textHelper = text("Tap Voice to type · Long-press Voice to search TV", 11, muted).apply {
+        setPadding(0, px(5), 0, 0)
         visibility = if (currentMetrics.showTextHelper) View.VISIBLE else View.GONE
     }
     textCard.addView(textHelper)

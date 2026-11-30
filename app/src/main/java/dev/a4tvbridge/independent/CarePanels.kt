@@ -142,6 +142,8 @@ internal fun BridgeActivity.care() {
         "Auto-pause & sleep TV on a countdown"
     }
     tiles(content, 1,
+        Tile("Power Menu", Mark.POWER, "Sleep, Wake, Restart, Power Off, Recovery & Wake-on-LAN") { showPowerMenuSheet() },
+        Tile("HDMI Input Switcher", Mark.HDMI, "Jump straight to HDMI 1 / 2 / 3 / eARC ports") { showHdmiInputSwitcherSheet() },
         Tile("Screensaver & Display", Mark.DISPLAY, "Aerial Views switcher, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },
         Tile("TV Sleep Timer", Mark.TIMER, sleepDetail, selected = sleepSnap.active) { showSleepTimerSheet() },
         Tile("TV Routines & Macros", Mark.SPARK, "1-tap multi-step TV shortcuts & HDMI switch") { show(Panel.ROUTINES) },
@@ -838,7 +840,7 @@ private fun BridgeActivity.startRebootVerification(
 
 internal fun BridgeActivity.freeSpace() {
     val owner = content
-    pageHeader("Free up space", "Inspect TV storage and trim system app caches")
+    pageHeader("Free up space", "Inspect TV storage, largest apps & /sdcard folders, and trim caches")
 
     val pctPill = text("—%", 11, accent, bold = true).apply {
         background = rounded(tint, 10)
@@ -863,8 +865,15 @@ internal fun BridgeActivity.freeSpace() {
     }
     content.addView(storageCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
+    val breakdownHost = column()
+
     fun measure() {
-        tvTask({ details() }) { reading ->
+        tvTask({
+            val reading = details()
+            val breakdown = runCatching { readStorageBreakdown() }.getOrDefault(TvStorageBreakdown())
+            val installedMap = runCatching { installed().associateBy(InstalledPackage::id) }.getOrDefault(emptyMap())
+            Triple(reading, breakdown, installedMap)
+        }) { (reading, breakdown, installedMap) ->
             if (content !== owner) return@tvTask
             val free = reading.diskFree
             val total = reading.diskTotal
@@ -874,6 +883,110 @@ internal fun BridgeActivity.freeSpace() {
             subline.text = "${formatBytes(used)} used  ·  ${formatBytes(total)} total"
             pctPill.text = "$pct% used"
             storageBar.progress = pct.coerceIn(0, 100)
+
+            breakdownHost.removeAllViews()
+
+            // Largest TV Apps Breakdown
+            if (breakdown.apps.isNotEmpty()) {
+                breakdownHost.addView(sectionLabel("Largest TV apps", "All Apps") { show(Panel.APPS) },
+                    LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(6) })
+                val topApps = breakdown.apps.take(12)
+                val maxBytes = topApps.first().totalBytes.coerceAtLeast(1L)
+                val appsCard = outlinedCard(field, radius = 18, stroke = 1).apply {
+                    setPadding(px(14), px(6), px(14), px(6))
+                }
+                topApps.forEachIndexed { idx, entry ->
+                    val pkgObj = installedMap[entry.packageName]
+                    val itemBox = column().apply {
+                        background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 12))
+                        setPadding(0, px(10), 0, px(10))
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = "${displayName(entry.packageName)}, ${formatBytes(entry.totalBytes)}"
+                        val top = row()
+                        top.addView(appBadge(entry.packageName), LinearLayout.LayoutParams(px(34), px(34)).apply { marginEnd = px(10) })
+                        val info = column().apply {
+                            addView(text(displayName(entry.packageName), 14, ink, bold = true).apply {
+                                isSingleLine = true
+                                ellipsize = android.text.TextUtils.TruncateAt.END
+                            })
+                            val split = "App ${formatBytes(entry.appBytes)} · Data ${formatBytes(entry.dataBytes)} · Cache ${formatBytes(entry.cacheBytes)}"
+                            addView(text(split, 11, muted).apply {
+                                setPadding(0, px(2), 0, 0)
+                                isSingleLine = true
+                                ellipsize = android.text.TextUtils.TruncateAt.END
+                            })
+                        }
+                        top.addView(info, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+                        top.addView(text(formatBytes(entry.totalBytes), 12, accent, bold = true).apply {
+                            typeface = monoTypeface
+                        })
+                        addView(top)
+                        val usageBar = roundedProgress().apply {
+                            progress = ((entry.totalBytes * 100L) / maxBytes).toInt().coerceIn(3, 100)
+                        }
+                        addView(usageBar, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(5)).apply { topMargin = px(7) })
+                        setOnClickListener {
+                            if (pkgObj != null) {
+                                packageOptions(pkgObj)
+                            } else {
+                                show(Panel.APPS)
+                            }
+                        }
+                    }
+                    appsCard.addView(itemBox, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+                    if (idx < topApps.lastIndex) appsCard.addView(rule())
+                }
+                breakdownHost.addView(appsCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                    bottomMargin = px(12)
+                })
+            }
+
+            // Largest /sdcard Folders Breakdown
+            if (breakdown.folders.isNotEmpty()) {
+                breakdownHost.addView(sectionLabel("Largest /sdcard folders", "Files") { show(Panel.FILES) },
+                    LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(2); bottomMargin = px(6) })
+                val topFolders = breakdown.folders.take(8)
+                val foldersCard = outlinedCard(field, radius = 18, stroke = 1).apply {
+                    setPadding(px(14), px(4), px(14), px(4))
+                }
+                topFolders.forEachIndexed { idx, folderEntry ->
+                    val fRow = row().apply {
+                        background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 12))
+                        minimumHeight = px(52)
+                        setPadding(0, px(9), 0, px(9))
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = "Open ${folderEntry.name} folder, ${formatBytes(folderEntry.bytes)}"
+                        addView(Glyph(this@freeSpace, Mark.FOLDER, orange, 18),
+                            LinearLayout.LayoutParams(px(22), px(22)).apply { marginEnd = px(10) })
+                        val fCopy = column().apply {
+                            addView(text(folderEntry.name, 14, ink, bold = true))
+                            addView(text(folderEntry.path, 11, muted).apply {
+                                typeface = monoTypeface
+                                setPadding(0, px(2), 0, 0)
+                            })
+                        }
+                        addView(fCopy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+                        addView(text(formatBytes(folderEntry.bytes), 12, orange, bold = true).apply {
+                            typeface = monoTypeface
+                        })
+                        setOnClickListener {
+                            folders.clear()
+                            folders.add(TvPath.root)
+                            runCatching { TvPath.folder(folderEntry.path) }.getOrNull()?.let { valid ->
+                                if (valid != TvPath.root) folders.add(valid)
+                            }
+                            show(Panel.FILES)
+                        }
+                    }
+                    foldersCard.addView(fRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+                    if (idx < topFolders.lastIndex) foldersCard.addView(rule())
+                }
+                breakdownHost.addView(foldersCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                    bottomMargin = px(12)
+                })
+            }
         }
     }
 
@@ -889,6 +1002,8 @@ internal fun BridgeActivity.freeSpace() {
             }
         }
     }
+
+    content.addView(breakdownHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
     content.addView(sectionLabel("Reclaim more space"),
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })

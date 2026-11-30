@@ -15,6 +15,7 @@ internal enum class RoutineStepType(val id: String, val label: String) {
     OPEN_URL("open_url", "Open Link / Stream"),
     START_SCREENSAVER("start_screensaver", "Start Screensaver"),
     SLEEP_TV("sleep_tv", "Sleep TV"),
+    SWITCH_HDMI("switch_hdmi", "Switch HDMI Input"),
     DELAY_MS("delay_ms", "Wait Delay");
 
     companion object {
@@ -37,6 +38,10 @@ internal data class RoutineStep(
         RoutineStepType.OPEN_URL -> "Open ${value.take(36)}"
         RoutineStepType.START_SCREENSAVER -> "Start TV screensaver"
         RoutineStepType.SLEEP_TV -> "Put TV to sleep"
+        RoutineStepType.SWITCH_HDMI -> {
+            val label = value.substringAfter('|', "").ifBlank { value.substringAfterLast('/') }
+            "Switch to $label"
+        }
         RoutineStepType.DELAY_MS -> "Wait ${value.toIntOrNull() ?: 500} ms"
     }
 }
@@ -188,6 +193,10 @@ internal fun TvConnection.executeRoutineStep(step: RoutineStep) {
         }
         RoutineStepType.SLEEP_TV -> {
             putTvToSleep(SleepTimerAction.PAUSE_AND_SLEEP)
+        }
+        RoutineStepType.SWITCH_HDMI -> {
+            val inputId = step.value.substringBefore('|').trim()
+            switchHdmiInputById(inputId)
         }
         RoutineStepType.DELAY_MS -> {
             val wait = (step.value.toLongOrNull() ?: 500L).coerceIn(100L, 5000L)
@@ -443,6 +452,12 @@ internal fun BridgeActivity.showCreateRoutineSheet() {
                 ))
             }
         )
+        body.addView(button("+ Direct HDMI Port (HDMI 1 / 2 / 3)") {
+            showHdmiInputSwitcherSheet { picked ->
+                steps += RoutineStep(RoutineStepType.SWITCH_HDMI, "${picked.id}|${picked.label}")
+                renderSteps()
+            }
+        }.apply { textSize = 12f }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { bottomMargin = px(8) })
 
         attachSheetBody(frame, body)
 
