@@ -81,6 +81,12 @@ class BridgeActivity : Activity() {
     internal var remoteDraftText = ""
     internal var importedBackupSnapshot: TvBackupSnapshot? = null
     internal var importedBackupName: String? = null
+    internal var pendingBatchUninstall: PendingBatchUninstall? = null
+    internal var undoUninstallJob: Job? = null
+    private var undoToastBanner: LinearLayout? = null
+    private var undoToastMessage: TextView? = null
+    private var undoToastTimerBadge: TextView? = null
+    private var undoToastActionBtn: TextView? = null
 
     private lateinit var notice: TextView
     private var backCallback: Any? = null
@@ -277,6 +283,9 @@ class BridgeActivity : Activity() {
                 runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb) }
             }
         }
+        undoUninstallJob?.cancel()
+        undoUninstallJob = null
+        pendingBatchUninstall = null
         scope.cancel()
         connection?.close()
         pendingSave?.delete()
@@ -520,6 +529,12 @@ class BridgeActivity : Activity() {
         }
         screenBody = pullRefresh
         shell.addView(screenBody, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        val toastBanner = createUndoToastBanner()
+        shell.addView(toastBanner, LinearLayout.LayoutParams(MATCH, WRAP).apply {
+            topMargin = px(6)
+            bottomMargin = px(10)
+        })
+        syncUndoToastBanner()
         if (connection != null && page in primaryPanels) {
             shell.addView(dock(page, ::controls), LinearLayout.LayoutParams(MATCH, px(84)).apply { bottomMargin = px(14) })
         }
@@ -762,6 +777,9 @@ class BridgeActivity : Activity() {
 
     internal fun disconnect() {
         ScreenRecordSession.cancelForDisconnect(this)
+        undoUninstallJob?.cancel()
+        undoUninstallJob = null
+        pendingBatchUninstall = null
         polling?.cancel()
         polling = null
         val previous = connection
@@ -1193,6 +1211,76 @@ class BridgeActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun createUndoToastBanner(): LinearLayout {
+        val compactWidth = resources.configuration.screenWidthDp < 360
+        val timerBadge = text("6s", 11, orange, bold = true).apply {
+            typeface = monoTypeface
+            background = card(warningBg, 10, outlined = false).apply {
+                setStroke(px(1), orange)
+            }
+            gravity = Gravity.CENTER
+            setPadding(px(8), px(4), px(8), px(4))
+        }
+        val msgView = text("", if (compactWidth) 12 else 13, ink, bold = true).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setLineSpacing(px(2).toFloat(), 1f)
+        }
+        val undoBtn = text("Undo", if (compactWidth) 12 else 13, Color.WHITE, bold = true).apply {
+            background = interactiveBackground(
+                card(accentStrong, 12, outlined = false).apply {
+                    setStroke(px(1), if (dark) accent else accentBright)
+                },
+                focusFill = accentStrong,
+                radius = 12
+            )
+            minHeight = px(48)
+            minimumHeight = px(48)
+            gravity = Gravity.CENTER
+            setPadding(px(14), 0, px(14), 0)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Undo batch uninstall"
+            setOnClickListener { undoPendingBatchUninstall() }
+        }
+        val banner = row().apply {
+            val toastFill = if (dark) surfaceElevated else field
+            background = card(toastFill, 16, outlined = false).apply {
+                setStroke(px(1), orange)
+            }
+            elevation = px(6).toFloat()
+            minimumHeight = px(56)
+            setPadding(px(12), px(6), px(10), px(6))
+            visibility = View.GONE
+            contentDescription = "Batch uninstall undo toast"
+            addView(timerBadge, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(10) })
+            addView(msgView, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = px(10) })
+            addView(undoBtn, LinearLayout.LayoutParams(WRAP, px(48)))
+        }
+        undoToastBanner = banner
+        undoToastMessage = msgView
+        undoToastTimerBadge = timerBadge
+        undoToastActionBtn = undoBtn
+        return banner
+    }
+
+    internal fun syncUndoToastBanner() {
+        val banner = undoToastBanner ?: return
+        val pending = pendingBatchUninstall
+        if (pending == null || pending.apps.isEmpty()) {
+            banner.visibility = View.GONE
+            return
+        }
+        val count = pending.apps.size
+        val previewNames = pending.apps.take(2).joinToString(", ") { displayName(it.id) } +
+            if (count > 2) " +${count - 2} more" else ""
+        val sec = pending.remainingSeconds.coerceAtLeast(1)
+        undoToastTimerBadge?.text = "${sec}s"
+        undoToastMessage?.text = "Uninstalling $count app(s): $previewNames"
+        undoToastActionBtn?.text = "Undo (${sec}s)"
+        banner.visibility = View.VISIBLE
     }
 
     internal fun openLink(link: String) {

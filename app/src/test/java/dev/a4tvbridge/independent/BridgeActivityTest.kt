@@ -473,10 +473,31 @@ class BridgeActivityTest {
 
             val confirmDialog = ShadowDialog.getLatestDialog()
             assertNotNull(confirmDialog)
-            val confirmTexts = flatten(confirmDialog.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+            val confirmViews = flatten(confirmDialog.window!!.decorView).filterIsInstance<TextView>().toList()
+            val confirmTexts = confirmViews.map { it.text.toString() }
             assertTrue(confirmTexts.any { it.contains("Uninstall 2 selected apps?") })
             assertTrue(confirmTexts.any { it.contains("org.smarttube.stable") && it.contains("org.jellyfin.androidtv") && !it.contains("com.android.systemui") })
             assertTrue(!finishedCalled)
+
+            // Confirming the dialog starts the Undo toast countdown timer instead of deleting immediately
+            val confirmBtn = confirmViews.first { it.text.toString() == "Confirm" }
+            confirmBtn.performClick()
+            assertNotNull(app.pendingBatchUninstall)
+            assertEquals(2, app.pendingBatchUninstall?.apps?.size)
+
+            val afterConfirmViews = flatten(app.window.decorView).toList()
+            val undoBanner = afterConfirmViews.first { it.contentDescription == "Batch uninstall undo toast" }
+            assertEquals(View.VISIBLE, undoBanner.visibility)
+            val undoBtn = afterConfirmViews.first { it.contentDescription == "Undo batch uninstall" } as TextView
+            assertEquals("Undo (${BATCH_UNINSTALL_UNDO_SECONDS}s)", undoBtn.text.toString())
+
+            // Tapping Undo cancels the queued batch uninstall, hides the toast, and invokes the refresh callback
+            undoBtn.performClick()
+            assertEquals(null, app.pendingBatchUninstall)
+            assertEquals(View.GONE, undoBanner.visibility)
+            assertTrue(finishedCalled)
+            val afterUndoTexts = flatten(app.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+            assertTrue(afterUndoTexts.any { it.contains("Undo complete · Kept 2 app(s)") })
         }
     }
 

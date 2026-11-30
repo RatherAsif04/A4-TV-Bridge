@@ -16,9 +16,17 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private const val APPS_INITIAL_RENDER_LIMIT = 60
+internal const val BATCH_UNINSTALL_UNDO_SECONDS = 6
+
+internal data class PendingBatchUninstall(
+    val apps: List<InstalledPackage>,
+    val remainingSeconds: Int = BATCH_UNINSTALL_UNDO_SECONDS,
+    val onFinished: () -> Unit = {}
+)
 
 internal enum class AppInstallStatus {
     NOT_INSTALLED,
@@ -504,7 +512,9 @@ internal fun BridgeActivity.apps() {
 
     fun appsMatchingModeAndQuery(): List<InstalledPackage> {
         val pattern = query.text.toString().trim()
+        val pendingIds = pendingBatchUninstall?.apps?.mapTo(HashSet()) { it.id }.orEmpty()
         return installedApps.asSequence().filter { item ->
+            if (item.id in pendingIds) return@filter false
             val cat = categorizePackage(item.id, item.system)
             val matchesText = pattern.isEmpty() ||
                 item.id.contains(pattern, true) ||
@@ -812,39 +822,92 @@ internal fun BridgeActivity.uninstallUserAppsBatch(
         if (count > 12) "\n• …and ${count - 12} more" else ""
     confirm(
         title,
-        "This permanently removes the selected user-installed app(s) and their data from the TV:\n\n$preview"
+        "This removes the selected user-installed app(s) and their data from the TV (you will have ${BATCH_UNINSTALL_UNDO_SECONDS}s to Undo):\n\n$preview"
     ) {
-        tvTask({
-            val succeeded = mutableListOf<String>()
-            val failed = mutableListOf<String>()
-            for ((index, pkg) in userApps.withIndex()) {
-                val id = packageId(pkg.id)
-                val name = displayName(id)
-                val step = index + 1
-                runOnUiThread {
-                    report("Uninstalling $name ($step/$count)…", NoticeTone.WORKING)
-                }
-                if (protectForCleanup(id)) {
-                    failed += "$name: protected TV package"
-                    continue
-                }
-                val result = runCatching { command("pm uninstall --user 0 $id") }.getOrNull()
-                if (result != null && result.status == 0 && result.text.lineSequence().any { it.trim() == "Success" }) {
-                    setPinned(this, id, false)
-                    succeeded += name
-                } else {
-                    val reason = result?.text?.lineSequence()?.firstOrNull { it.isNotBlank() } ?: "rejected by TV"
-                    failed += "$name ($reason)"
-                }
+        scheduleBatchUninstallWithUndo(userApps, onFinished)
+    }
+}
+
+internal fun BridgeActivity.scheduleBatchUninstallWithUndo(
+    userApps: List<InstalledPackage>,
+    onFinished: () -> Unit
+) {
+    val filtered = userApps.filter { !it.system }
+    if (filtered.isEmpty()) return
+    undoUninstallJob?.cancel()
+    undoUninstallJob = null
+    pendingBatchUninstall = PendingBatchUninstall(
+        apps = filtered,
+        remainingSeconds = BATCH_UNINSTALL_UNDO_SECONDS,
+        onFinished = onFinished
+    )
+    syncUndoToastBanner()
+    onFinished()
+
+    undoUninstallJob = launchSheetTask {
+        for (sec in BATCH_UNINSTALL_UNDO_SECONDS downTo 1) {
+            val active = pendingBatchUninstall ?: return@launchSheetTask
+            pendingBatchUninstall = active.copy(remainingSeconds = sec)
+            syncUndoToastBanner()
+            delay(1000)
+        }
+        val toCommit = pendingBatchUninstall ?: return@launchSheetTask
+        pendingBatchUninstall = null
+        undoUninstallJob = null
+        syncUndoToastBanner()
+        commitBatchUninstallNow(toCommit.apps, toCommit.onFinished)
+    }
+}
+
+internal fun BridgeActivity.undoPendingBatchUninstall() {
+    val pending = pendingBatchUninstall ?: return
+    undoUninstallJob?.cancel()
+    undoUninstallJob = null
+    pendingBatchUninstall = null
+    syncUndoToastBanner()
+    val count = pending.apps.size
+    val names = pending.apps.take(3).joinToString(", ") { displayName(it.id) } +
+        if (count > 3) " +${count - 3} more" else ""
+    pending.onFinished()
+    report("Undo complete · Kept $count app(s) ($names).", NoticeTone.SUCCESS)
+}
+
+internal fun BridgeActivity.commitBatchUninstallNow(
+    userApps: List<InstalledPackage>,
+    onFinished: () -> Unit
+) {
+    val count = userApps.size
+    if (count == 0) return
+    tvTask({
+        val succeeded = mutableListOf<String>()
+        val failed = mutableListOf<String>()
+        for ((index, pkg) in userApps.withIndex()) {
+            val id = packageId(pkg.id)
+            val name = displayName(id)
+            val step = index + 1
+            runOnUiThread {
+                report("Uninstalling $name ($step/$count)…", NoticeTone.WORKING)
             }
-            succeeded to failed
-        }) { (succeeded, failed) ->
-            when {
-                failed.isEmpty() -> report("Uninstalled ${succeeded.size} app(s): ${succeeded.joinToString(", ")}.", NoticeTone.SUCCESS)
-                succeeded.isEmpty() -> report("Could not uninstall: ${failed.first()}", NoticeTone.ERROR)
-                else -> report("Uninstalled ${succeeded.size}/$count app(s). Failed: ${failed.joinToString("; ")}", NoticeTone.INFO)
+            if (protectForCleanup(id)) {
+                failed += "$name: protected TV package"
+                continue
             }
-            onFinished()
+            val result = runCatching { command("pm uninstall --user 0 $id") }.getOrNull()
+            if (result != null && result.status == 0 && result.text.lineSequence().any { it.trim() == "Success" }) {
+                setPinned(this, id, false)
+                succeeded += name
+            } else {
+                val reason = result?.text?.lineSequence()?.firstOrNull { it.isNotBlank() } ?: "rejected by TV"
+                failed += "$name ($reason)"
+            }
+        }
+        succeeded to failed
+    }) { (succeeded, failed) ->
+        onFinished()
+        when {
+            failed.isEmpty() -> report("Uninstalled ${succeeded.size} app(s): ${succeeded.joinToString(", ")}.", NoticeTone.SUCCESS)
+            succeeded.isEmpty() -> report("Could not uninstall: ${failed.first()}", NoticeTone.ERROR)
+            else -> report("Uninstalled ${succeeded.size}/$count app(s). Failed: ${failed.joinToString("; ")}", NoticeTone.INFO)
         }
     }
 }
