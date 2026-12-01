@@ -19,6 +19,7 @@ internal enum class ReleaseApp(
     PROJECTIVY("Projectivy Launcher", "spocky/miproja1", "com.spocky.projengmenu", "Clean, customizable ad-free TV launcher"),
     MOONLIGHT("Moonlight", "moonlight-stream/moonlight-android", "com.limelight", "Open-source PC game streaming for TV (Sunshine / GameStream)"),
     NOVA_PLAYER("Nova Video Player", "nova-video-player/aos-AVP", "org.courville.nova", "Open-source local, SMB & NAS 4K video player"),
+    VLC("VLC Player", "videolan/vlc-android", "org.videolan.vlc", "Open-source all-format 4K video, audio, SMB & UPnP player"),
     LOCALSEND("LocalSend", "localsend/localsend", "org.localsend.localsend_app", "Private LAN file sharing between phone, PC & TV"),
 }
 
@@ -80,6 +81,18 @@ internal fun pickOfficialReleaseAsset(
             ?: stable.firstOrNull { it.name.contains("release", true) }
             ?: stable.firstOrNull()
     }
+    ReleaseApp.VLC -> {
+        val stable = files.filter { asset ->
+            val lower = asset.name.lowercase()
+            lower.endsWith(".apk") && !lower.contains("debug") && !lower.contains("unsigned")
+        }
+        val preferredAbis = (abis + listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "universal")).distinct()
+        preferredAbis.firstNotNullOfOrNull { abi ->
+            stable.firstOrNull { it.name.contains(abi, true) }
+        }
+            ?: stable.firstOrNull { it.name.startsWith("VLC-Android-", true) }
+            ?: stable.firstOrNull()
+    }
     ReleaseApp.LOCALSEND -> {
         val androidApks = files.filter { asset ->
             val lower = asset.name.lowercase()
@@ -101,7 +114,101 @@ internal fun pickOfficialReleaseAsset(
     }
 }
 
+private const val VIDEOLAN_ANDROID_BASE_URL = "https://download.videolan.org/pub/videolan/vlc-android/"
+private const val MAX_APK_BYTES = 200L * 1024 * 1024
+
+internal fun parseLatestVlcVersionFromIndexHtml(html: String): String? {
+    val versionRegex = Regex("""href=["'](\d+\.\d+(?:\.\d+)*)/["']""")
+    val versions = versionRegex.findAll(html).map { it.groupValues[1] }.distinct().toList()
+    if (versions.isEmpty()) return null
+    var best = versions.first()
+    for (candidate in versions.drop(1)) {
+        if (isNewerVersion(candidate, best)) {
+            best = candidate
+        }
+    }
+    return best
+}
+
+internal fun parseVlcVersionDirectoryHtml(html: String, version: String): List<OfficialReleaseAsset> {
+    val cleanVer = version.trim().removeSuffix("/")
+    val apkRegex = Regex("""href=["'](VLC-Android-[A-Za-z0-9_.-]+\.apk)["']""", RegexOption.IGNORE_CASE)
+    return apkRegex.findAll(html)
+        .map { it.groupValues[1] }
+        .distinct()
+        .map { name ->
+            OfficialReleaseAsset(
+                name = name,
+                downloadUrl = "$VIDEOLAN_ANDROID_BASE_URL$cleanVer/$name",
+                size = MAX_APK_BYTES
+            )
+        }
+        .toList()
+}
+
+internal fun parseSha256Checksum(raw: String): String? {
+    val token = raw.trim().lineSequence().firstOrNull()?.trim()?.split(Regex("\\s+"))?.firstOrNull().orEmpty()
+    return if (token.matches(Regex("[a-fA-F0-9]{64}"))) "sha256:${token.lowercase()}" else null
+}
+
+private fun downloadOfficialVlcRelease(context: Context, abis: List<String>): File {
+    val indexHtml = get(URL(VIDEOLAN_ANDROID_BASE_URL), setOf("download.videolan.org")) { conn ->
+        conn.inputStream.bufferedReader().use { it.readText() }
+    }
+    val latestVer = parseLatestVlcVersionFromIndexHtml(indexHtml)
+        ?: error("Could not resolve the latest stable VLC release.")
+    val dirHtml = get(URL("$VIDEOLAN_ANDROID_BASE_URL$latestVer/"), setOf("download.videolan.org")) { conn ->
+        conn.inputStream.bufferedReader().use { it.readText() }
+    }
+    val files = parseVlcVersionDirectoryHtml(dirHtml, latestVer)
+    val chosen = pickOfficialReleaseAsset(ReleaseApp.VLC, files, abis)
+        ?: error("The VLC release has no verified APK for this TV.")
+    val expectedDigest = runCatching {
+        val rawSha = get(URL("${chosen.downloadUrl}.sha256"), setOf("download.videolan.org")) { conn ->
+            conn.inputStream.bufferedReader().use { it.readText() }
+        }
+        parseSha256Checksum(rawSha)
+    }.getOrNull() ?: error("Could not verify official SHA-256 checksum for ${chosen.name}.")
+
+    val hash = MessageDigest.getInstance("SHA-256")
+    var bytes = 0L
+    val file = File.createTempFile("verified-vlc-", ".apk", context.cacheDir)
+    try {
+        get(URL(chosen.downloadUrl), trustedHosts = null) { response ->
+            val contentLength = response.contentLengthLong
+            val maxAllowed = if (contentLength in 1..MAX_APK_BYTES) contentLength else MAX_APK_BYTES
+            file.outputStream().use { output ->
+                response.inputStream.use { input ->
+                    val buffer = ByteArray(32_768)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        bytes += count
+                        check(bytes <= maxAllowed) { "APK exceeded its published size." }
+                        hash.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+        }
+        val digest = "sha256:" + hash.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        check(bytes > 0L && digest.equals(expectedDigest, ignoreCase = true)) {
+            "The release checksum did not match."
+        }
+        check(context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName == ReleaseApp.VLC.packageName) {
+            "The APK has an unexpected package ID."
+        }
+        return file
+    } catch (error: Exception) {
+        file.delete()
+        throw error
+    }
+}
+
 internal fun downloadOfficialRelease(context: Context, app: ReleaseApp, abis: List<String>): File {
+    if (app == ReleaseApp.VLC) {
+        return downloadOfficialVlcRelease(context, abis)
+    }
     val index = get(URL("https://api.github.com/repos/${app.repository}/releases/latest"), setOf("api.github.com")) { response ->
         response.inputStream.use { stream ->
             val bytes = java.io.ByteArrayOutputStream()
@@ -125,7 +232,7 @@ internal fun downloadOfficialRelease(context: Context, app: ReleaseApp, abis: Li
         val digest = if (file.isNull("digest")) "" else file.optString("digest")
         val valid = name.matches(Regex("[A-Za-z0-9_.-]+\\.apk", RegexOption.IGNORE_CASE)) &&
             link.startsWith("https://github.com/${app.repository}/releases/download/") && link.endsWith("/$name") &&
-            size in 1..(200L * 1024 * 1024) &&
+            size in 1..MAX_APK_BYTES &&
             (digest.isBlank() || digest.matches(Regex("sha256:[a-fA-F0-9]{64}")))
         if (valid) OfficialReleaseAsset(name, link, size, digest) else null
     }
@@ -163,10 +270,11 @@ internal fun downloadOfficialRelease(context: Context, app: ReleaseApp, abis: Li
     }
 }
 
-private fun <T> get(start: URL, trustedHosts: Set<String>, read: (HttpURLConnection) -> T): T {
+private fun <T> get(start: URL, trustedHosts: Set<String>?, read: (HttpURLConnection) -> T): T {
     var url = start
     repeat(6) {
-        check(url.protocol == "https" && url.host in trustedHosts && url.userInfo == null && url.port in setOf(-1, 443)) {
+        val hostAllowed = trustedHosts == null || url.host in trustedHosts
+        check(url.protocol == "https" && hostAllowed && url.userInfo == null && url.port in setOf(-1, 443)) {
             "The release server returned an unexpected URL."
         }
         val connection = url.openConnection() as HttpURLConnection
@@ -181,13 +289,13 @@ private fun <T> get(start: URL, trustedHosts: Set<String>, read: (HttpURLConnect
         try {
             val status = connection.responseCode
             if (status == 200) return read(connection)
-            check(status in setOf(301, 302, 303, 307, 308)) { "GitHub returned HTTP $status." }
-            url = URL(url, connection.getHeaderField("Location") ?: error("GitHub returned an empty redirect."))
+            check(status in setOf(301, 302, 303, 307, 308)) { "Release server returned HTTP $status." }
+            url = URL(url, connection.getHeaderField("Location") ?: error("Release server returned an empty redirect."))
         } finally {
             connection.disconnect()
         }
     }
-    error("GitHub redirected the download too many times.")
+    error("Release server redirected the download too many times.")
 }
 
 internal fun fetchOfficialReleaseLatestVersion(context: Context, app: ReleaseApp): String? {
@@ -203,15 +311,23 @@ internal fun fetchOfficialReleaseLatestVersion(context: Context, app: ReleaseApp
     }
 
     return try {
-        val tag = get(
-            URL("https://api.github.com/repos/${app.repository}/releases/latest"),
-            setOf("api.github.com")
-        ) { conn ->
-            if (conn.responseCode != 200) return@get null
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(body)
-            if (json.optBoolean("draft") || json.optBoolean("prerelease")) return@get null
-            json.optString("tag_name").trim().takeIf { it.isNotBlank() }
+        val tag = if (app == ReleaseApp.VLC) {
+            get(URL(VIDEOLAN_ANDROID_BASE_URL), setOf("download.videolan.org")) { conn ->
+                if (conn.responseCode != 200) return@get null
+                val html = conn.inputStream.bufferedReader().use { it.readText() }
+                parseLatestVlcVersionFromIndexHtml(html)
+            }
+        } else {
+            get(
+                URL("https://api.github.com/repos/${app.repository}/releases/latest"),
+                setOf("api.github.com")
+            ) { conn ->
+                if (conn.responseCode != 200) return@get null
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(body)
+                if (json.optBoolean("draft") || json.optBoolean("prerelease")) return@get null
+                json.optString("tag_name").trim().takeIf { it.isNotBlank() }
+            }
         }
         val ver = tag?.let(::normalizeVersion)?.takeIf { it.isNotBlank() }
         if (ver != null) {

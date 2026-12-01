@@ -150,8 +150,8 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
         ),
         GlobalSearchItem(
             "tool_install", "1-Click Verified Apps",
-            "Install SmartTube, Jellyfin, Aerial Views, Moonlight, Nova, LocalSend",
-            "install download smarttube youtube jellyfin kodi aerial views moonlight nova localsend",
+            "Install SmartTube, Jellyfin, Aerial Views, Moonlight, Nova, VLC, LocalSend",
+            "install download smarttube youtube jellyfin kodi aerial views moonlight nova vlc videolan localsend",
             SearchResultKind.TOOL, Mark.DOWNLOAD, onRun = go { show(Panel.INSTALL) }
         ),
         GlobalSearchItem(

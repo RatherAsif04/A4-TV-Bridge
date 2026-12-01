@@ -330,6 +330,7 @@ class BridgeActivityTest {
                     ReleaseApp.AERIAL -> "1.7.0"
                     ReleaseApp.MOONLIGHT -> "12.1"
                     ReleaseApp.NOVA_PLAYER -> "6.2.80"
+                    ReleaseApp.VLC -> "3.6.5"
                     ReleaseApp.LOCALSEND -> "1.17.0"
                 }
             }

@@ -387,8 +387,41 @@ class NewFeaturesTest {
             pickOfficialReleaseAsset(ReleaseApp.LOCALSEND, localSendAssets, listOf("arm64-v8a"))?.name
         )
 
+        val vlcIndexHtml = """
+            <html><body>
+            <a href="3.5.4/">3.5.4/</a>
+            <a href="3.6.5/">3.6.5/</a>
+            <a href="3.6.3/">3.6.3/</a>
+            <a href="last/">last/</a>
+            </body></html>
+        """.trimIndent()
+        assertEquals("3.6.5", parseLatestVlcVersionFromIndexHtml(vlcIndexHtml))
+
+        val vlcDirHtml = """
+            <html><body>
+            <a href="VLC-Android-3.6.5-armeabi-v7a.apk">VLC-Android-3.6.5-armeabi-v7a.apk</a>
+            <a href="VLC-Android-3.6.5-arm64-v8a.apk">VLC-Android-3.6.5-arm64-v8a.apk</a>
+            <a href="VLC-Android-3.6.5-x86_64.apk">VLC-Android-3.6.5-x86_64.apk</a>
+            </body></html>
+        """.trimIndent()
+        val vlcAssets = parseVlcVersionDirectoryHtml(vlcDirHtml, "3.6.5")
+        assertEquals(3, vlcAssets.size)
+        assertEquals(
+            "VLC-Android-3.6.5-arm64-v8a.apk",
+            pickOfficialReleaseAsset(ReleaseApp.VLC, vlcAssets, listOf("arm64-v8a"))?.name
+        )
+        assertEquals(
+            "VLC-Android-3.6.5-armeabi-v7a.apk",
+            pickOfficialReleaseAsset(ReleaseApp.VLC, vlcAssets, listOf("armeabi-v7a"))?.name
+        )
+        assertEquals(
+            "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            parseSha256Checksum("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  VLC-Android-3.6.5-arm64-v8a.apk\n")
+        )
+
         assertEquals("Moonlight", displayName("com.limelight"))
         assertEquals("Nova Video Player", displayName("org.courville.nova"))
+        assertEquals("VLC Player", displayName("org.videolan.vlc"))
         assertEquals("LocalSend", displayName("org.localsend.localsend_app"))
     }
 
