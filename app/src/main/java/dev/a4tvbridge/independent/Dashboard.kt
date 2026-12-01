@@ -385,6 +385,15 @@ internal fun BridgeActivity.dashboard() {
         "Auto-pause & sleep TV with +15m notification"
     }
     val moreItems = listOf(
+        Triple("Scan TV Screen (QR, URL & Activation Code Reader)", "Capture TV screen to decode QR codes, URLs & 6–8 char activation codes on phone") { showTvScreenActivationSheet() },
+        Triple("Simple Family / Guest Remote Mode", "High-contrast XL remote with Power, Volume, D-Pad & 4 favorite app tiles") { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } },
+        Triple("Bluetooth Remote, Gamepad & Headphone Battery Monitor", "Inspect live battery % for paired TV remotes, controllers & Bluetooth earbuds") { showBluetoothBatterySheet() },
+        Triple("HDMI / Bluetooth Audio Lip-Sync & Dialog Enhancer", "Fix audio delay (-200ms to +500ms), test flash-sync & boost voice clarity") { show(Panel.AUDIO_SYNC_EQ) },
+        Triple("TV Subtitle & Closed Caption Style Customizer", "Customize TV caption size (50%–200%), Yellow-on-Black, drop-shadow & background") { show(Panel.CAPTION_STYLE) },
+        Triple("Direct TV-Side URL & APK Downloader", "Download APKs & media directly onto TV from URLs without double Wi-Fi hop") { show(Panel.TV_DOWNLOADER) },
+        Triple("Orphaned .APK, Temp File & Thumbnail Junk Sweeper", "Reclaim gigabytes from leftover APK installers, thumbnails & partial downloads") { show(Panel.JUNK_SWEEPER) },
+        Triple("Hidden TV System Menus & Native Settings Deep-Linker", "Open hidden Android TV settings panels blocked by stock Google/Fire TV launchers") { showHiddenTvMenusSheet() },
+        Triple("Startup / Boot Auto-Launch Target (\"Always Wake Into…\")", "Automatically open SmartTube, Jellyfin, Kodi or HDMI 1–4 when waking TV") { showStartupAutoLaunchSheet() },
         Triple("Touchpad · Virtual Mouse & 2-Finger Scroll", "On-screen cursor click, long-press & 2-finger page scroll for sideloaded apps") { showVirtualMouseSheet() },
         Triple("Wireless ADB Auto-Heal & Port 5555 Lock", "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") { showAdbAutoHealSheet() },
         Triple("Live CPU & RAM Task Manager", "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear") { show(Panel.TASK_MANAGER) },

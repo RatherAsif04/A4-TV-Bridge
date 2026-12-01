@@ -241,6 +241,42 @@ internal fun BridgeActivity.showBluetoothAudioSheet() {
                     }
                 }
 
+                // 2b. Audio Sync, Dialog EQ, Caption Styler & Accessory Battery Strip
+                val audioToolsStrip = row()
+                fun audioToolBtn(label: String, tintColor: Int, onClick: () -> Unit) =
+                    text(label, 11, tintColor, bold = true).apply {
+                        gravity = Gravity.CENTER
+                        minHeight = px(42)
+                        minimumHeight = px(42)
+                        background = interactiveBackground(card(surfaceElevated, 12, outlined = true), radius = 12)
+                        setPadding(px(6), px(6), px(6), px(6))
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = label
+                        setOnClickListener { onClick() }
+                    }
+                val batteryBtn = audioToolBtn("BT Battery %", accentBright) {
+                    popup.dismiss()
+                    showBluetoothBatterySheet()
+                }
+                val lipSyncBtn = audioToolBtn("Lip-Sync & EQ", accent) {
+                    popup.dismiss()
+                    show(Panel.AUDIO_SYNC_EQ)
+                }
+                val captionStyleBtn = audioToolBtn("Caption Styler", purple) {
+                    popup.dismiss()
+                    show(Panel.CAPTION_STYLE)
+                }
+                listOf(batteryBtn, lipSyncBtn, captionStyleBtn).forEachIndexed { idx, btn ->
+                    audioToolsStrip.addView(btn, LinearLayout.LayoutParams(0, px(42), 1f).apply {
+                        if (idx > 0) marginStart = px(6)
+                    })
+                }
+                statusHost.addView(audioToolsStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                    topMargin = px(2)
+                    bottomMargin = px(8)
+                })
+
                 // 3. Paired Bluetooth Devices List
                 statusHost.addView(
                     sectionLabel("Paired Bluetooth devices", "CC Key") {

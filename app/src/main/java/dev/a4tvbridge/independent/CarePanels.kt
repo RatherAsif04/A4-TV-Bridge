@@ -148,6 +148,15 @@ internal fun BridgeActivity.care() {
         "Freeze selected TV apps with 1 tap & optional 4-digit PIN"
     }
     tiles(content, 1,
+        Tile("Scan TV Screen (QR, URL & Activation Code Reader)", Mark.CAMERA, "Decode TV on-screen QR codes, URLs & 6–8 char login codes directly on phone") { showTvScreenActivationSheet() },
+        Tile("Simple Family / Guest Remote Mode", Mark.REMOTE, "Clutter-free XL remote with Power, Volume, D-Pad & 4 favorite app tiles") { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } },
+        Tile("Bluetooth Remote, Gamepad & Headphone Battery", Mark.BLUETOOTH, "Inspect live battery % for paired TV remotes, controllers & headphones") { showBluetoothBatterySheet() },
+        Tile("Audio Lip-Sync Delay & Dialog Enhancer EQ", Mark.HEADPHONES, "Fix HDMI/Bluetooth audio delay (-200ms to +500ms) & boost voice clarity") { show(Panel.AUDIO_SYNC_EQ) },
+        Tile("TV Subtitle & Closed Caption Style Customizer", Mark.DISPLAY, "Customize TV caption font size, Yellow-on-Black, drop-shadow & background") { show(Panel.CAPTION_STYLE) },
+        Tile("Direct TV-Side URL & APK Downloader", Mark.DOWNLOAD, "Download APKs & media directly onto TV from URLs without double Wi-Fi hop") { show(Panel.TV_DOWNLOADER) },
+        Tile("Orphaned .APK, Temp & Thumbnail Junk Sweeper", Mark.CLEAN, "Scan & delete leftover APK installers, thumbnails & crash dumps on TV") { show(Panel.JUNK_SWEEPER) },
+        Tile("Hidden TV System Menus & Native Settings", Mark.SETTINGS, "Jump straight to hidden Android TV settings blocked by stock launchers") { showHiddenTvMenusSheet() },
+        Tile("Startup / Boot Auto-Launch Target", Mark.POWER, "Automatically launch SmartTube, Jellyfin, Kodi or HDMI 1–4 when waking TV") { showStartupAutoLaunchSheet() },
         Tile("Touchpad · Virtual Mouse & 2-Finger Scroll", Mark.REMOTE, "On-screen cursor click, long-press & 2-finger scroll for sideloaded apps") { showVirtualMouseSheet() },
         Tile("Wireless ADB Auto-Heal & Port 5555 Lock", Mark.WIFI, "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") { showAdbAutoHealSheet() },
         Tile("Live CPU & RAM Task Manager", Mark.SPEED, "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear") { show(Panel.TASK_MANAGER) },

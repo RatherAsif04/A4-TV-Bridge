@@ -1366,6 +1366,134 @@ class NewFeaturesTest {
         }
     }
 
+    @Test
+    fun verifiesThirdTenFeaturesParsersAndControllers() {
+        val context = RuntimeEnvironment.getApplication()
+
+        // 1. TV Screen QR Code, URL & Activation Code Reader
+        val uiXmlRaw = """
+            <node text="Visit https://youtube.com/activate on your phone" content-desc="" />
+            <node text="Enter code:" content-desc="" />
+            <node text="ABCD-EFGH" content-desc="Activation code" />
+            <node text="849 201" content-desc="" />
+        """.trimIndent()
+        val scan = parseTvScreenActivationText(uiXmlRaw)
+        assertTrue(scan.hasFindings)
+        assertTrue(scan.detectedUrls.any { it.contains("youtube.com/activate") })
+        assertTrue("ABCD-EFGH" in scan.detectedCodes)
+        assertTrue("849 201" in scan.detectedCodes)
+
+        // 2. Bluetooth Remote, Gamepad & Headphone Battery Monitor
+        val btBatRaw = """
+            Device: AA:BB:CC:DD:EE:01
+              Name: Chromecast Remote
+              Battery Level: 82%
+            Device: AA:BB:CC:DD:EE:02
+              Name: Sony WH-1000XM5
+              Battery: 35
+            Device: 11:22:33:44:55:66
+              DeviceName=Xbox Wireless Controller capacity=14
+        """.trimIndent()
+        val btItems = parseBluetoothBatteryLevels(btBatRaw)
+        assertEquals(3, btItems.size)
+        val xbox = btItems.first { it.name.contains("Xbox") }
+        assertEquals(14, xbox.batteryPercent)
+        assertTrue(xbox.isLowBattery)
+        val remote = btItems.first { it.name.contains("Chromecast") }
+        assertEquals(82, remote.batteryPercent)
+
+        // 3. TV Subtitle & Closed Caption Style Customizer
+        val ccRaw = """
+            enabled=1
+            scale=1.5
+            preset=2
+            fg=-256
+            bg=-16777216
+        """.trimIndent()
+        val ccState = parseTvCaptionStyleState(ccRaw)
+        assertTrue(ccState.enabled)
+        assertEquals(1.5f, ccState.fontScale, 0.01f)
+        assertEquals(2, ccState.presetCode)
+        assertEquals(CaptionVisualPreset.YELLOW_CINEMA.presetCode, ccState.presetCode)
+
+        // 4 & 10. HDMI / Bluetooth Audio Lip-Sync Offset & Dialog Enhancer / Surround EQ
+        val audioSyncRaw = """
+            delay=120
+            surround=2
+            drc=2
+            dialog=1
+        """.trimIndent()
+        val audioState = parseAudioSyncAndEqState(audioSyncRaw)
+        assertEquals(120, audioState.audioDelayMs)
+        assertEquals(2, audioState.surroundOutputMode)
+        assertEquals(2, audioState.drcMode)
+        assertTrue(audioState.dialogEnhancerEnabled)
+        assertEquals(1, TvAudioSoundPreset.CLEAR_VOICE_DIALOG.dialogEnhancer)
+
+        // 5. Hidden TV System Menus & Native Settings Deep-Linker
+        assertTrue(HIDDEN_TV_SYSTEM_MENUS.size >= 10)
+        assertTrue(HIDDEN_TV_SYSTEM_MENUS.any { it.id.isNotBlank() && it.intentAction.isNotBlank() })
+
+        // 6. Direct TV-Side URL & APK Downloader
+        assertEquals("SmartTube_stable.apk", sanitizeDirectDownloadFileName("https://github.com/yuliskov/SmartTube/releases/download/v25.0/SmartTube_stable.apk", ""))
+        assertEquals("custom_build.apk", sanitizeDirectDownloadFileName("https://example.com/file", "custom build.apk"))
+        val dlListRaw = """
+            28450000|SmartTube_stable.apk
+            104857600|sample_video.mp4
+        """.trimIndent()
+        val dlFiles = parseTvDownloadFolderFiles(dlListRaw)
+        assertEquals(2, dlFiles.size)
+        assertTrue(dlFiles[0].isApk)
+        assertFalse(dlFiles[1].isApk)
+
+        // 7. Orphaned .APK, Temp File & Thumbnail Junk Sweeper
+        val junkRaw = """
+            apks|35000|/sdcard/Download/old_installer.apk
+            thumbs|4500|/sdcard/DCIM/.thumbnails
+            temp|12000|/sdcard/Download/incomplete.crdownload
+            empty|4|/sdcard/Download/old_dir
+        """.trimIndent()
+        val junkReport = parseJunkSweeperReport(junkRaw)
+        assertEquals(4, junkReport.items.size)
+        assertEquals(51_504L * 1024L, junkReport.totalBytes)
+        assertEquals(35_000L * 1024L, junkReport.bytesFor(JunkCategory.ORPHANED_APKS))
+
+        // 8. Startup / Boot Auto-Launch Target ("Always Wake Into...")
+        val startupCfg = StartupAutoLaunchConfig(
+            mode = StartupTargetMode.LAUNCH_APP,
+            targetValue = "com.teamsmart.videomanager.tv",
+            targetLabel = "SmartTube",
+            runOnEveryConnect = true
+        )
+        context.saveStartupAutoLaunchConfig("192.168.1.90:5555", startupCfg)
+        val loadedStartup = context.loadStartupAutoLaunchConfig("192.168.1.90:5555")
+        assertTrue(loadedStartup.isActive)
+        assertEquals(StartupTargetMode.LAUNCH_APP, loadedStartup.mode)
+        assertEquals("com.teamsmart.videomanager.tv", loadedStartup.targetValue)
+        assertTrue(loadedStartup.runOnEveryConnect)
+
+        // 9. Simple Family / Guest Remote Mode (Big-Button View)
+        val familyApps = buildFamilyFavoriteApps(setOf("org.jellyfin.androidtv"))
+        assertEquals(4, familyApps.size)
+        assertEquals("org.jellyfin.androidtv", familyApps.first().packageName)
+
+        // Verify Global Search catalog ranks all new tools
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val catalog = app.buildGlobalSearchCatalog {}
+            assertTrue(rankGlobalSearchResults(catalog, "scan tv qr activation").any { it.id == "tool_tv_screen_qr" })
+            assertTrue(rankGlobalSearchResults(catalog, "bluetooth battery remote").any { it.id == "tool_bt_battery" })
+            assertTrue(rankGlobalSearchResults(catalog, "subtitles yellow black").any { it.id == "tool_caption_style" })
+            assertTrue(rankGlobalSearchResults(catalog, "audio delay lip sync dialog").any { it.id == "tool_audio_sync_eq" })
+            assertTrue(rankGlobalSearchResults(catalog, "hidden settings native menu").any { it.id == "tool_hidden_menus" })
+            assertTrue(rankGlobalSearchResults(catalog, "direct downloader url wget").any { it.id == "tool_tv_downloader" })
+            assertTrue(rankGlobalSearchResults(catalog, "junk sweeper orphaned apk").any { it.id == "tool_junk_sweeper" })
+            assertTrue(rankGlobalSearchResults(catalog, "startup boot auto launch").any { it.id == "tool_startup_target" })
+            assertTrue(rankGlobalSearchResults(catalog, "simple family guest remote").any { it.id == "tool_family_remote" })
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

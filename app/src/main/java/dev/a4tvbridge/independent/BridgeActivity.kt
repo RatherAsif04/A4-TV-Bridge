@@ -44,7 +44,8 @@ internal enum class Panel {
     DISPLAY, ROUTINES, LOGCAT, USAGE, TWEAKS, KIDS_MODE, NET_DIAG,
     MEDIA_CAST, APK_EXTRACTOR, BOOT_MANAGER, THERMAL_FPS, WIFI_MANAGER, SECURITY_AUDIT, KEY_INSPECTOR, PHOTO_FRAME,
     USB_STORAGE, CODEC_HDR, NET_TRAFFIC, NOTIF_DND, CLOCK_NTP, PIP_ENABLER,
-    TASK_MANAGER, CEC_WAKE, SCREEN_CALIBRATION, DNS_BENCHMARK, LAN_SERVERS, APP_MIGRATOR
+    TASK_MANAGER, CEC_WAKE, SCREEN_CALIBRATION, DNS_BENCHMARK, LAN_SERVERS, APP_MIGRATOR,
+    CAPTION_STYLE, AUDIO_SYNC_EQ, TV_DOWNLOADER, JUNK_SWEEPER
 }
 
 internal enum class NoticeTone { INFO, WORKING, SUCCESS, ERROR }
@@ -609,7 +610,8 @@ class BridgeActivity : Activity() {
                     Panel.USB_STORAGE, Panel.CODEC_HDR, Panel.NET_TRAFFIC,
                     Panel.NOTIF_DND, Panel.CLOCK_NTP, Panel.PIP_ENABLER,
                     Panel.TASK_MANAGER, Panel.CEC_WAKE, Panel.SCREEN_CALIBRATION,
-                    Panel.DNS_BENCHMARK, Panel.LAN_SERVERS, Panel.APP_MIGRATOR
+                    Panel.DNS_BENCHMARK, Panel.LAN_SERVERS, Panel.APP_MIGRATOR,
+                    Panel.CAPTION_STYLE, Panel.AUDIO_SYNC_EQ, Panel.TV_DOWNLOADER, Panel.JUNK_SWEEPER
                 )) {
                     getString(R.string.action_back)
                 } else {
@@ -719,6 +721,10 @@ class BridgeActivity : Activity() {
             Panel.DNS_BENCHMARK -> dnsBenchmarkPage()
             Panel.LAN_SERVERS -> lanMediaServerPage()
             Panel.APP_MIGRATOR -> appProfileMigratorPage()
+            Panel.CAPTION_STYLE -> captionStylePage()
+            Panel.AUDIO_SYNC_EQ -> audioSyncAndEqPage()
+            Panel.TV_DOWNLOADER -> directTvDownloaderPage()
+            Panel.JUNK_SWEEPER -> junkSweeperPage()
         }
     }
 
@@ -961,6 +967,13 @@ class BridgeActivity : Activity() {
                 pendingLaunchPackage = null
                 tvTask({ openApp(queuedPkg) }) {
                     report("Opened ${displayName(queuedPkg)} on TV.", NoticeTone.SUCCESS)
+                }
+            } else {
+                val startupCfg = loadStartupAutoLaunchConfig(connected.serial)
+                if (startupCfg.isActive && startupCfg.runOnEveryConnect) {
+                    scope.launch(Dispatchers.IO) {
+                        runCatching { connected.executeStartupAutoLaunch(startupCfg) }
+                    }
                 }
             }
         }

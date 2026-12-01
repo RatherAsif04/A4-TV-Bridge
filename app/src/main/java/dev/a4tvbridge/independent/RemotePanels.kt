@@ -527,10 +527,13 @@ internal fun BridgeActivity.remote() {
             textField.setSelection(selectedText.length)
         }
     }
+    val scanTvPill = remoteToolPill("Scan TV", "Read TV Screen QR codes, URLs & 6–8 char activation codes", accentBright) {
+        showTvScreenActivationSheet()
+    }
     val hdmiPill = remoteToolPill("HDMI", "Switch TV HDMI input", green) {
         showHdmiInputSwitcherSheet()
     }
-    listOf(pasteClipPill, pullClipPill, voicePill, snippetsPill, hdmiPill).forEachIndexed { idx, pill ->
+    listOf(pasteClipPill, pullClipPill, voicePill, snippetsPill, scanTvPill, hdmiPill).forEachIndexed { idx, pill ->
         remoteToolsRow.addView(pill, LinearLayout.LayoutParams(0, px(38), 1f).apply {
             if (idx > 0) marginStart = px(5)
         })
@@ -728,7 +731,10 @@ internal fun BridgeActivity.remote() {
         sendRemoteKey(171)
         report("Sent Picture-in-Picture (KEYCODE_WINDOW) to TV.", NoticeTone.SUCCESS)
     }
-    listOf(mouseBtn, gamepadBtn, channelsBtn, pipBtn).forEachIndexed { idx, btn ->
+    val familyBtn = extraModeBtn("Family", "Open Simple Big-Button Family & Guest Remote Mode", orange) {
+        showSimpleFamilyRemoteSheet { sendRemoteKey(it) }
+    }
+    listOf(mouseBtn, gamepadBtn, channelsBtn, pipBtn, familyBtn).forEachIndexed { idx, btn ->
         extraModesStrip.addView(btn, LinearLayout.LayoutParams(0, px(42), 1f).apply {
             if (idx > 0) marginStart = px(6)
         })

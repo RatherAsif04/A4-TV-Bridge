@@ -413,6 +413,60 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             SearchResultKind.TOOL, Mark.KEY, onRun = go(requiresTv = false) { showQuickSnippetsSheet() }
         ),
         GlobalSearchItem(
+            "tool_tv_screen_qr", "Scan TV Screen (QR, URL & Activation Code Reader)",
+            "Capture TV screen to decode QR codes, URLs & 6–8 character login/activation codes",
+            "scan tv screen qr code barcode activation code url login pair sign in",
+            SearchResultKind.TOOL, Mark.CAMERA, onRun = go { showTvScreenActivationSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_bt_battery", "Bluetooth Remote & Accessory Battery Monitor",
+            "Check live battery percentage for paired TV remotes, game controllers & earbuds",
+            "bluetooth battery level remote controller gamepad headphones earbuds percentage low battery",
+            SearchResultKind.TOOL, Mark.BLUETOOTH, onRun = go { showBluetoothBatterySheet() }
+        ),
+        GlobalSearchItem(
+            "tool_caption_style", "TV Subtitle & Closed Caption Style Customizer",
+            "Customize TV subtitle font scale (50%–200%), Yellow-on-Black, edge drop-shadow & opacity",
+            "subtitles closed captions cc font size scale yellow black style contrast accessibility",
+            SearchResultKind.TOOL, Mark.DISPLAY, onRun = go { show(Panel.CAPTION_STYLE) }
+        ),
+        GlobalSearchItem(
+            "tool_audio_sync_eq", "HDMI / Bluetooth Audio Lip-Sync & Dialog Enhancer EQ",
+            "Adjust TV audio delay (-200ms to +500ms), run flash/beep sync test & apply Dialog/Cinema EQ",
+            "audio delay lip sync offset latency equalizer eq surround dialog enhancer bass night earc",
+            SearchResultKind.TOOL, Mark.HEADPHONES, onRun = go { show(Panel.AUDIO_SYNC_EQ) }
+        ),
+        GlobalSearchItem(
+            "tool_hidden_menus", "Hidden TV System Menus & Native Settings Deep-Linker",
+            "Open hidden native Android TV settings panels blocked by stock Google/Fire TV launchers",
+            "hidden settings native menu developer options accessibility apps display sound about",
+            SearchResultKind.TOOL, Mark.SETTINGS, onRun = go { showHiddenTvMenusSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_tv_downloader", "Direct TV-Side URL & APK Downloader",
+            "Download APKs & media files directly onto TV from URLs without double Wi-Fi hop",
+            "direct downloader url wget curl apk download sideload install tv storage",
+            SearchResultKind.TOOL, Mark.DOWNLOAD, onRun = go { show(Panel.TV_DOWNLOADER) }
+        ),
+        GlobalSearchItem(
+            "tool_junk_sweeper", "Orphaned .APK, Temp File & Thumbnail Junk Sweeper",
+            "Scan and delete leftover .apk installers, thumbnail caches & partial downloads on TV",
+            "junk sweeper cleaner orphaned apk temp files thumbnails trash free disk storage",
+            SearchResultKind.TOOL, Mark.CLEAN, onRun = go { show(Panel.JUNK_SWEEPER) }
+        ),
+        GlobalSearchItem(
+            "tool_startup_target", "Startup / Boot Auto-Launch Target (\"Always Wake Into…\")",
+            "Automatically launch SmartTube, Jellyfin, Kodi or HDMI 1–4 when waking or connecting to TV",
+            "startup boot wake auto launch target always open app hdmi default home",
+            SearchResultKind.TOOL, Mark.POWER, onRun = go { showStartupAutoLaunchSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_family_remote", "Simple Family / Guest Remote Mode (Big-Button View)",
+            "High-contrast XL remote with Power, Volume, D-Pad & 4 favorite app tiles",
+            "simple family guest senior kids big button xl remote easy view",
+            SearchResultKind.TOOL, Mark.REMOTE, onRun = go { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } }
+        ),
+        GlobalSearchItem(
             "tool_guide", "ADB Debugging Setup Guide",
             "4-step guide for Google TV, Android TV, Fire TV & Xiaomi",
             "adb guide help setup debugging pair",
