@@ -41,7 +41,7 @@ import kotlinx.coroutines.withContext
 internal enum class Panel {
     DASHBOARD, LIBRARY, APPS, FILES, SHELL, CARE, CLEAN, CHECK, RESTORE, BACKUP, SPACE, SEND,
     REMOTE, MIRROR, INFO, INSTALL, APPEARANCE, HOME, ADB_GUIDE, SCANNER,
-    DISPLAY, ROUTINES, LOGCAT
+    DISPLAY, ROUTINES, LOGCAT, USAGE
 }
 
 internal enum class NoticeTone { INFO, WORKING, SUCCESS, ERROR }
@@ -549,7 +549,7 @@ class BridgeActivity : Activity() {
                 addHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
             }
             else -> {
-                val label = if (page in setOf(Panel.FILES, Panel.REMOTE, Panel.INSTALL, Panel.SEND, Panel.BACKUP, Panel.DISPLAY, Panel.ROUTINES, Panel.LOGCAT)) {
+                val label = if (page in setOf(Panel.FILES, Panel.REMOTE, Panel.INSTALL, Panel.SEND, Panel.BACKUP, Panel.DISPLAY, Panel.ROUTINES, Panel.LOGCAT, Panel.USAGE)) {
                     getString(R.string.action_back)
                 } else {
                     "My TV"
@@ -634,6 +634,7 @@ class BridgeActivity : Activity() {
             Panel.DISPLAY -> displayScreensaverPage()
             Panel.ROUTINES -> routinesPage()
             Panel.LOGCAT -> logcatPage()
+            Panel.USAGE -> appUsagePage()
         }
     }
 

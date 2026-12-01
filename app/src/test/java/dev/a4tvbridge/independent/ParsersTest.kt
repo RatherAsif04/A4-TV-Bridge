@@ -117,7 +117,7 @@ class ParsersTest {
             uids
         )
         assertEquals(1, netstats.size)
-        assertEquals("Youtube", netstats[0].label)
+        assertEquals("YouTube", netstats[0].label)
         assertEquals(10000L, netstats[0].totalBytes)
     }
 

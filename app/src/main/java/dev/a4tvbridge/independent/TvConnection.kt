@@ -851,6 +851,20 @@ internal class TvConnection private constructor(
         return parseStorageBreakdown(raw)
     }
 
+    fun readAppUsageStats(
+        window: UsageWindow,
+        userPackages: Set<String> = emptySet(),
+        installedPackages: Set<String> = emptySet()
+    ): TvUsageSnapshot {
+        val raw = command("""
+            echo __stats
+            dumpsys usagestats 2>/dev/null | grep -E '^user=|In-memory (daily|weekly|monthly|yearly) stats|timeRange=|package=.*(totalTime|totalTimeUsed)' | head -n 900 || true
+            echo __events
+            dumpsys usagestats 2>/dev/null | grep -E 'type=(MOVE_TO_FOREGROUND|ACTIVITY_RESUMED)' | tail -n 300 || true
+        """.trimIndent()).text
+        return parseUsageStatsOutput(raw, window, userPackages, installedPackages)
+    }
+
     override fun close() = client.close()
 
     companion object {

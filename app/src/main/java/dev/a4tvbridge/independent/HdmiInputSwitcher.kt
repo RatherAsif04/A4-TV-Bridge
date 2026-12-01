@@ -125,7 +125,7 @@ internal fun BridgeActivity.showHdmiInputSwitcherSheet(onPickForRoutine: ((TvHdm
 
         attachSheetBody(frame, body)
         frame.addView(button(getString(R.string.action_close)) { popup.dismiss() },
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { topMargin = px(4) })
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { topMargin = px(10) })
 
         tvTask({ readHdmiInputs() }) { inputs ->
             listHost.removeAllViews()
@@ -139,6 +139,7 @@ internal fun BridgeActivity.showHdmiInputSwitcherSheet(onPickForRoutine: ((TvHdm
                     setLineSpacing(px(3).toFloat(), 1f)
                     setPadding(px(14), px(12), px(14), px(12))
                 })
+                frame.requestLayout()
                 return@tvTask
             }
 

@@ -83,7 +83,7 @@ internal fun BridgeActivity.tile(tile: Tile): View = row().apply {
     val padV = px(if (compactWidth) 10 else 12)
     setPadding(padH, padV, padH, padV)
     val iconColor = when (tile.icon) {
-        Mark.REMOTE, Mark.SHELL, Mark.VIDEO, Mark.SHIELD, Mark.SPARK, Mark.MUSIC -> purple
+        Mark.REMOTE, Mark.SHELL, Mark.VIDEO, Mark.SHIELD, Mark.SPARK, Mark.MUSIC, Mark.CHART -> purple
         Mark.FOLDER, Mark.UPLOAD, Mark.HOME, Mark.TIMER, Mark.POWER, Mark.WAKE -> orange
         Mark.CHECK, Mark.RESTORE, Mark.DISPLAY, Mark.HDMI -> green
         Mark.BUG -> rose
@@ -162,7 +162,7 @@ internal fun BridgeActivity.dock(current: Panel, control: () -> Unit): View {
         DockTab(getString(R.string.nav_shell), "ADB Shell / Terminal", Mark.SHELL, Panel.SHELL)
     )
     val appsGroup = setOf(Panel.LIBRARY, Panel.APPS, Panel.FILES, Panel.INSTALL, Panel.SEND)
-    val careGroup = setOf(Panel.CARE, Panel.CLEAN, Panel.CHECK, Panel.RESTORE, Panel.BACKUP, Panel.SPACE, Panel.INFO, Panel.HOME)
+    val careGroup = setOf(Panel.CARE, Panel.CLEAN, Panel.CHECK, Panel.RESTORE, Panel.BACKUP, Panel.SPACE, Panel.INFO, Panel.HOME, Panel.USAGE)
     val selected = when (current) {
         in appsGroup -> Panel.APPS
         in careGroup -> Panel.CARE
@@ -221,18 +221,86 @@ internal fun BridgeActivity.dock(current: Panel, control: () -> Unit): View {
     }
 }
 
+internal class BottomSheetLayout(context: android.content.Context) : LinearLayout(context) {
+    var scrollChild: View? = null
+    var maxHeightProvider: () -> Int = { (resources.displayMetrics.heightPixels * 0.85f).toInt() }
+
+    init {
+        orientation = VERTICAL
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val maxH = maxHeightProvider().coerceAtLeast(1)
+        val specMode = MeasureSpec.getMode(heightMeasureSpec)
+        val specSize = MeasureSpec.getSize(heightMeasureSpec)
+        val cappedMax = if (specMode == MeasureSpec.UNSPECIFIED) maxH else minOf(maxH, specSize)
+        val scroller = scrollChild
+        if (scroller == null || scroller.parent !== this || scroller.visibility == GONE) {
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cappedMax, MeasureSpec.AT_MOST))
+            return
+        }
+
+        val widthSize = MeasureSpec.getSize(widthMeasureSpec)
+        val availWidth = (widthSize - paddingLeft - paddingRight).coerceAtLeast(0)
+        val scrollerLp = scroller.layoutParams as LayoutParams
+        val scrollerWidthSpec = getChildMeasureSpec(
+            widthMeasureSpec,
+            paddingLeft + paddingRight + scrollerLp.leftMargin + scrollerLp.rightMargin,
+            scrollerLp.width
+        )
+
+        // 1. Always measure handle, header, and footer buttons at their FULL natural height first
+        var fixedHeight = paddingTop + paddingBottom
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (child === scroller || child.visibility == GONE) continue
+            val lp = child.layoutParams as LayoutParams
+            val cWidthSpec = getChildMeasureSpec(
+                widthMeasureSpec,
+                paddingLeft + paddingRight + lp.leftMargin + lp.rightMargin,
+                lp.width
+            )
+            val cHeightSpec = if (lp.height >= 0) {
+                MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY)
+            } else {
+                MeasureSpec.makeMeasureSpec(cappedMax, MeasureSpec.AT_MOST)
+            }
+            child.measure(cWidthSpec, cHeightSpec)
+            fixedHeight += child.measuredHeight + lp.topMargin + lp.bottomMargin
+        }
+
+        // 2. Cap the scrollable body strictly to remaining height so footer buttons can NEVER clip
+        val scrollerMargins = scrollerLp.topMargin + scrollerLp.bottomMargin
+        val maxScrollerHeight = (cappedMax - fixedHeight - scrollerMargins).coerceAtLeast(0)
+        scroller.measure(
+            scrollerWidthSpec,
+            MeasureSpec.makeMeasureSpec(maxScrollerHeight, MeasureSpec.AT_MOST)
+        )
+
+        // 3. Wrap tightly when content fits; stop cleanly at cappedMax when scrolling is needed
+        val desiredHeight = (fixedHeight + scroller.measuredHeight + scrollerMargins).coerceAtMost(cappedMax)
+        val finalWidth = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) {
+            widthSize
+        } else {
+            resolveSize(availWidth + paddingLeft + paddingRight, widthMeasureSpec)
+        }
+        setMeasuredDimension(finalWidth, desiredHeight)
+    }
+}
+
 internal fun BridgeActivity.showSheet(
     title: String,
     closeIcon: Boolean = true,
     icon: Mark? = null,
     populate: (Dialog, LinearLayout) -> Unit
 ) {
-    val popup = Dialog(this, dialogTheme)
+    val sheetTheme = if (dark) R.style.BridgeSheetDark else R.style.BridgeSheetLight
+    val popup = Dialog(this, sheetTheme)
     popup.requestWindowFeature(Window.FEATURE_NO_TITLE)
     val compactViewport = resources.configuration.screenHeightDp < 700
     val topPad = px(if (compactViewport) 12 else 16)
     val bottomPad = px(if (compactViewport) 16 else 22)
-    val sheet = column().apply {
+    val sheet = BottomSheetLayout(this).apply {
         val r = px(22).toFloat()
         background = GradientDrawable().apply {
             setColor(field)
@@ -240,9 +308,36 @@ internal fun BridgeActivity.showSheet(
             if (dark) setStroke(px(1), edge)
         }
         setPadding(px(20), topPad, px(20), bottomPad)
+        maxHeightProvider = {
+            val dm = resources.displayMetrics
+            val visibleRect = android.graphics.Rect()
+            popup.window?.decorView?.getWindowVisibleDisplayFrame(visibleRect)
+            val rootInsets = androidx.core.view.ViewCompat.getRootWindowInsets(this)
+                ?: androidx.core.view.ViewCompat.getRootWindowInsets(this@showSheet.window.decorView)
+            val statusInset = rootInsets?.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars())?.top ?: 0
+            val navInset = rootInsets?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+            val imeInset = rootInsets?.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())?.bottom ?: 0
+            val visibleH = visibleRect.height()
+            val usableScreenH = if (visibleH > px(200) && visibleH <= dm.heightPixels) {
+                (visibleH - px(12)).coerceAtLeast(px(240))
+            } else {
+                (dm.heightPixels - statusInset - maxOf(navInset, imeInset) - px(12)).coerceAtLeast(px(240))
+            }
+            val ratio = dm.heightPixels.toFloat() / dm.widthPixels.coerceAtLeast(1).toFloat()
+            val maxSheetFraction = when {
+                ratio < 1.85f -> 0.88f
+                ratio < 2.05f -> 0.85f
+                else -> 0.82f
+            }
+            (usableScreenH * maxSheetFraction).toInt().coerceAtMost(usableScreenH)
+        }
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
             val nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
-            view.setPadding(px(20), topPad, px(20), bottomPad + nav.bottom)
+            val nextBottom = bottomPad + nav.bottom
+            if (view.paddingBottom != nextBottom) {
+                view.setPadding(px(20), topPad, px(20), nextBottom)
+                view.requestLayout()
+            }
             insets
         }
         val handle = View(this@showSheet).apply { background = card(dim, 5, false) }
@@ -281,8 +376,10 @@ internal fun BridgeActivity.showSheet(
     popup.show()
     popup.window?.run {
         setBackgroundDrawableResource(android.R.color.transparent)
+        decorView.setPadding(0, 0, 0, 0)
         setDimAmount(0.55f)
         addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             navigationBarColor = field
@@ -292,59 +389,21 @@ internal fun BridgeActivity.showSheet(
         val widthLimit = if (resources.configuration.screenWidthDp >= 680) px(600) else BridgeActivity.MATCH
         setLayout(widthLimit, BridgeActivity.WRAP)
     }
+    androidx.core.view.ViewCompat.requestApplyInsets(sheet)
 }
 
 internal fun BridgeActivity.attachSheetBody(frame: LinearLayout, body: LinearLayout) {
     val scroller = android.widget.ScrollView(this).apply {
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
-        addView(body)
+        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        addView(body, FrameLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
     }
-    val initialMax = (resources.displayMetrics.heightPixels * 0.56f).toInt().coerceAtLeast(px(120))
-    val maxWidthPx = if (resources.configuration.screenWidthDp >= 680) px(560) else (resources.displayMetrics.widthPixels - px(40))
-    body.measure(
-        View.MeasureSpec.makeMeasureSpec(maxWidthPx.coerceAtLeast(1), View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-    )
-    frame.addView(
-        scroller,
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, minOf(initialMax, body.measuredHeight))
-    )
-    frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-        val dm = resources.displayMetrics
-        val screenH = dm.heightPixels
-        val screenW = dm.widthPixels
-        val ratio = screenH.toFloat() / screenW.coerceAtLeast(1).toFloat()
-        val maxSheetFraction = when {
-            ratio < 1.85f -> 0.88f
-            ratio < 2.05f -> 0.85f
-            else -> 0.82f
-        }
-        val rootInsets = androidx.core.view.ViewCompat.getRootWindowInsets(frame)
-        val statusInset = rootInsets?.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars())?.top ?: 0
-        val imeInset = rootInsets?.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())?.bottom ?: 0
-        val usableScreenH = (screenH - statusInset - imeInset).coerceAtLeast(px(260))
-        val maxSheetHeight = (usableScreenH * maxSheetFraction).toInt()
-        var nonScrollerHeight = frame.paddingTop + frame.paddingBottom
-        for (i in 0 until frame.childCount) {
-            val child = frame.getChildAt(i)
-            if (child === scroller || child.visibility == View.GONE) continue
-            val lp = child.layoutParams as? LinearLayout.LayoutParams
-            val margins = (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
-            nonScrollerHeight += child.measuredHeight + margins
-        }
-        val contentWidth = (scroller.width.takeIf { it > 0 } ?: maxWidthPx).coerceAtLeast(1)
-        body.measure(
-            View.MeasureSpec.makeMeasureSpec(contentWidth, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        val availableForScroll = (maxSheetHeight - nonScrollerHeight).coerceAtLeast(px(96))
-        val targetHeight = minOf(body.measuredHeight, availableForScroll)
-        val params = scroller.layoutParams as LinearLayout.LayoutParams
-        if (kotlin.math.abs(params.height - targetHeight) > 2) {
-            params.height = targetHeight
-            scroller.layoutParams = params
-        }
+    if (frame is BottomSheetLayout) {
+        frame.scrollChild = scroller
+        frame.addView(scroller, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+    } else {
+        frame.addView(scroller, LinearLayout.LayoutParams(BridgeActivity.MATCH, 0, 1f))
     }
 }
 

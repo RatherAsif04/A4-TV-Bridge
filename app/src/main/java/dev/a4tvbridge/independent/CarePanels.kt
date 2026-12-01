@@ -142,6 +142,7 @@ internal fun BridgeActivity.care() {
         "Auto-pause & sleep TV on a countdown"
     }
     tiles(content, 1,
+        Tile("App Usage Dashboard", Mark.CHART, "Interactive screen time & launch frequency charts") { show(Panel.USAGE) },
         Tile("Power Menu", Mark.POWER, "Sleep, Wake, Restart, Power Off, Recovery & Wake-on-LAN") { showPowerMenuSheet() },
         Tile("HDMI Input Switcher", Mark.HDMI, "Jump straight to HDMI 1 / 2 / 3 / eARC ports") { showHdmiInputSwitcherSheet() },
         Tile("Screensaver & Display", Mark.DISPLAY, "Aerial Views switcher, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },

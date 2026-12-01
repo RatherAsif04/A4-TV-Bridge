@@ -912,7 +912,23 @@ internal fun BridgeActivity.commitBatchUninstallNow(
     }
 }
 
+private val KNOWN_TV_APP_NAMES = mapOf(
+    "com.google.android.youtube.tv" to "YouTube",
+    "com.google.android.youtube.tvmusic" to "YouTube Music",
+    "com.google.android.youtube.tvkids" to "YouTube Kids",
+    "com.netflix.ninja" to "Netflix",
+    "com.amazon.amazonvideo.livingroom" to "Prime Video",
+    "com.disney.disneyplus" to "Disney+",
+    "com.spotify.tv.android" to "Spotify",
+    "com.plexapp.android" to "Plex",
+    "org.xbmc.kodi" to "Kodi",
+    "com.hbo.hbonow" to "Max",
+    "com.wbd.stream" to "Max",
+    "com.apple.atve.androidtv.appletv" to "Apple TV"
+)
+
 internal fun displayName(id: String): String {
+    KNOWN_TV_APP_NAMES[id.lowercase()]?.let { return it }
     ReleaseApp.entries.firstOrNull { it.packageName.equals(id, ignoreCase = true) }?.let { return it.title }
     val segment = id.split('.').lastOrNull { it !in setOf("tv", "androidtv", "app", "leanback") }.orEmpty()
     val cleaned = segment.replace('_', ' ').replace('-', ' ').trim()

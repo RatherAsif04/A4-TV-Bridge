@@ -392,6 +392,151 @@ class NewFeaturesTest {
         assertEquals("LocalSend", displayName("org.localsend.localsend_app"))
     }
 
+    @Test
+    fun bottomSheetLayoutPreservesFullFooterHeightWhenBodyOverflowsOrGrows() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val sheet = BottomSheetLayout(app).apply {
+                setPadding(20, 16, 20, 22)
+                maxHeightProvider = { 420 }
+            }
+            val header = View(app)
+            sheet.addView(header, android.widget.LinearLayout.LayoutParams(BridgeActivity.MATCH, 56))
+
+            val body = app.column()
+            body.addView(View(app), android.widget.LinearLayout.LayoutParams(BridgeActivity.MATCH, 600))
+            app.attachSheetBody(sheet, body)
+
+            val footerRow = app.row()
+            val cancelBtn = app.button("Cancel") {}
+            val saveBtn = app.button("Save Routine", emphasis = true) {}
+            footerRow.addView(cancelBtn, android.widget.LinearLayout.LayoutParams(0, 50, 1f))
+            footerRow.addView(saveBtn, android.widget.LinearLayout.LayoutParams(0, 50, 1.35f))
+            sheet.addView(footerRow, android.widget.LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                topMargin = 10
+            })
+
+            val wSpec = View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY)
+            val hSpec = View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST)
+            sheet.measure(wSpec, hSpec)
+            sheet.layout(0, 0, sheet.measuredWidth, sheet.measuredHeight)
+
+            assertEquals(420, sheet.measuredHeight)
+            assertEquals(50, footerRow.measuredHeight)
+            assertEquals(50, saveBtn.measuredHeight)
+            assertTrue("Footer must stay completely inside bottom padding", footerRow.bottom <= sheet.measuredHeight - sheet.paddingBottom)
+
+            // Simulate dynamic body growth (e.g. HDMI scan results or adding routine steps)
+            body.addView(View(app), android.widget.LinearLayout.LayoutParams(BridgeActivity.MATCH, 300))
+            sheet.measure(wSpec, hSpec)
+            sheet.layout(0, 0, sheet.measuredWidth, sheet.measuredHeight)
+
+            assertEquals(50, footerRow.measuredHeight)
+            assertTrue(footerRow.bottom <= sheet.measuredHeight - sheet.paddingBottom)
+        }
+    }
+
+    @Test
+    fun parsesUsageStatsAcrossAndroidTvVersionsAndFormatsMetrics() {
+        val sampleAndroid9AndModern = """
+            __stats
+            user=0
+              In-memory daily stats
+              timeRange="11/29/2026, 11:00 PM – 11/30/2026, 11:15 PM"
+                packages
+                  package=com.google.android.youtube.tv totalTime="1:24:15" lastTime="11/30/2026, 10:55 PM"
+                  package=org.jellyfin.androidtv totalTime="45:12" lastTime="11/30/2026, 9:30 PM" appLaunchCount=4
+                  package=android totalTime="05:00" appLaunchCount=2
+              In-memory weekly stats
+              timeRange="11/23/2026 – 11/30/2026"
+                packages
+                  package=com.netflix.ninja totalTimeUsed="1d 02:30:00" lastTimeUsed="11/30/2026, 8:00 PM" appLaunchCount=18
+                  package=org.smarttube.stable totalTimeUsed=300000 appLaunchCount=6
+            __events
+            time="11/30/2026, 10:00 PM" type=MOVE_TO_FOREGROUND package=com.google.android.youtube.tv
+            time="11/30/2026, 10:20 PM" type=ACTIVITY_RESUMED package=com.google.android.youtube.tv
+            time="11/30/2026, 10:50 PM" type=MOVE_TO_FOREGROUND package=com.google.android.youtube.tv
+        """.trimIndent()
+
+        val userPkgs = setOf("org.jellyfin.androidtv", "org.smarttube.stable")
+        val daily = parseUsageStatsOutput(sampleAndroid9AndModern, UsageWindow.DAILY, userPackages = userPkgs)
+        assertEquals("11/29/2026, 11:00 PM – 11/30/2026, 11:15 PM", daily.timeRangeLabel)
+        // Noise package `android` filtered out
+        assertEquals(2, daily.entries.size)
+        assertEquals("com.google.android.youtube.tv", daily.entries[0].packageName)
+        assertEquals(5_055_000L, daily.entries[0].totalTimeMs)
+        // Fallback counted 3 foreground events when appLaunchCount was absent on Android TV 9
+        assertEquals(3, daily.entries[0].launchCount)
+        assertFalse(daily.entries[0].isUserApp)
+
+        assertEquals("org.jellyfin.androidtv", daily.entries[1].packageName)
+        assertEquals(2_712_000L, daily.entries[1].totalTimeMs)
+        assertEquals(4, daily.entries[1].launchCount)
+        assertTrue(daily.entries[1].isUserApp)
+
+        val weekly = parseUsageStatsOutput(sampleAndroid9AndModern, UsageWindow.WEEKLY, userPackages = userPkgs)
+        assertEquals(2, weekly.entries.size)
+        assertEquals("com.netflix.ninja", weekly.entries[0].packageName)
+        assertEquals(95_400_000L, weekly.entries[0].totalTimeMs)
+        assertEquals(18, weekly.entries[0].launchCount)
+        assertEquals("org.smarttube.stable", weekly.entries[1].packageName)
+        assertEquals(300_000L, weekly.entries[1].totalTimeMs)
+        assertEquals(6, weekly.entries[1].launchCount)
+
+        assertEquals("1h 24m", formatUsageDuration(5_055_000L))
+        assertEquals("45m", formatUsageDuration(2_712_000L))
+        assertEquals("5m", formatUsageDuration(300_000L))
+        assertEquals("42s", formatUsageDuration(42_000L))
+        assertEquals("65%", formatUsageShare(650L, 1000L))
+        assertEquals(10.0, niceAxisUpperBound(8.2), 0.001)
+
+        val report = buildUsageShareReport("Living Room TV", daily, daily.entries)
+        assertTrue(report.contains("Living Room TV"))
+        assertTrue(report.contains("YouTube"))
+        assertTrue(report.contains("Jellyfin"))
+    }
+
+    @Test
+    fun rendersInteractiveUsageChartsWithoutCrash() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val sampleEntries = listOf(
+                AppUsageEntry("org.jellyfin.androidtv", 5_400_000L, 6, "Today", isUserApp = true),
+                AppUsageEntry("org.smarttube.stable", 3_600_000L, 14, "Today", isUserApp = true),
+                AppUsageEntry("com.limelight", 1_800_000L, 3, "Yesterday", isUserApp = true)
+            )
+            val palette = app.usagePalette()
+            val data = sampleEntries.mapIndexed { idx, e ->
+                UsageChartDatum(e.packageName, displayName(e.packageName), e.totalTimeMs, formatUsageDuration(e.totalTimeMs), palette[idx], e)
+            }
+            val colorMap = sampleEntries.mapIndexed { idx, e -> e.packageName to palette[idx] }.toMap()
+
+            val bitmap = android.graphics.Bitmap.createBitmap(400, 300, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+
+            val donut = UsageDonutChartView(app)
+            donut.setData(data, sampleEntries[0].packageName, "Screen Time", "3h", 10_800_000L)
+            donut.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+            donut.layout(0, 0, 360, 200)
+            donut.draw(canvas)
+
+            val bar = UsageRankedBarChartView(app)
+            bar.setData(data, sampleEntries[1].packageName) { "${(it / 60_000.0).toInt()}m" }
+            bar.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+            bar.layout(0, 0, bar.measuredWidth, bar.measuredHeight)
+            assertTrue(bar.measuredHeight > 0)
+            bar.draw(canvas)
+
+            val scatter = UsageScatterChartView(app)
+            scatter.setData(sampleEntries, colorMap, sampleEntries[0].packageName)
+            scatter.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(220, View.MeasureSpec.EXACTLY))
+            scatter.layout(0, 0, 360, 220)
+            scatter.draw(canvas)
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

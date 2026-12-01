@@ -335,8 +335,9 @@ internal fun BridgeActivity.routinesPage() {
 internal fun BridgeActivity.showCreateRoutineSheet() {
     showSheet("Create TV Routine") { popup, frame ->
         val body = column()
-        val nameInput = input("Routine name (e.g. Sports HDMI, Bedtime)").apply {
+        val nameInput = input("e.g. Sports HDMI, Bedtime").apply {
             setSingleLine()
+            textSize = 14f
             background = inputBackground(surfaceElevated, 14)
             setPadding(px(14), px(12), px(14), px(12))
             contentDescription = "Routine name"
@@ -485,6 +486,6 @@ internal fun BridgeActivity.showCreateRoutineSheet() {
             report("Saved routine \"$routineName\".", NoticeTone.SUCCESS)
             refresh()
         }, LinearLayout.LayoutParams(0, px(50), 1.35f).apply { marginStart = px(10) })
-        frame.addView(btnRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4) })
+        frame.addView(btnRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(10) })
     }
 }

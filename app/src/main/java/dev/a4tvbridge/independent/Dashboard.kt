@@ -334,6 +334,16 @@ internal fun BridgeActivity.dashboard() {
     // 3b. ONE-TAP TV ROUTINES STRIP
     addDashboardRoutinesStrip()
 
+    // 3c. TV APP USAGE ANALYTICS HIGHLIGHT
+    content.addView(sectionLabel("TV app usage", "Open Charts") { show(Panel.USAGE) },
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
+    tiles(content, 1,
+        Tile("App Usage Dashboard", Mark.CHART, "Interactive screen time, launch frequency & scatter charts") {
+            show(Panel.USAGE)
+        },
+        gap = 12
+    )
+
     // 4. MORE TOOLS (grouped hairline list card)
     content.addView(sectionLabel("More tools"),
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(2); bottomMargin = px(8) })
@@ -350,6 +360,7 @@ internal fun BridgeActivity.dashboard() {
         "Auto-pause & sleep TV with +15m notification"
     }
     val moreItems = listOf(
+        Triple("App Usage Dashboard", "Interactive charts for screen time & app launch frequency") { show(Panel.USAGE) },
         Triple("Power Menu", "Sleep, Wake, Restart, Power Off, Recovery & Wake-on-LAN") { showPowerMenuSheet() },
         Triple("HDMI Input Switcher", "Jump directly to HDMI 1 / 2 / 3 / eARC ports") { showHdmiInputSwitcherSheet() },
         Triple("Open Link on TV", "Send YouTube (SmartTube) or web URLs straight to TV") { openLinkOnTvSheet() },
