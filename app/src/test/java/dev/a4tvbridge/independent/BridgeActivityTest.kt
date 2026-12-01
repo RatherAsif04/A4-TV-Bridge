@@ -331,6 +331,9 @@ class BridgeActivityTest {
                     ReleaseApp.MOONLIGHT -> "12.1"
                     ReleaseApp.NOVA_PLAYER -> "6.2.80"
                     ReleaseApp.VLC -> "3.6.5"
+                    ReleaseApp.KODI -> "21.1"
+                    ReleaseApp.FLAUNCHER -> "0.18.0"
+                    ReleaseApp.TUBULAR -> "0.27.2"
                     ReleaseApp.LOCALSEND -> "1.17.0"
                 }
             }

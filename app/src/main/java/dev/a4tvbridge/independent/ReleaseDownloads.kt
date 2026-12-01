@@ -20,6 +20,9 @@ internal enum class ReleaseApp(
     MOONLIGHT("Moonlight", "moonlight-stream/moonlight-android", "com.limelight", "Open-source PC game streaming for TV (Sunshine / GameStream)"),
     NOVA_PLAYER("Nova Video Player", "nova-video-player/aos-AVP", "org.courville.nova", "Open-source local, SMB & NAS 4K video player"),
     VLC("VLC Player", "videolan/vlc-android", "org.videolan.vlc", "Open-source all-format 4K video, audio, SMB & UPnP player"),
+    KODI("Kodi", "xbmc/xbmc", "org.xbmc.kodi", "Open-source home theater, local/NAS media center & PVR"),
+    FLAUNCHER("FLauncher", "flauncher/flauncher", "me.efesser.flauncher", "Lightweight open-source ad-free Android TV launcher"),
+    TUBULAR("Tubular", "polymorphicshade/Tubular", "org.polymorphicshade.tubular", "Ad-free YouTube client with SponsorBlock & ReturnYouTubeDislike"),
     LOCALSEND("LocalSend", "localsend/localsend", "org.localsend.localsend_app", "Private LAN file sharing between phone, PC & TV"),
 }
 
@@ -93,6 +96,43 @@ internal fun pickOfficialReleaseAsset(
             ?: stable.firstOrNull { it.name.startsWith("VLC-Android-", true) }
             ?: stable.firstOrNull()
     }
+    ReleaseApp.KODI -> {
+        val stable = files.filter { asset ->
+            val lower = asset.name.lowercase()
+            lower.endsWith(".apk") && !lower.contains("debug") && !lower.contains("unsigned")
+        }
+        val preferredAbis = (abis + listOf("arm64-v8a", "armeabi-v7a", "x86", "universal")).distinct()
+        preferredAbis.firstNotNullOfOrNull { abi ->
+            stable.firstOrNull { it.name.contains(abi, true) }
+        }
+            ?: stable.firstOrNull { it.name.startsWith("kodi-", true) }
+            ?: stable.firstOrNull()
+    }
+    ReleaseApp.FLAUNCHER -> {
+        val stable = files.filter { asset ->
+            val lower = asset.name.lowercase()
+            lower.endsWith(".apk") && !lower.contains("debug") && !lower.contains("unsigned")
+        }
+        val preferredAbis = (abis + listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "universal")).distinct()
+        preferredAbis.firstNotNullOfOrNull { abi ->
+            stable.firstOrNull { it.name.contains(abi, true) }
+        }
+            ?: stable.firstOrNull { it.name.contains("universal", true) }
+            ?: stable.firstOrNull { it.name.contains("release", true) }
+            ?: stable.firstOrNull()
+    }
+    ReleaseApp.TUBULAR -> {
+        val stable = files.filter { asset ->
+            val lower = asset.name.lowercase()
+            lower.endsWith(".apk") && !lower.contains("debug") && !lower.contains("unsigned")
+        }
+        val preferredAbis = (abis + listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "universal")).distinct()
+        preferredAbis.firstNotNullOfOrNull { abi ->
+            stable.firstOrNull { it.name.contains(abi, true) }
+        }
+            ?: stable.firstOrNull { it.name.contains("release", true) }
+            ?: stable.firstOrNull()
+    }
     ReleaseApp.LOCALSEND -> {
         val androidApks = files.filter { asset ->
             val lower = asset.name.lowercase()
@@ -115,7 +155,34 @@ internal fun pickOfficialReleaseAsset(
 }
 
 private const val VIDEOLAN_ANDROID_BASE_URL = "https://download.videolan.org/pub/videolan/vlc-android/"
+private const val KODI_ANDROID_BASE_URL = "https://mirrors.kodi.tv/releases/android/"
 private const val MAX_APK_BYTES = 200L * 1024 * 1024
+
+internal fun parseLatestKodiAssetFromHtml(html: String, archFolder: String): OfficialReleaseAsset? {
+    val cleanArch = archFolder.trim().removeSuffix("/")
+    val apkRegex = Regex("""href=["'](kodi-(\d+\.\d+(?:\.\d+)*)-[A-Za-z0-9_.-]+\.apk)["']""", RegexOption.IGNORE_CASE)
+    val candidates = apkRegex.findAll(html).map { m ->
+        val fileName = m.groupValues[1]
+        val ver = m.groupValues[2]
+        ver to fileName
+    }.filter { (_, name) ->
+        val lower = name.lowercase()
+        !lower.contains("alpha") && !lower.contains("beta") && !lower.contains("rc") && !lower.contains("nightly")
+    }.toList()
+    if (candidates.isEmpty()) return null
+    var best = candidates.first()
+    for (cand in candidates.drop(1)) {
+        if (isNewerVersion(cand.first, best.first)) {
+            best = cand
+        }
+    }
+    val fileName = best.second
+    return OfficialReleaseAsset(
+        name = fileName,
+        downloadUrl = "$KODI_ANDROID_BASE_URL$cleanArch/$fileName",
+        size = MAX_APK_BYTES
+    )
+}
 
 internal fun parseLatestVlcVersionFromIndexHtml(html: String): String? {
     val versionRegex = Regex("""href=["'](\d+\.\d+(?:\.\d+)*)/["']""")
@@ -170,9 +237,46 @@ private fun downloadOfficialVlcRelease(context: Context, abis: List<String>): Fi
         parseSha256Checksum(rawSha)
     }.getOrNull() ?: error("Could not verify official SHA-256 checksum for ${chosen.name}.")
 
+    return downloadVerifiedMirrorApk(context, chosen, expectedDigest, ReleaseApp.VLC.packageName, "verified-vlc-")
+}
+
+private fun downloadOfficialKodiRelease(context: Context, abis: List<String>): File {
+    val archFolder = when {
+        abis.any { it.equals("arm64-v8a", true) } -> "arm64-v8a"
+        abis.any { it.equals("armeabi-v7a", true) } -> "arm"
+        abis.any { it.equals("x86", true) } -> "x86"
+        else -> "arm64-v8a"
+    }
+    val dirHtml = get(URL("$KODI_ANDROID_BASE_URL$archFolder/"), setOf("mirrors.kodi.tv")) { conn ->
+        conn.inputStream.bufferedReader().use { it.readText() }
+    }
+    val chosen = parseLatestKodiAssetFromHtml(dirHtml, archFolder)
+        ?: error("The Kodi release has no verified APK for this TV.")
+    val expectedDigest = runCatching {
+        val rawSha = get(URL("${chosen.downloadUrl}.sha256"), setOf("mirrors.kodi.tv")) { conn ->
+            conn.inputStream.bufferedReader().use { it.readText() }
+        }
+        parseSha256Checksum(rawSha)
+    }.getOrNull() ?: runCatching {
+        val rawSha = get(URL("${chosen.downloadUrl}?sha256"), setOf("mirrors.kodi.tv")) { conn ->
+            conn.inputStream.bufferedReader().use { it.readText() }
+        }
+        parseSha256Checksum(rawSha)
+    }.getOrNull() ?: error("Could not verify official SHA-256 checksum for ${chosen.name}.")
+
+    return downloadVerifiedMirrorApk(context, chosen, expectedDigest, ReleaseApp.KODI.packageName, "verified-kodi-")
+}
+
+private fun downloadVerifiedMirrorApk(
+    context: Context,
+    chosen: OfficialReleaseAsset,
+    expectedDigest: String,
+    expectedPackage: String,
+    tempPrefix: String
+): File {
     val hash = MessageDigest.getInstance("SHA-256")
     var bytes = 0L
-    val file = File.createTempFile("verified-vlc-", ".apk", context.cacheDir)
+    val file = File.createTempFile(tempPrefix, ".apk", context.cacheDir)
     try {
         get(URL(chosen.downloadUrl), trustedHosts = null) { response ->
             val contentLength = response.contentLengthLong
@@ -195,7 +299,7 @@ private fun downloadOfficialVlcRelease(context: Context, abis: List<String>): Fi
         check(bytes > 0L && digest.equals(expectedDigest, ignoreCase = true)) {
             "The release checksum did not match."
         }
-        check(context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName == ReleaseApp.VLC.packageName) {
+        check(context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName == expectedPackage) {
             "The APK has an unexpected package ID."
         }
         return file
@@ -208,6 +312,9 @@ private fun downloadOfficialVlcRelease(context: Context, abis: List<String>): Fi
 internal fun downloadOfficialRelease(context: Context, app: ReleaseApp, abis: List<String>): File {
     if (app == ReleaseApp.VLC) {
         return downloadOfficialVlcRelease(context, abis)
+    }
+    if (app == ReleaseApp.KODI) {
+        return downloadOfficialKodiRelease(context, abis)
     }
     val index = get(URL("https://api.github.com/repos/${app.repository}/releases/latest"), setOf("api.github.com")) { response ->
         response.inputStream.use { stream ->

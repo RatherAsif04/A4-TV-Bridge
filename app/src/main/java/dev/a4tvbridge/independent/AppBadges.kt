@@ -46,7 +46,9 @@ internal object AppBrandRegistry {
         "telegram" to AppBadgeStyle("TG", 0xFF0284C7.toInt()),
         "limelight" to AppBadgeStyle("ML", 0xFF0E7490.toInt()),
         "courville.nova" to AppBadgeStyle("NV", 0xFF2563EB.toInt()),
-        "localsend" to AppBadgeStyle("LS", 0xFF0D9488.toInt())
+        "localsend" to AppBadgeStyle("LS", 0xFF0D9488.toInt()),
+        "flauncher" to AppBadgeStyle("FL", 0xFF0284C7.toInt()),
+        "tubular" to AppBadgeStyle("TB", 0xFFE11D48.toInt())
     )
 
     private val palette = intArrayOf(

@@ -666,6 +666,55 @@ internal fun BridgeActivity.remote() {
     }
     content.addView(trackStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         topMargin = px(6)
+        bottomMargin = px(8)
+    })
+
+    // Extra Modes Strip: Virtual Gamepad | Channels 0–9 | PiP Window
+    val extraModesStrip = row()
+    fun extraModeBtn(
+        label: String,
+        desc: String,
+        accentColor: Int,
+        onLong: (() -> Unit)? = null,
+        onClick: () -> Unit
+    ) = text(label, 12, accentColor, bold = true).apply {
+        gravity = Gravity.CENTER
+        minHeight = px(42)
+        minimumHeight = px(42)
+        background = interactiveBackground(card(field, 12, outlined = true), radius = 12)
+        isClickable = true
+        isFocusable = true
+        contentDescription = desc
+        setOnClickListener { onClick() }
+        if (onLong != null) {
+            isLongClickable = true
+            setOnLongClickListener {
+                onLong()
+                true
+            }
+        }
+    }
+    val gamepadBtn = extraModeBtn("Gamepad", "Open Virtual Gamepad Controller", accent) {
+        showVirtualGamepadSheet { sendRemoteKey(it) }
+    }
+    val channelsBtn = extraModeBtn("Channels 0–9", "Open Live TV & IPTV Channel Keypad", green) {
+        showChannelZapperSheet { sendRemoteKey(it) }
+    }
+    val pipBtn = extraModeBtn(
+        "PiP Window",
+        "Enter Picture-in-Picture mode on TV (long press for PiP settings)",
+        purple,
+        onLong = { show(Panel.PIP_ENABLER) }
+    ) {
+        sendRemoteKey(171)
+        report("Sent Picture-in-Picture (KEYCODE_WINDOW) to TV.", NoticeTone.SUCCESS)
+    }
+    listOf(gamepadBtn, channelsBtn, pipBtn).forEachIndexed { idx, btn ->
+        extraModesStrip.addView(btn, LinearLayout.LayoutParams(0, px(42), 1f).apply {
+            if (idx > 0) marginStart = px(7)
+        })
+    }
+    content.addView(extraModesStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(10)
     })
 

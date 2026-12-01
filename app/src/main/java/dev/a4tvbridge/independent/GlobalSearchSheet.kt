@@ -150,8 +150,8 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
         ),
         GlobalSearchItem(
             "tool_install", "1-Click Verified Apps",
-            "Install SmartTube, Jellyfin, Aerial Views, Moonlight, Nova, VLC, LocalSend",
-            "install download smarttube youtube jellyfin kodi aerial views moonlight nova vlc videolan localsend",
+            "Install SmartTube, Jellyfin, Kodi, VLC, FLauncher, Tubular, Moonlight, Nova, LocalSend",
+            "install download smarttube youtube jellyfin kodi aerial views moonlight nova vlc videolan flauncher tubular newpipe localsend",
             SearchResultKind.TOOL, Mark.DOWNLOAD, onRun = go { show(Panel.INSTALL) }
         ),
         GlobalSearchItem(
@@ -287,9 +287,9 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             SearchResultKind.TOOL, Mark.SHIELD, onRun = go { show(Panel.SECURITY_AUDIT) }
         ),
         GlobalSearchItem(
-            "tool_key_inspect", "Physical Remote Button Inspector",
-            "Sniff live physical TV remote keycodes (Netflix/Prime) & add to macros",
-            "key sniffer inspector button remap scancode keycode getevent netflix physical remote",
+            "tool_key_inspect", "Physical Remote Button Remapper",
+            "Intercept Netflix/Prime/Disney+ remote buttons & remap to SmartTube, VLC or macros",
+            "key sniffer inspector button remap remapper scancode keycode getevent netflix prime physical remote",
             SearchResultKind.TOOL, Mark.KEY, onRun = go { show(Panel.KEY_INSPECTOR) }
         ),
         GlobalSearchItem(
@@ -309,6 +309,54 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             "Time-based TV routine automations with optional Wake-on-LAN",
             "schedule automation timer daily alarm cron morning bedtime routine",
             SearchResultKind.TOOL, Mark.SCHEDULE, onRun = go { show(Panel.ROUTINES) }
+        ),
+        GlobalSearchItem(
+            "tool_usb_storage", "USB Drive & External Storage Manager",
+            "Inspect connected USB flash drives/SSDs, browse files & safely eject/mount",
+            "usb flash drive external storage ssd hdd sdcard mount unmount eject exfat ntfs",
+            SearchResultKind.TOOL, Mark.STORAGE, onRun = go { show(Panel.USB_STORAGE) }
+        ),
+        GlobalSearchItem(
+            "tool_codec_hdr", "4K HDR & Audio Codec Inspector",
+            "Check Dolby Vision, HDR10+, AV1, HEVC 10-bit, Dolby Atmos & HDMI passthrough",
+            "codec hdr dolby vision hdr10+ hlg av1 hevc vp9 atmos eac3 dts surround passthrough",
+            SearchResultKind.TOOL, Mark.DISPLAY, onRun = go { show(Panel.CODEC_HDR) }
+        ),
+        GlobalSearchItem(
+            "tool_net_traffic", "Per-App Network & Bandwidth Monitor",
+            "Inspect per-app downloaded/uploaded MB & block background data in 1 tap",
+            "bandwidth traffic data usage netstats background data saver firewall block network",
+            SearchResultKind.TOOL, Mark.SPEED, onRun = go { show(Panel.NET_TRAFFIC) }
+        ),
+        GlobalSearchItem(
+            "tool_gamepad", "Virtual Gamepad Controller",
+            "Tactile D-Pad, A/B/X/Y & L1/R1/L2/R2 controller for Moonlight & TV games",
+            "gamepad controller joystick abxy triggers moonlight gaming retroarch",
+            SearchResultKind.TOOL, Mark.GAMEPAD, onRun = go { showVirtualGamepadSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_channels", "TV Channels, Tuner & IPTV Keypad",
+            "0–9 numeric keypad, CH+/CH−, Guide/EPG, Last Channel & teletext color keys",
+            "channel keypad numbers tuner ota iptv tivimate epg guide teletext",
+            SearchResultKind.TOOL, Mark.TV, onRun = go { showChannelZapperSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_notif_dnd", "TV Notifications & Toast Suppressor",
+            "Cinema Do Not Disturb mode, inspect TV notifications & block pop-up toasts",
+            "notifications dnd do not disturb toast banner pop-up silence mute cinema",
+            SearchResultKind.TOOL, Mark.SHIELD, onRun = go { show(Panel.NOTIF_DND) }
+        ),
+        GlobalSearchItem(
+            "tool_clock_ntp", "TV Clock, NTP & Timezone Fixer",
+            "Fix HTTPS/TLS certificate errors after power outage with 1-tap NTP & timezone sync",
+            "clock time ntp date timezone sync certificate ssl https drift cloudflare",
+            SearchResultKind.TOOL, Mark.TIMER, onRun = go { show(Panel.CLOCK_NTP) }
+        ),
+        GlobalSearchItem(
+            "tool_pip", "Picture-in-Picture (PiP) Enabler",
+            "Trigger floating corner video window & enable PiP across TV media apps",
+            "pip picture in picture floating window corner video background playback",
+            SearchResultKind.TOOL, Mark.VIDEO, onRun = go { show(Panel.PIP_ENABLER) }
         ),
         GlobalSearchItem(
             "tool_guide", "ADB Debugging Setup Guide",

@@ -382,13 +382,21 @@ internal fun BridgeActivity.dashboard() {
         "Auto-pause & sleep TV with +15m notification"
     }
     val moreItems = listOf(
+        Triple("Physical Remote Button Remapper", "Intercept Netflix/Prime/Disney+ buttons & remap to SmartTube, VLC or macros") { show(Panel.KEY_INSPECTOR) },
+        Triple("USB Drive & External Storage Manager", "Inspect USB flash drives/SSDs, browse files & safely eject/mount drives") { show(Panel.USB_STORAGE) },
+        Triple("4K HDR & Audio Codec Inspector", "Check Dolby Vision, HDR10+, AV1, HEVC 10-bit, Atmos & HDMI passthrough") { show(Panel.CODEC_HDR) },
+        Triple("Per-App Network & Bandwidth Monitor", "See which TV apps use bandwidth & block background data in 1 tap") { show(Panel.NET_TRAFFIC) },
+        Triple("Virtual Gamepad Controller", "Tactile D-Pad, A/B/X/Y & L1/R1/L2/R2 controller for Moonlight & TV games") { showVirtualGamepadSheet() },
+        Triple("TV Channels, Tuner & IPTV Keypad", "0–9 number pad, CH+/CH−, Guide/EPG, Last CH & Red/Green/Yellow/Blue keys") { showChannelZapperSheet() },
+        Triple("TV Notifications & Toast Suppressor", "Cinema Do Not Disturb mode, inspect TV banners & block pop-up toasts") { show(Panel.NOTIF_DND) },
+        Triple("TV Clock, NTP & Timezone Fixer", "Fix HTTPS certificate errors after power loss with 1-tap NTP & timezone sync") { show(Panel.CLOCK_NTP) },
+        Triple("Picture-in-Picture (PiP) Enabler", "Dock video into a floating corner window & enable PiP across media apps") { show(Panel.PIP_ENABLER) },
         Triple("Instant Local Media Caster", "Stream phone videos, music & photos to TV over Wi-Fi (no upload wait)") { show(Panel.MEDIA_CAST) },
         Triple("TV APK Extractor & Backup", "Pull & share installed TV APKs or batch-export bundles to phone") { show(Panel.APK_EXTRACTOR) },
         Triple("Auto-Start & Boot Manager", "Restrict apps that auto-launch at boot without uninstalling them") { show(Panel.BOOT_MANAGER) },
         Triple("FPS, Frame-Drop & Thermal Monitor", "Live SoC temperature chart, jank stats & on-TV refresh/GPU overlays") { show(Panel.THERMAL_FPS) },
         Triple("TV Wi-Fi Network Manager", "View saved Wi-Fi, forget stale networks & join SSID/hotspot from phone") { show(Panel.WIFI_MANAGER) },
         Triple("TV Security & Privacy Audit", "Score ADB security, SELinux & revoke risky app permissions in 1 tap") { show(Panel.SECURITY_AUDIT) },
-        Triple("Physical Remote Button Inspector", "Capture live keycodes from your physical TV remote & save as macros") { show(Panel.KEY_INSPECTOR) },
         Triple("Night Comfort & Accessibility", "Warm Night Light, Mono Audio, balance, high-contrast & color modes") { showComfortAccessibilitySheet() },
         Triple("TV Photo Frame Album Sync", "Push favorite phone photos into your TV screensaver folder") { show(Panel.PHOTO_FRAME) },
         Triple("App Usage Dashboard", "Interactive charts for screen time & app launch frequency") { show(Panel.USAGE) },

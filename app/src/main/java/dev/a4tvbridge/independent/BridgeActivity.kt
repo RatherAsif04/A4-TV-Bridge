@@ -42,7 +42,8 @@ internal enum class Panel {
     DASHBOARD, LIBRARY, APPS, FILES, SHELL, CARE, CLEAN, CHECK, RESTORE, BACKUP, SPACE, SEND,
     REMOTE, MIRROR, INFO, INSTALL, APPEARANCE, HOME, ADB_GUIDE, SCANNER,
     DISPLAY, ROUTINES, LOGCAT, USAGE, TWEAKS, KIDS_MODE, NET_DIAG,
-    MEDIA_CAST, APK_EXTRACTOR, BOOT_MANAGER, THERMAL_FPS, WIFI_MANAGER, SECURITY_AUDIT, KEY_INSPECTOR, PHOTO_FRAME
+    MEDIA_CAST, APK_EXTRACTOR, BOOT_MANAGER, THERMAL_FPS, WIFI_MANAGER, SECURITY_AUDIT, KEY_INSPECTOR, PHOTO_FRAME,
+    USB_STORAGE, CODEC_HDR, NET_TRAFFIC, NOTIF_DND, CLOCK_NTP, PIP_ENABLER
 }
 
 internal enum class NoticeTone { INFO, WORKING, SUCCESS, ERROR }
@@ -603,7 +604,9 @@ class BridgeActivity : Activity() {
                     Panel.DISPLAY, Panel.ROUTINES, Panel.LOGCAT, Panel.USAGE, Panel.TWEAKS,
                     Panel.KIDS_MODE, Panel.NET_DIAG, Panel.MEDIA_CAST, Panel.APK_EXTRACTOR,
                     Panel.BOOT_MANAGER, Panel.THERMAL_FPS, Panel.WIFI_MANAGER,
-                    Panel.SECURITY_AUDIT, Panel.KEY_INSPECTOR, Panel.PHOTO_FRAME
+                    Panel.SECURITY_AUDIT, Panel.KEY_INSPECTOR, Panel.PHOTO_FRAME,
+                    Panel.USB_STORAGE, Panel.CODEC_HDR, Panel.NET_TRAFFIC,
+                    Panel.NOTIF_DND, Panel.CLOCK_NTP, Panel.PIP_ENABLER
                 )) {
                     getString(R.string.action_back)
                 } else {
@@ -701,6 +704,12 @@ class BridgeActivity : Activity() {
             Panel.SECURITY_AUDIT -> securityAuditPage()
             Panel.KEY_INSPECTOR -> keycodeSnifferPage()
             Panel.PHOTO_FRAME -> photoFrameSyncPage()
+            Panel.USB_STORAGE -> usbStoragePage()
+            Panel.CODEC_HDR -> codecHdrPage()
+            Panel.NET_TRAFFIC -> netTrafficPage()
+            Panel.NOTIF_DND -> notificationDndPage()
+            Panel.CLOCK_NTP -> clockNtpSyncPage()
+            Panel.PIP_ENABLER -> pipEnablerPage()
         }
     }
 

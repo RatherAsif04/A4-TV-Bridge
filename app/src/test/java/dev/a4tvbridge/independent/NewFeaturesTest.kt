@@ -1062,6 +1062,174 @@ class NewFeaturesTest {
         assertTrue(computeNextScheduleTriggerMillis(sched, 1_700_000_000_000L) > 1_700_000_000_000L)
     }
 
+    @Test
+    fun parsesRemapUsbCodecTrafficDndClockPipAndKodiFLauncherTubular() {
+        // 1. Physical Remote Button Remapper
+        val rule = RemoteKeyRemapRule(
+            id = "r_netflix",
+            sourceLinuxKey = "KEY_NETFLIX",
+            sourceAndroidKeyCode = null,
+            friendlyKeyLabel = "Netflix Button",
+            targetKind = RemapTargetKind.LAUNCH_APP,
+            targetValue = "org.smarttube.stable",
+            targetLabel = "SmartTube",
+            sponsoredPackageToFreeze = "com.netflix.ninja"
+        )
+        val parsedRules = parseKeyRemapRules(serializeKeyRemapRules(listOf(rule)))
+        assertEquals(1, parsedRules.size)
+        val matched = matchKeyRemapRule(parsedRules, CapturedRemoteEvent("KEY_NETFLIX", null, "event2", "live"))
+        assertNotNull(matched)
+        assertEquals("org.smarttube.stable", matched!!.targetValue)
+
+        // 2. USB Drive & External Storage Manager
+        val usbRaw = """
+            __sm_vols
+            emulated;0 mounted null
+            public:8,1 mounted E8F3-19A2
+            __sm_disks
+            disk:8,0
+            __df
+            Filesystem     1K-blocks    Used Available Use% Mounted on
+            /dev/fuse       12000000 4000000   8000000  34% /sdcard
+            /dev/vold/8:1   64000000 8000000  56000000  13% /storage/E8F3-19A2
+            __mounts
+            /dev/block/vold/public:8,1 /storage/E8F3-19A2 exfat rw,nosuid 0 0
+        """.trimIndent()
+        val usbState = parseUsbStorageState(usbRaw)
+        assertEquals(2, usbState.volumes.size)
+        assertEquals(1, usbState.externalVolumes.size)
+        val extVol = usbState.externalVolumes.first()
+        assertEquals("E8F3-19A2", extVol.fsUuid)
+        assertEquals("EXFAT", extVol.fsType)
+        assertTrue(extVol.isMounted)
+        assertEquals("/storage/E8F3-19A2", extVol.mountPath)
+
+        // 3. 4K HDR & Audio Codec Capability Inspector
+        val codecRaw = """
+            __display
+            supportedHdrTypes=[1, 2, 3, 4]
+            DisplayModeRecord{mMode={id=1, width=3840, height=2160, fps=60.0}}
+            __codecs
+            c2.amlogic.av1.decoder
+            c2.amlogic.hevc.decoder
+            c2.amlogic.vp9.decoder
+            __audio
+            ENCODED_SURROUND: EAC3_JOC AC3 DTS
+            __surround
+            2
+        """.trimIndent()
+        val codecReport = parseCodecAndHdrCapabilities(codecRaw)
+        assertEquals(4, codecReport.supportedHdrCount)
+        assertEquals("Hardware SoC", codecReport.videoCodecs.first { it.name.contains("AV1") }.detailBadge)
+        assertTrue(codecReport.audioCodecs.first { it.name.contains("Atmos") }.supported)
+        assertEquals(2, codecReport.surroundOutputMode)
+        assertEquals("3840×2160 @ 60Hz", codecReport.maxDisplayMode)
+
+        // 4. Per-App Network Traffic & Bandwidth Monitor
+        val trafficRaw = """
+            __pkg_uids
+            package:org.smarttube.stable uid:10085
+            package:com.netflix.ninja uid:10092
+            __qtaguid
+            2 wlan0 0x0 10085 1 150000000 12000 5000000 4000
+            3 wlan0 0x0 10092 0 40000000 3000 2000000 1000
+            __blacklist
+            Restrict background blacklist UIDs: 10092
+            __datasaver
+            true
+        """.trimIndent()
+        val trafficSnap = parseAppNetworkTraffic(trafficRaw, setOf("org.smarttube.stable"))
+        assertTrue(trafficSnap.dataSaverEnabled)
+        assertEquals(2, trafficSnap.entries.size)
+        assertEquals("org.smarttube.stable", trafficSnap.entries[0].packageName)
+        assertEquals(155_000_000L, trafficSnap.entries[0].totalBytes)
+        assertTrue(trafficSnap.entries[1].backgroundRestricted)
+
+        // 5 & 7. Virtual Gamepad & Live TV Channel Keypad
+        assertEquals(listOf(12, 7, 8, 66), buildChannelDigitKeyCodes("501"))
+        assertEquals(listOf(8, 9, 69, 8, 66), buildChannelDigitKeyCodes("12-1"))
+        assertEquals("Gamepad A", describeRemoteKeyCode(96))
+        assertEquals("Picture-in-Picture", describeRemoteKeyCode(171))
+        assertEquals("Last Channel", describeRemoteKeyCode(229))
+
+        // 6. TV Notification & Toast Suppressor
+        val notifRaw = """
+            __zen
+            1
+            __notifs
+            NotificationRecord(0x123: pkg=com.netflix.ninja user=UserHandle{0} id=1)
+              android.title=String (New Season Available)
+              android.text=String (Watch episode 1 now)
+            __toast_deny
+            com.netflix.ninja
+        """.trimIndent()
+        val notifState = parseNotificationDndState(notifRaw)
+        assertTrue(notifState.dndActive)
+        assertEquals(1, notifState.notifications.size)
+        assertEquals("New Season Available", notifState.notifications.first().title)
+        assertTrue("com.netflix.ninja" in notifState.toastMutedPackages)
+
+        // 8. Kodi, FLauncher & Tubular 1-Click Verified Apps
+        val kodiHtml = """
+            <a href="kodi-21.0-Omega-arm64-v8a.apk">kodi-21.0</a>
+            <a href="kodi-21.1-Omega-arm64-v8a.apk">kodi-21.1</a>
+            <a href="kodi-22.0-Alpha1-arm64-v8a.apk">kodi-22.0-Alpha1</a>
+        """.trimIndent()
+        val kodiAsset = parseLatestKodiAssetFromHtml(kodiHtml, "arm64-v8a")
+        assertNotNull(kodiAsset)
+        assertEquals("kodi-21.1-Omega-arm64-v8a.apk", kodiAsset!!.name)
+
+        val flauncherAssets = listOf(
+            OfficialReleaseAsset("flauncher-arm64-v8a-release.apk", "https://github.com/flauncher/flauncher/releases/download/v0.18.0/flauncher-arm64-v8a-release.apk", 10L)
+        )
+        assertEquals("flauncher-arm64-v8a-release.apk", pickOfficialReleaseAsset(ReleaseApp.FLAUNCHER, flauncherAssets, listOf("arm64-v8a"))?.name)
+        assertEquals("FLauncher", displayName("me.efesser.flauncher"))
+        assertEquals("Tubular", displayName("org.polymorphicshade.tubular"))
+
+        // 9. TV Clock, NTP Server & Timezone Sync Fixer
+        val clockRaw = """
+            __epoch
+            1730000000
+            __date
+            Sun Oct 27 03:33:20 UTC 2024
+            __tz
+            America/New_York
+            __auto_time
+            1
+            __auto_tz
+            1
+            __ntp
+            time.cloudflare.com
+        """.trimIndent()
+        val clockState = parseClockNtpState(clockRaw, phoneEpochSeconds = 1730000002L, phoneTimezone = "America/New_York")
+        assertTrue(clockState.isClockHealthy)
+        assertEquals(2L, clockState.driftSeconds)
+        assertEquals("time.cloudflare.com", clockState.ntpServer)
+        assertEquals("In Sync (<3s drift)", formatClockDriftLabel(2L))
+
+        // 10. Picture-in-Picture (PiP) Enabler
+        val pipInstalled = listOf(
+            InstalledPackage("org.smarttube.stable", system = false, enabled = true),
+            InstalledPackage("org.videolan.vlc", system = false, enabled = true)
+        )
+        val pipRaw = """
+            __pip_deny
+            org.videolan.vlc
+        """.trimIndent()
+        val pipStates = parsePipMediaAppsState(pipRaw, pipInstalled, setOf("org.smarttube.stable", "org.videolan.vlc"))
+        assertEquals(2, pipStates.size)
+        assertTrue(pipStates.first { it.packageName == "org.smarttube.stable" }.pipAllowed)
+        assertFalse(pipStates.first { it.packageName == "org.videolan.vlc" }.pipAllowed)
+
+        // Verify Gamepad & Channel sheets open cleanly in Robolectric
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            app.showVirtualGamepadSheet {}
+            app.showChannelZapperSheet {}
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {
