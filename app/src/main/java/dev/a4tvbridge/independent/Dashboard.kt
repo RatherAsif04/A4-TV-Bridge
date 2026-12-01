@@ -116,6 +116,9 @@ internal fun BridgeActivity.dashboard() {
         }
 
         tiles(content, 1,
+            Tile("Wireless ADB Auto-Heal & Port Recovery", Mark.WIFI, "Recover rotated Android 11–14+ Wireless Debugging ports automatically") {
+                showAdbAutoHealSheet()
+            },
             Tile("ADB Debugging Guide", Mark.INFO, "4-step setup for Google TV, Android TV, Fire TV & Xiaomi") {
                 show(Panel.ADB_GUIDE)
             }
@@ -382,6 +385,15 @@ internal fun BridgeActivity.dashboard() {
         "Auto-pause & sleep TV with +15m notification"
     }
     val moreItems = listOf(
+        Triple("Touchpad · Virtual Mouse & 2-Finger Scroll", "On-screen cursor click, long-press & 2-finger page scroll for sideloaded apps") { showVirtualMouseSheet() },
+        Triple("Wireless ADB Auto-Heal & Port 5555 Lock", "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") { showAdbAutoHealSheet() },
+        Triple("Live CPU & RAM Task Manager", "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear") { show(Panel.TASK_MANAGER) },
+        Triple("HDMI-CEC & WakeLock Inspector", "See why your TV turned on by itself, tune CEC wake flags & block WakeLocks") { show(Panel.CEC_WAKE) },
+        Triple("TV Screen Calibration, Overscan & OLED Suite", "Adjust wm overscan margins & beam lossless OLED uniformity / dead-pixel slides") { show(Panel.SCREEN_CALIBRATION) },
+        Triple("Live DNS Speed Benchmark & Ad-Block Verifier", "Benchmark DNS latency on TV, verify ad blocking & apply fastest server") { show(Panel.DNS_BENCHMARK) },
+        Triple("LAN Media Server (SMB / NAS / Jellyfin / Plex) Scanner", "Discover home SMB/NAS/Jellyfin/Plex shares, test speed & open in VLC/Kodi") { show(Panel.LAN_SERVERS) },
+        Triple("App Config & Profile Migrator", "Backup & clone SmartTube, Kodi, VLC & Nova settings between TVs") { show(Panel.APP_MIGRATOR) },
+        Triple("Quick Snippets & 15s Auto-Wipe Login Vault", "Beam saved emails, IPTV URLs & masked passwords with 15s clipboard wipe") { showQuickSnippetsSheet() },
         Triple("Physical Remote Button Remapper", "Intercept Netflix/Prime/Disney+ buttons & remap to SmartTube, VLC or macros") { show(Panel.KEY_INSPECTOR) },
         Triple("USB Drive & External Storage Manager", "Inspect USB flash drives/SSDs, browse files & safely eject/mount drives") { show(Panel.USB_STORAGE) },
         Triple("4K HDR & Audio Codec Inspector", "Check Dolby Vision, HDR10+, AV1, HEVC 10-bit, Atmos & HDMI passthrough") { show(Panel.CODEC_HDR) },

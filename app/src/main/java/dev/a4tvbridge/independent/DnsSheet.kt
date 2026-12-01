@@ -164,6 +164,10 @@ internal fun BridgeActivity.showDnsOptions() {
             setPadding(0, px(4), 0, px(4))
         }
         val extraActions = mutableListOf<Triple<String, Int, () -> Unit>>(
+            Triple("Run Live DNS Speed Benchmark & Ad-Block Test", accent) {
+                popup.dismiss()
+                show(Panel.DNS_BENCHMARK)
+            },
             Triple("Custom Private DNS hostname", ink) {
                 popup.dismiss()
                 ask("Private DNS Hostname", "dns.adguard-dns.com", ::applyHostname)

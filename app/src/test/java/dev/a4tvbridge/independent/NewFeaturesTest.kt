@@ -1230,6 +1230,142 @@ class NewFeaturesTest {
         }
     }
 
+    @Test
+    fun verifiesNextTenFeaturesParsersAndControllers() {
+        val context = RuntimeEnvironment.getApplication()
+
+        // 1. Touchpad / Virtual Mouse & Two-Finger Scroll Mode
+        val initCursor = VirtualCursorState(x = 960, y = 540, screenWidth = 1920, screenHeight = 1080)
+        val movedCursor = moveVirtualCursor(initCursor, dxPx = 50f, dyPx = -25f, sensitivity = 2.0f)
+        assertEquals(1060, movedCursor.x)
+        assertEquals(490, movedCursor.y)
+        val (scrollStart, scrollEnd) = buildTwoFingerScrollSwipe(movedCursor, scrollDyPx = -100f)
+        assertEquals(1060, scrollStart.first)
+        assertTrue(scrollEnd.second < scrollStart.second)
+        assertEquals(3840 to 2160, parseWmDisplayResolution("Physical size: 1920x1080\nOverride size: 3840x2160"))
+
+        // 2. Wireless ADB Auto-Heal & Dynamic Port Recovery
+        context.rememberDynamicAdbPort("192.168.1.55", 41823)
+        val candidates = buildCandidateAdbPorts(5555, context.loadRememberedAdbPorts("192.168.1.55"))
+        assertTrue(5555 in candidates)
+        assertTrue(41823 in candidates)
+
+        // 3. Live CPU & RAM Task Manager
+        val taskRaw = """
+            __meminfo
+            MemTotal:        2048000 kB
+            MemAvailable:     614400 kB
+            __top
+            4210 u0_a85   20   0 1.5G 180M 110M S 24.5   9.0   1:12.40 org.xbmc.kodi
+            4315 u0_a62   20   0 1.2G 125M  80M S  4.2   6.1   0:30.10 org.videolan.vlc
+        """.trimIndent()
+        val taskSnap = parseTvTaskManagerSnapshot(taskRaw, setOf("org.xbmc.kodi", "org.videolan.vlc"))
+        assertEquals(2000, taskSnap.totalRamMb)
+        assertEquals(600, taskSnap.freeRamMb)
+        assertEquals(2, taskSnap.processes.size)
+        assertEquals("org.xbmc.kodi", taskSnap.processes[0].packageName)
+        assertEquals(24.5, taskSnap.processes[0].cpuPercent, 0.01)
+
+        // 4 & 10. HDMI-CEC & Wake-Reason Inspector + WakeLock Standby Blocker
+        val cecWakeRaw = """
+            __power
+            mLastWakeReason=WAKE_REASON_HDMI
+            mLastSleepReason=GO_TO_SLEEP_REASON_TIMEOUT
+            PARTIAL_WAKE_LOCK 'AudioMix' ACQ=-5m12s (uid=10088 pid=3120 pkg=com.netflix.ninja)
+            __cec_settings
+            hdmi_control_enabled=1
+            hdmi_control_auto_wakeup_enabled=0
+            hdmi_control_auto_device_off_enabled=1
+            hdmi_control_volume_control_enabled=1
+            __hdmi_control
+            device_type: audio display_name: Sonos Beam physical_address: 2.0.0.0
+            __wakelock_appops
+            com.netflix.ninja: WAKE_LOCK=ignore
+        """.trimIndent()
+        val cecSnap = parseCecAndWakeSnapshot(cecWakeRaw)
+        assertTrue(cecSnap.lastWakeReason.contains("HDMI-CEC"))
+        assertTrue(cecSnap.cecMasterEnabled)
+        assertFalse(cecSnap.cecAutoWakeEnabled)
+        assertEquals(1, cecSnap.cecBusDevices.size)
+        assertEquals("Sonos Beam", cecSnap.cecBusDevices[0].osdName)
+        assertEquals(1, cecSnap.activeWakeLocks.size)
+        assertEquals("com.netflix.ninja", cecSnap.activeWakeLocks[0].packageName)
+        assertTrue(cecSnap.activeWakeLocks[0].isBlocked)
+
+        // 5. TV Screen Calibration, Overscan & OLED Burn-In Test Suite
+        val overscan = parseOverscanMargins("DisplayDeviceInfo{Overscan(24,14,24,14)}")
+        assertEquals(24, overscan.left)
+        assertEquals(14, overscan.top)
+        assertEquals("24,14,24,14", overscan.formatCommandArg())
+        val patternBmp = renderCalibrationPatternBitmap(CalibrationPattern.OVERSCAN_GRID, 320, 180)
+        assertEquals(320, patternBmp.width)
+        assertEquals(180, patternBmp.height)
+        patternBmp.recycle()
+
+        // 6. Live DNS Speed Benchmark & Ad-Block Verification Tester
+        val dnsRaw = """
+            __dns_mode=hostname
+            __dns_host=dns.adguard-dns.com
+            __bench_adguard
+            64 bytes from 94.140.14.14: icmp_seq=1 ttl=57 time=11.4 ms
+            __bench_cloudflare
+            64 bytes from 1.1.1.1: icmp_seq=1 ttl=58 time=16.8 ms
+            __adcheck_pagead2.googlesyndication.com
+            RESULT=PING pagead2.googlesyndication.com (0.0.0.0) 56(84) bytes of data.
+            __adcheck_doubleclick.net
+            RESULT=ping: unknown host doubleclick.net
+        """.trimIndent()
+        val dnsBench = parseDnsBenchmarkAndAdBlockOutput(dnsRaw)
+        assertTrue(dnsBench.adBlockingVerified)
+        assertEquals(2, dnsBench.blockedCount)
+        assertEquals("adguard", dnsBench.benchmarks.first().target.id)
+        assertEquals(11.4, dnsBench.benchmarks.first().latencyMs ?: 0.0, 0.01)
+
+        // 7. LAN Media Server (SMB / DLNA / Jellyfin / Plex) Scanner
+        assertEquals("192.168.1", extractSubnetPrefix("192.168.1.42"))
+        val lanHosts = buildLanServerScanHosts("192.168.1.42", "192.168.1.1")
+        assertTrue("192.168.1.1" in lanHosts)
+        assertEquals("smb://192.168.1.100/", DiscoveredLanServer("192.168.1.100", LanMediaProtocol.SMB, 3).shareUri)
+
+        // 8. App Config & Profile Migrator
+        val duRaw = """
+            4096    /sdcard/Android/data/com.teamsmart.videomanager.tv
+            18432   /sdcard/Android/data/org.xbmc.kodi
+        """.trimIndent()
+        val footprints = parseAppConfigFootprints(duRaw)
+        assertEquals(2, footprints.size)
+        assertEquals("org.xbmc.kodi", footprints[0].packageName)
+
+        // 9. Quick Snippets & 15s Auto-Clearing TV Login Vault
+        val snippets = listOf(
+            QuickSnippet(id = "s1", label = "My Email", value = "user@example.com", isSensitive = false),
+            QuickSnippet(id = "s2", label = "Account Pass", value = "SuperSecret99", isSensitive = true)
+        )
+        context.saveQuickSnippets(snippets)
+        val loadedSnippets = context.loadQuickSnippets()
+        assertEquals(2, loadedSnippets.size)
+        assertTrue(loadedSnippets[1].isSensitive)
+        assertTrue(maskSensitiveSnippetValue("SuperSecret99").contains("•"))
+
+        // Verify sheets and global search entries in Robolectric
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            app.showQuickSnippetsSheet()
+            app.showAdbAutoHealSheet()
+            val catalog = app.buildGlobalSearchCatalog {}
+            assertTrue(rankGlobalSearchResults(catalog, "virtual mouse trackpad").any { it.id == "tool_virtual_mouse" })
+            assertTrue(rankGlobalSearchResults(catalog, "autoheal port 5555").any { it.id == "tool_adb_autoheal" })
+            assertTrue(rankGlobalSearchResults(catalog, "task manager cpu").any { it.id == "tool_task_manager" })
+            assertTrue(rankGlobalSearchResults(catalog, "cec wakelock").any { it.id == "tool_cec_wake" })
+            assertTrue(rankGlobalSearchResults(catalog, "overscan oled").any { it.id == "tool_screen_cal" })
+            assertTrue(rankGlobalSearchResults(catalog, "dns benchmark").any { it.id == "tool_dns_bench" })
+            assertTrue(rankGlobalSearchResults(catalog, "smb nas plex").any { it.id == "tool_lan_servers" })
+            assertTrue(rankGlobalSearchResults(catalog, "migrator kodi profile").any { it.id == "tool_app_migrator" })
+            assertTrue(rankGlobalSearchResults(catalog, "snippets password vault").any { it.id == "tool_quick_snippets" })
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

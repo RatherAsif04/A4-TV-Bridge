@@ -43,7 +43,8 @@ internal enum class Panel {
     REMOTE, MIRROR, INFO, INSTALL, APPEARANCE, HOME, ADB_GUIDE, SCANNER,
     DISPLAY, ROUTINES, LOGCAT, USAGE, TWEAKS, KIDS_MODE, NET_DIAG,
     MEDIA_CAST, APK_EXTRACTOR, BOOT_MANAGER, THERMAL_FPS, WIFI_MANAGER, SECURITY_AUDIT, KEY_INSPECTOR, PHOTO_FRAME,
-    USB_STORAGE, CODEC_HDR, NET_TRAFFIC, NOTIF_DND, CLOCK_NTP, PIP_ENABLER
+    USB_STORAGE, CODEC_HDR, NET_TRAFFIC, NOTIF_DND, CLOCK_NTP, PIP_ENABLER,
+    TASK_MANAGER, CEC_WAKE, SCREEN_CALIBRATION, DNS_BENCHMARK, LAN_SERVERS, APP_MIGRATOR
 }
 
 internal enum class NoticeTone { INFO, WORKING, SUCCESS, ERROR }
@@ -606,7 +607,9 @@ class BridgeActivity : Activity() {
                     Panel.BOOT_MANAGER, Panel.THERMAL_FPS, Panel.WIFI_MANAGER,
                     Panel.SECURITY_AUDIT, Panel.KEY_INSPECTOR, Panel.PHOTO_FRAME,
                     Panel.USB_STORAGE, Panel.CODEC_HDR, Panel.NET_TRAFFIC,
-                    Panel.NOTIF_DND, Panel.CLOCK_NTP, Panel.PIP_ENABLER
+                    Panel.NOTIF_DND, Panel.CLOCK_NTP, Panel.PIP_ENABLER,
+                    Panel.TASK_MANAGER, Panel.CEC_WAKE, Panel.SCREEN_CALIBRATION,
+                    Panel.DNS_BENCHMARK, Panel.LAN_SERVERS, Panel.APP_MIGRATOR
                 )) {
                     getString(R.string.action_back)
                 } else {
@@ -710,6 +713,12 @@ class BridgeActivity : Activity() {
             Panel.NOTIF_DND -> notificationDndPage()
             Panel.CLOCK_NTP -> clockNtpSyncPage()
             Panel.PIP_ENABLER -> pipEnablerPage()
+            Panel.TASK_MANAGER -> taskManagerPage()
+            Panel.CEC_WAKE -> cecWakeInspectorPage()
+            Panel.SCREEN_CALIBRATION -> screenCalibrationPage()
+            Panel.DNS_BENCHMARK -> dnsBenchmarkPage()
+            Panel.LAN_SERVERS -> lanMediaServerPage()
+            Panel.APP_MIGRATOR -> appProfileMigratorPage()
         }
     }
 
@@ -860,7 +869,21 @@ class BridgeActivity : Activity() {
                             throw java.io.IOException("Pairing failed. Open a new code on the TV and confirm both ports.", problem)
                         }
                     }
-                    TvConnection.connect(address)
+                    try {
+                        TvConnection.connect(address)
+                    } catch (connErr: java.net.ConnectException) {
+                        if (pairingPort == null) {
+                            val healed = discoverDynamicAdbPortForHost(this@BridgeActivity, address.host, address.port)
+                            val newPort = healed.recoveredPort
+                            if (newPort != null && newPort != address.port) {
+                                TvConnection.connect(TvAddress(address.host, newPort))
+                            } else {
+                                throw connErr
+                            }
+                        } else {
+                            throw connErr
+                        }
+                    }
                 }
             } catch (cancel: CancellationException) {
                 approvalPrompt.cancel()
@@ -892,7 +915,11 @@ class BridgeActivity : Activity() {
             }
             activeOperation = false
             connectJob = null
-            report("")
+            if (connected.address.port != address.port) {
+                report("Auto-healed Wireless ADB port (${address.port} → ${connected.address.port}).", NoticeTone.SUCCESS)
+            } else {
+                report("")
+            }
             val previous = connection
             connection = connected
             ActiveTvConnectionHolder.set(connected)
@@ -907,6 +934,7 @@ class BridgeActivity : Activity() {
             }
             if (previous != null) scope.launch(Dispatchers.IO) { previous.close() }
             TvDirectory(this@BridgeActivity).remember(connected)
+            rememberDynamicAdbPort(connected.address.host, connected.address.port)
             captureMacInBackground(connected)
             updateConnectionStatus(
                 ConnectionStatusState(

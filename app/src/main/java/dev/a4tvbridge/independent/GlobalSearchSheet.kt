@@ -359,6 +359,60 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             SearchResultKind.TOOL, Mark.VIDEO, onRun = go { show(Panel.PIP_ENABLER) }
         ),
         GlobalSearchItem(
+            "tool_virtual_mouse", "Touchpad · Virtual Mouse & 2-Finger Scroll",
+            "On-screen cursor click, long-press & 2-finger scroll for sideloaded phone apps",
+            "touchpad trackpad virtual mouse cursor airmouse pointer click tap scroll two finger browser sideloaded",
+            SearchResultKind.TOOL, Mark.REMOTE, onRun = go { showVirtualMouseSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_adb_autoheal", "Wireless ADB Auto-Heal & Port 5555 Recovery",
+            "Recover rotated Android 11–14+ Wireless Debugging ports & lock port 5555",
+            "autoheal auto heal port 5555 dynamic port recovery wireless debugging reconnect mdns",
+            SearchResultKind.TOOL, Mark.WIFI, onRun = go(requiresTv = false) { showAdbAutoHealSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_task_manager", "Live CPU & RAM Task Manager",
+            "Real-time per-app CPU % & RAM process inspector with Force Stop & Cache Clear",
+            "task manager processes top cpu ram memory usage hog kill force stop lag",
+            SearchResultKind.TOOL, Mark.SPEED, onRun = go { show(Panel.TASK_MANAGER) }
+        ),
+        GlobalSearchItem(
+            "tool_cec_wake", "HDMI-CEC & WakeLock Standby Inspector",
+            "Find out why your TV turned on by itself, tune CEC wake flags & block WakeLocks",
+            "cec hdmi wake reason turned on by itself phantom wakeup wakelock standby drain sleep",
+            SearchResultKind.TOOL, Mark.HDMI, onRun = go { show(Panel.CEC_WAKE) }
+        ),
+        GlobalSearchItem(
+            "tool_screen_cal", "TV Screen Calibration, Overscan & OLED Suite",
+            "Adjust wm overscan margins & project lossless OLED uniformity / dead-pixel test slides",
+            "calibration overscan margins crop border oled burn-in uniformity dead pixel gray 5% color bars",
+            SearchResultKind.TOOL, Mark.DISPLAY, onRun = go { show(Panel.SCREEN_CALIBRATION) }
+        ),
+        GlobalSearchItem(
+            "tool_dns_bench", "Live DNS Speed Benchmark & Ad-Block Verifier",
+            "Benchmark DNS latency on TV, verify ad-domain blocking & apply fastest server",
+            "dns benchmark latency speed test adblock verify adguard cloudflare quad9 mullvad controld",
+            SearchResultKind.TOOL, Mark.SHIELD, onRun = go { show(Panel.DNS_BENCHMARK) }
+        ),
+        GlobalSearchItem(
+            "tool_lan_servers", "LAN Media Server (SMB / NAS / Jellyfin / Plex) Scanner",
+            "Discover local SMB, NAS, DLNA, Jellyfin & Plex servers and test TV LAN speed",
+            "smb nas dlna upnp jellyfin plex synology media server share windows folder lan speed",
+            SearchResultKind.TOOL, Mark.CAST, onRun = go { show(Panel.LAN_SERVERS) }
+        ),
+        GlobalSearchItem(
+            "tool_app_migrator", "App Config & Profile Migrator",
+            "Snapshot and clone SmartTube, Kodi, VLC & Nova settings between TVs",
+            "migrator profile config settings backup clone smarttube kodi vlc nova android data",
+            SearchResultKind.TOOL, Mark.DOCUMENT, onRun = go { show(Panel.APP_MIGRATOR) }
+        ),
+        GlobalSearchItem(
+            "tool_quick_snippets", "Quick Snippets & 15s Auto-Wipe TV Login Vault",
+            "Beam saved emails, IPTV M3U URLs & masked passwords with 15s clipboard auto-wipe",
+            "snippets password login vault email iptv m3u clipboard auto wipe type keyboard",
+            SearchResultKind.TOOL, Mark.KEY, onRun = go(requiresTv = false) { showQuickSnippetsSheet() }
+        ),
+        GlobalSearchItem(
             "tool_guide", "ADB Debugging Setup Guide",
             "4-step guide for Google TV, Android TV, Fire TV & Xiaomi",
             "adb guide help setup debugging pair",

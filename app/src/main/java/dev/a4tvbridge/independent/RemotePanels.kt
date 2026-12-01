@@ -227,8 +227,17 @@ internal fun BridgeActivity.remote() {
     }
     val dpadModeBtn = mode("D-Pad", false).also { styleMode(it, true) }
     val touchModeBtn = mode("Touchpad", true).also { styleMode(it, false) }
+    val mouseModeBtn = textButton("Mouse & Scroll") {
+        showVirtualMouseSheet()
+    }.apply {
+        textSize = 13f
+        minHeight = px(36)
+        minimumHeight = px(36)
+        setTextColor(accent)
+    }
     modes.addView(dpadModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.MATCH, 1f))
     modes.addView(touchModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.MATCH, 1f))
+    modes.addView(mouseModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.MATCH, 1.1f))
     val modesLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, px(currentMetrics.modeBarHeightDp)).apply {
         bottomMargin = px(currentMetrics.sectionGapDp)
     }
@@ -511,12 +520,19 @@ internal fun BridgeActivity.remote() {
             textField.setSelection(spoken.length)
         }
     }
+    val snippetsPill = remoteToolPill("Snippets", "Open Quick Snippets & 15s Auto-Clearing TV Login Vault", orange) {
+        showQuickSnippetsSheet { selectedText ->
+            remoteDraftText = selectedText
+            textField.setText(selectedText)
+            textField.setSelection(selectedText.length)
+        }
+    }
     val hdmiPill = remoteToolPill("HDMI", "Switch TV HDMI input", green) {
         showHdmiInputSwitcherSheet()
     }
-    listOf(pasteClipPill, pullClipPill, voicePill, hdmiPill).forEachIndexed { idx, pill ->
+    listOf(pasteClipPill, pullClipPill, voicePill, snippetsPill, hdmiPill).forEachIndexed { idx, pill ->
         remoteToolsRow.addView(pill, LinearLayout.LayoutParams(0, px(38), 1f).apply {
-            if (idx > 0) marginStart = px(6)
+            if (idx > 0) marginStart = px(5)
         })
     }
     val remoteToolsLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -694,14 +710,17 @@ internal fun BridgeActivity.remote() {
             }
         }
     }
+    val mouseBtn = extraModeBtn("Mouse", "Open Virtual Mouse & 2-Finger Scroll Trackpad", accentBright) {
+        showVirtualMouseSheet()
+    }
     val gamepadBtn = extraModeBtn("Gamepad", "Open Virtual Gamepad Controller", accent) {
         showVirtualGamepadSheet { sendRemoteKey(it) }
     }
-    val channelsBtn = extraModeBtn("Channels 0–9", "Open Live TV & IPTV Channel Keypad", green) {
+    val channelsBtn = extraModeBtn("Ch 0–9", "Open Live TV & IPTV Channel Keypad", green) {
         showChannelZapperSheet { sendRemoteKey(it) }
     }
     val pipBtn = extraModeBtn(
-        "PiP Window",
+        "PiP",
         "Enter Picture-in-Picture mode on TV (long press for PiP settings)",
         purple,
         onLong = { show(Panel.PIP_ENABLER) }
@@ -709,9 +728,9 @@ internal fun BridgeActivity.remote() {
         sendRemoteKey(171)
         report("Sent Picture-in-Picture (KEYCODE_WINDOW) to TV.", NoticeTone.SUCCESS)
     }
-    listOf(gamepadBtn, channelsBtn, pipBtn).forEachIndexed { idx, btn ->
+    listOf(mouseBtn, gamepadBtn, channelsBtn, pipBtn).forEachIndexed { idx, btn ->
         extraModesStrip.addView(btn, LinearLayout.LayoutParams(0, px(42), 1f).apply {
-            if (idx > 0) marginStart = px(7)
+            if (idx > 0) marginStart = px(6)
         })
     }
     content.addView(extraModesStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {

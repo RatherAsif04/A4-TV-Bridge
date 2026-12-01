@@ -148,6 +148,15 @@ internal fun BridgeActivity.care() {
         "Freeze selected TV apps with 1 tap & optional 4-digit PIN"
     }
     tiles(content, 1,
+        Tile("Touchpad · Virtual Mouse & 2-Finger Scroll", Mark.REMOTE, "On-screen cursor click, long-press & 2-finger scroll for sideloaded apps") { showVirtualMouseSheet() },
+        Tile("Wireless ADB Auto-Heal & Port 5555 Lock", Mark.WIFI, "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") { showAdbAutoHealSheet() },
+        Tile("Live CPU & RAM Task Manager", Mark.SPEED, "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear") { show(Panel.TASK_MANAGER) },
+        Tile("HDMI-CEC & WakeLock Inspector", Mark.HDMI, "See why your TV turned on by itself, tune CEC wake flags & block WakeLocks") { show(Panel.CEC_WAKE) },
+        Tile("TV Screen Calibration, Overscan & OLED Suite", Mark.DISPLAY, "Adjust wm overscan margins & project lossless OLED uniformity / dead-pixel slides") { show(Panel.SCREEN_CALIBRATION) },
+        Tile("Live DNS Speed Benchmark & Ad-Block Verifier", Mark.SHIELD, "Benchmark DNS latency on TV, verify ad blocking & apply fastest server") { show(Panel.DNS_BENCHMARK) },
+        Tile("LAN Media Server (SMB / NAS / Jellyfin / Plex)", Mark.CAST, "Discover home SMB/NAS/Jellyfin/Plex shares, test speed & open in VLC/Kodi") { show(Panel.LAN_SERVERS) },
+        Tile("App Config & Profile Migrator", Mark.DOCUMENT, "Backup & clone SmartTube, Kodi, VLC & Nova settings between TVs") { show(Panel.APP_MIGRATOR) },
+        Tile("Quick Snippets & 15s Auto-Wipe Login Vault", Mark.KEY, "Beam saved emails, IPTV URLs & masked passwords with 15s clipboard wipe") { showQuickSnippetsSheet() },
         Tile("Physical Remote Button Remapper", Mark.KEY, "Intercept Netflix/Prime/Disney+ buttons & remap to apps or macros") { show(Panel.KEY_INSPECTOR) },
         Tile("USB Drive & External Storage Manager", Mark.STORAGE, "Inspect USB flash drives/SSDs, browse files & safely eject/mount") { show(Panel.USB_STORAGE) },
         Tile("4K HDR & Audio Codec Inspector", Mark.DISPLAY, "Dolby Vision, HDR10+, AV1, HEVC 10-bit, Atmos & HDMI passthrough") { show(Panel.CODEC_HDR) },
