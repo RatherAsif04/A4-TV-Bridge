@@ -429,9 +429,25 @@ internal fun BridgeActivity.remote() {
     }
     val textCardLabel = text("SEND TEXT TO TV KEYBOARD", 10, dim, bold = true).apply {
         letterSpacing = 0.08f
-        setPadding(0, 0, 0, px(if (currentMetrics.compact) 5 else 7))
     }
-    textCard.addView(textCardLabel)
+    val imeQuickBtn = text("TV Keyboard / Hide IME", 10, accent, bold = true).apply {
+        background = interactiveBackground(
+            card(tint, 8, outlined = false).apply { setStroke(px(1), accent) },
+            radius = 8
+        )
+        setPadding(px(8), px(3), px(8), px(3))
+        isClickable = true
+        isFocusable = true
+        contentDescription = "Manage TV Virtual Keyboard and Auto-Hide On-Screen Keyboard"
+        setOnClickListener { showImeKeyboardManagerSheet() }
+    }
+    val textCardHeaderRow = row().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, 0, 0, px(if (currentMetrics.compact) 5 else 7))
+        addView(textCardLabel, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        addView(imeQuickBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+    }
+    textCard.addView(textCardHeaderRow)
     val inputRow = row()
     val textField = input("Type search query or URL…").apply {
         setSingleLine()

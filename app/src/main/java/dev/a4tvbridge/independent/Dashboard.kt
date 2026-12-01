@@ -385,6 +385,16 @@ internal fun BridgeActivity.dashboard() {
         "Auto-pause & sleep TV with +15m notification"
     }
     val moreItems = listOf(
+        Triple("Accessibility Service Manager & Auto-Repair", "Fix Projectivy, Button Mapper & tvQuickActions turning off after TV reboot") { show(Panel.ACCESSIBILITY_MGR) },
+        Triple("TV VPN Tunnel Monitor & Kill-Switch Guard", "Inspect tun0/wg0 tunnel, exit IP, split-tunnel DNS & Always-On VPN lockdown") { show(Panel.VPN_MONITOR) },
+        Triple("Widevine DRM (L1 / L3) & HDCP 2.2 Inspector", "Check Widevine security level, HDCP 2.2 & why Netflix/Prime drops from 4K to 480p") { showWidevineDrmInspectorSheet() },
+        Triple("HDMI Resolution & Refresh Rate Switcher", "Switch 4K/1080p & 23.976Hz / 24Hz / 50Hz / 60Hz / 120Hz for judder-free cinema") { show(Panel.DISPLAY_MODES) },
+        Triple("Per-App Doze & Standby Keep-Alive Whitelist", "Stop Android TV from killing VPNs, Tailscale, Plex, Syncthing or Kodi in standby") { show(Panel.DOZE_WHITELIST) },
+        Triple("TV Virtual Keyboard (IME) & Auto-Hide", "Auto-hide giant on-screen TV keyboard & switch between Gboard, Leanback & ADB IME") { showImeKeyboardManagerSheet() },
+        Triple("TV Mic, Camera & Assistant Privacy Kill-Switch", "Disable TV microphone/camera sensors, mute voice assistant & opt out of ad tracking") { showPrivacyKillSwitchSheet() },
+        Triple("Internal & USB Storage Speed Benchmark", "Test real sequential Read/Write MB/s to verify if a USB drive is fast enough for 4K") { show(Panel.STORAGE_BENCHMARK) },
+        Triple("Split-Screen & Freeform Multi-Window Mode", "Enable freeform multi-window & launch 2 apps side-by-side on your TV screen") { show(Panel.MULTI_WINDOW) },
+        Triple("Smart Home & LAN Webhook Triggers", "Trigger Home Assistant, WLED, Philips Hue or custom LAN HTTP scenes in 1 tap") { show(Panel.SMART_HOME_WEBHOOKS) },
         Triple("Adoptable Storage & Move Apps to USB", "Enable Force Allow on External & move heavy TV apps to a USB flash drive or SSD") { show(Panel.ADOPTABLE_STORAGE) },
         Triple("App Crash Loop Rescue & Safe-Mode Doctor", "Detect apps stuck in crash/ANR loops, break black-screen flickers & rollback updates") { show(Panel.CRASH_DOCTOR) },
         Triple("TV Ambient Clock HUD & Family Intercom Banner", "Flash time/status HUD or beam household messages ('Dinner is ready!') to TV screen") { showTvHudAndIntercomSheet() },

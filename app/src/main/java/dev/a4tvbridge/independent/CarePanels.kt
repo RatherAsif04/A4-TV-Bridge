@@ -148,6 +148,16 @@ internal fun BridgeActivity.care() {
         "Freeze selected TV apps with 1 tap & optional 4-digit PIN"
     }
     tiles(content, 1,
+        Tile("Accessibility Service Manager & Auto-Repair", Mark.SHIELD, "Fix Projectivy / Button Mapper turning off & snapshot active accessibility services") { show(Panel.ACCESSIBILITY_MGR) },
+        Tile("TV VPN Tunnel Monitor & Kill-Switch Guard", Mark.LOCK, "Verify tun0/wg0 VPN tunnel, live exit IP & enforce Always-On VPN kill-switch") { show(Panel.VPN_MONITOR) },
+        Tile("Widevine DRM (L1 / L3) & HDCP 2.2 Inspector", Mark.CHECK, "Verify Widevine L1 & HDCP 2.2 streaming certification for 4K Netflix, Prime & Disney+") { showWidevineDrmInspectorSheet() },
+        Tile("HDMI Resolution & Refresh Rate Switcher", Mark.DISPLAY, "Switch 23.976Hz / 24Hz / 50Hz / 60Hz / 120Hz & 4K/1080p hardware display modes") { show(Panel.DISPLAY_MODES) },
+        Tile("Per-App Doze & Standby Keep-Alive Whitelist", Mark.POWER, "Stop Android TV from killing VPNs, Tailscale, Plex or Syncthing during sleep") { show(Panel.DOZE_WHITELIST) },
+        Tile("TV Virtual Keyboard (IME) & Auto-Hide", Mark.KEY, "Auto-hide giant on-screen TV keyboard & switch active TV input methods") { showImeKeyboardManagerSheet() },
+        Tile("TV Mic, Camera & Assistant Privacy Kill-Switch", Mark.SHIELD, "Mute TV microphone/camera hardware sensors & opt out of TV ad telemetry") { showPrivacyKillSwitchSheet() },
+        Tile("Internal & USB Storage Speed Benchmark", Mark.SPEED, "Measure real sequential Read/Write MB/s on internal flash & attached USB drives") { show(Panel.STORAGE_BENCHMARK) },
+        Tile("Split-Screen & Freeform Multi-Window Mode", Mark.TV, "Unlock freeform multi-window & launch 2 TV apps side-by-side (e.g. Sports + Stats)") { show(Panel.MULTI_WINDOW) },
+        Tile("Smart Home & LAN Webhook Triggers", Mark.SPARK, "1-tap Home Assistant, WLED & Philips Hue Movie Mode HTTP webhooks over LAN") { show(Panel.SMART_HOME_WEBHOOKS) },
         Tile("Adoptable Storage & Move Apps to USB", Mark.STORAGE, "Enable Force Allow on External & migrate heavy TV apps to a USB drive") { show(Panel.ADOPTABLE_STORAGE) },
         Tile("App Crash Loop Rescue & Safe-Mode Doctor", Mark.BUG, "Detect apps stuck in crash/ANR loops, fix black-screen flickers & rollback updates") { show(Panel.CRASH_DOCTOR) },
         Tile("TV Ambient Clock HUD & Family Intercom Banner", Mark.TV, "Flash time/status HUD or beam household notes ('Dinner is ready!') to TV screen") { showTvHudAndIntercomSheet() },

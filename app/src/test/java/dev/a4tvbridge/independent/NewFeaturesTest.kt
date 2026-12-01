@@ -1654,6 +1654,216 @@ class NewFeaturesTest {
         }
     }
 
+    @Test
+    fun verifiesFifthTenFeaturesParsersAndControllers() {
+        // 1. Accessibility Service Manager & Auto-Repair
+        val a11yRaw = """
+            __a11y_on
+            1
+            __a11y_enabled
+            com.spocky.projengmenu/com.spocky.projengmenu.services.ProjectivyAccessibilityService
+            __a11y_installed
+            ServiceInfo{id=com.spocky.projengmenu/.services.ProjectivyAccessibilityService}
+            ServiceInfo{id=flar2.homebutton/.KeyEventService}
+        """.trimIndent()
+        val a11yState = parseTvAccessibilityState(a11yRaw)
+        assertTrue(a11yState.masterEnabled)
+        assertEquals(2, a11yState.services.size)
+        assertEquals(1, a11yState.enabledCount)
+        assertTrue(a11yState.services.first().isPopularTvHelper)
+        val toggledOn = toggleAccessibilityServiceInList(
+            listOf("com.spocky.projengmenu/.services.ProjectivyAccessibilityService"),
+            "flar2.homebutton/flar2.homebutton.KeyEventService",
+            true
+        )
+        assertEquals(2, toggledOn.size)
+        assertTrue("flar2.homebutton/.KeyEventService" in toggledOn)
+
+        // 2. TV VPN Tunnel Monitor, Exit-IP Checker & Always-On Kill-Switch Guard
+        val vpnRaw = """
+            __ifaces
+            12: tun0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP>
+                inet 10.64.0.2/32 scope global tun0
+            __always_on
+            net.mullvad.mullvadvpn
+            __lockdown
+            1
+            __ipinfo
+            {"ip":"185.213.154.68","city":"Zurich","region":"Zurich","country":"CH","org":"AS39351 31173 Services AB"}
+            __vpn_pkgs
+            package:net.mullvad.mullvadvpn
+            package:com.tailscale.ipn
+            package:org.smarttube.stable
+        """.trimIndent()
+        val vpnReport = parseTvVpnStatusReport(vpnRaw)
+        assertTrue(vpnReport.vpnTunnelActive)
+        assertEquals("tun0", vpnReport.tunnelInterface)
+        assertEquals("10.64.0.2", vpnReport.tunnelIp)
+        assertEquals("net.mullvad.mullvadvpn", vpnReport.alwaysOnVpnPackage)
+        assertTrue(vpnReport.killSwitchLockdown)
+        assertEquals("185.213.154.68", vpnReport.publicExitIp)
+        assertTrue(vpnReport.exitLocation.contains("Zurich"))
+        assertEquals(2, vpnReport.installedVpnApps.size)
+
+        // 3. Widevine DRM (L1 vs L3) & HDCP 2.2 Inspector
+        val drmRaw = """
+            drm_enabled=1
+            Widevine CDM securityLevel: L1
+            version: 17.0.0
+            systemId: 21584
+            currentHdcpLevel: HDCP-2.2
+            maxHdcpLevel: HDCP-2.3
+            PlayReady 9a04f079-9840-4286-ab92-e65be0885f95
+            ClearKey e2719d58-a985-b3c9-781a-b030af78d30e
+        """.trimIndent()
+        val drmReport = parseWidevineDrmReport(drmRaw)
+        assertEquals("L1", drmReport.widevineLevel)
+        assertTrue(drmReport.is4kStreamingReady)
+        assertEquals("17.0.0", drmReport.widevineVersion)
+        assertEquals("21584", drmReport.systemId)
+        assertEquals("HDCP-2.2", drmReport.hdcpLevel)
+        assertTrue(drmReport.playReadySupported)
+        assertTrue(drmReport.clearKeySupported)
+
+        // 4. HDMI Resolution & Refresh Rate Switcher
+        val displayRaw = """
+            match_fps=2
+            mActiveModeId=3
+            DisplayModeRecord{mMode={id=1, width=3840, height=2160, fps=60.0}}
+            DisplayModeRecord{mMode={id=2, width=3840, height=2160, fps=23.976}}
+            DisplayModeRecord{mMode={id=3, width=3840, height=2160, fps=50.0}}
+            DisplayModeRecord{mMode={id=4, width=1920, height=1080, fps=120.0}}
+        """.trimIndent()
+        val displaySnap = parseTvDisplayModesSnapshot(displayRaw)
+        assertEquals(3, displaySnap.activeModeId)
+        assertEquals(2, displaySnap.matchContentFrameRate)
+        assertEquals(4, displaySnap.modes.size)
+        assertEquals(50.0f, displaySnap.activeMode!!.refreshRateHz, 0.01f)
+        assertEquals("24Hz Cinema", displaySnap.modes.first { it.modeId == 2 }.categoryTag)
+        assertEquals("120Hz Gaming", displaySnap.modes.first { it.modeId == 4 }.categoryTag)
+
+        // 5. Per-App Doze & Standby Keep-Alive Whitelist
+        val dozeRaw = """
+            __whitelist
+            user,com.tailscale.ipn,10089
+            __user_pkgs
+            package:com.tailscale.ipn
+            package:org.xbmc.kodi
+            package:com.example.casualgame
+        """.trimIndent()
+        val dozeState = parseTvDozeWhitelistState(dozeRaw)
+        assertEquals(1, dozeState.whitelistedCount)
+        assertEquals(3, dozeState.apps.size)
+        assertTrue(dozeState.apps.first { it.packageName == "com.tailscale.ipn" }.whitelisted)
+        assertTrue(dozeState.apps.first { it.packageName == "org.xbmc.kodi" }.recommendedKeepAlive)
+
+        // 6. TV Virtual Keyboard (IME) Manager & Auto-Hide
+        val imeRaw = """
+            __active_ime
+            com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME
+            __show_hard
+            0
+            __ime_list
+            com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME
+            com.android.adbkeyboard/.AdbIME
+        """.trimIndent()
+        val imeState = parseTvImeState(imeRaw)
+        assertTrue(imeState.hideSoftKeyboardWithHardware)
+        assertEquals(2, imeState.availableImes.size)
+        assertTrue(imeState.availableImes.first().isActive)
+        assertEquals("Gboard (Google Keyboard)", imeState.availableImes.first().label)
+
+        // 7. TV Microphone, Camera & Assistant Hardware Privacy Kill-Switch
+        val privacyRaw = """
+            __sensor_privacy
+            sensor=1 (microphone) enabled=true
+            sensor=2 (camera) enabled=true
+            __assistant
+            null
+            __voice
+            null
+            __ads
+            1
+            __diag
+            0
+        """.trimIndent()
+        val privacyState = parseTvPrivacyShieldState(privacyRaw)
+        assertTrue(privacyState.micHardwareMuted)
+        assertTrue(privacyState.cameraHardwareMuted)
+        assertTrue(privacyState.assistantDisabled)
+        assertTrue(privacyState.adTrackingLimited)
+        assertTrue(privacyState.usageDiagnosticsOptedOut)
+        assertEquals(5, privacyState.activeGuardsCount)
+
+        // 8. Internal Storage & USB Flash Drive Speed Benchmark
+        assertEquals(42.5, parseDdSpeedMbPerSec("33554432 bytes (32 M) copied, 0.75 s, 42.5 MB/s", 32, 1000L), 0.1)
+        val benchRaw = """
+            __write
+            33554432 bytes (32 M) copied, 0.64 s, 50.0 MB/s
+            __w_ms=640
+            __read
+            33554432 bytes (32 M) copied, 0.25 s, 128.0 MB/s
+            __r_ms=250
+        """.trimIndent()
+        val benchResult = parseStorageSpeedBenchmarkOutput(
+            benchRaw,
+            StorageBenchmarkTarget("SanDisk USB 3.2", "/storage/1234-5678", isInternal = false),
+            32
+        )
+        assertEquals(50.0, benchResult.writeSpeedMbSec, 0.1)
+        assertEquals(128.0, benchResult.readSpeedMbSec, 0.1)
+        assertTrue(benchResult.isAdoptableSafe)
+        assertTrue(benchResult.gradeTitle.startsWith("Excellent"))
+
+        // 9. Split-Screen / Freeform Multi-Window Mode
+        val mwRaw = """
+            freeform=1
+            resizable=1
+            non_resizable=1
+            wm_size=Physical size: 3840x2160
+        """.trimIndent()
+        val mwState = parseTvMultiWindowState(mwRaw)
+        assertTrue(mwState.isReady)
+        assertEquals(3840, mwState.screenWidth)
+        assertEquals(2160, mwState.screenHeight)
+        val bounds = computeSideBySideWindowBounds(1920, 1080, gapPx = 16)
+        assertEquals("16,24,952,1056", bounds.leftBoundsArg)
+        assertEquals("968,24,1904,1056", bounds.rightBoundsArg)
+
+        // 10. Smart Home & LAN Webhook Triggers
+        val hooks = listOf(
+            SmartHomeWebhookAction(
+                id = "h1",
+                name = "Cinema Lights",
+                method = "POST",
+                url = "http://192.168.1.50:8123/api/webhook/cinema",
+                bearerToken = "tok123",
+                jsonBody = """{"scene":"movie"}"""
+            )
+        )
+        val roundTrip = parseSmartHomeWebhooks(serializeSmartHomeWebhooks(hooks))
+        assertEquals(1, roundTrip.size)
+        assertEquals("Cinema Lights", roundTrip.first().name)
+        assertEquals("http://192.168.1.50:8123/api/webhook/cinema", validateWebhookUrl("  http://192.168.1.50:8123/api/webhook/cinema  "))
+
+        // Verify Global Search catalog finds all 10 new tools cleanly
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val catalog = app.buildGlobalSearchCatalog {}
+            assertTrue(rankGlobalSearchResults(catalog, "accessibility projectivy button mapper").any { it.id == "tool_a11y_mgr" })
+            assertTrue(rankGlobalSearchResults(catalog, "vpn wireguard killswitch exit ip").any { it.id == "tool_vpn_monitor" })
+            assertTrue(rankGlobalSearchResults(catalog, "widevine drm l1 hdcp").any { it.id == "tool_widevine_drm" })
+            assertTrue(rankGlobalSearchResults(catalog, "hdmi refresh rate 24hz 120hz").any { it.id == "tool_display_modes" })
+            assertTrue(rankGlobalSearchResults(catalog, "doze standby whitelist tailscale").any { it.id == "tool_doze_whitelist" })
+            assertTrue(rankGlobalSearchResults(catalog, "ime virtual keyboard auto hide").any { it.id == "tool_ime_keyboard" })
+            assertTrue(rankGlobalSearchResults(catalog, "privacy killswitch mic camera assistant").any { it.id == "tool_privacy_killswitch" })
+            assertTrue(rankGlobalSearchResults(catalog, "storage benchmark read write usb").any { it.id == "tool_storage_bench" })
+            assertTrue(rankGlobalSearchResults(catalog, "split screen multi window freeform").any { it.id == "tool_multi_window" })
+            assertTrue(rankGlobalSearchResults(catalog, "smart home webhook home assistant wled").any { it.id == "tool_smart_webhooks" })
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

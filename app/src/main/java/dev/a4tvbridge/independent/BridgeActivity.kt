@@ -46,7 +46,9 @@ internal enum class Panel {
     USB_STORAGE, CODEC_HDR, NET_TRAFFIC, NOTIF_DND, CLOCK_NTP, PIP_ENABLER,
     TASK_MANAGER, CEC_WAKE, SCREEN_CALIBRATION, DNS_BENCHMARK, LAN_SERVERS, APP_MIGRATOR,
     CAPTION_STYLE, AUDIO_SYNC_EQ, TV_DOWNLOADER, JUNK_SWEEPER,
-    ADOPTABLE_STORAGE, CRASH_DOCTOR, AUTO_UPDATE_GUARD, SUBTITLE_PLAYLIST_PUSHER
+    ADOPTABLE_STORAGE, CRASH_DOCTOR, AUTO_UPDATE_GUARD, SUBTITLE_PLAYLIST_PUSHER,
+    ACCESSIBILITY_MGR, VPN_MONITOR, DISPLAY_MODES, DOZE_WHITELIST,
+    STORAGE_BENCHMARK, MULTI_WINDOW, SMART_HOME_WEBHOOKS
 }
 
 internal enum class NoticeTone { INFO, WORKING, SUCCESS, ERROR }
@@ -613,7 +615,9 @@ class BridgeActivity : Activity() {
                     Panel.TASK_MANAGER, Panel.CEC_WAKE, Panel.SCREEN_CALIBRATION,
                     Panel.DNS_BENCHMARK, Panel.LAN_SERVERS, Panel.APP_MIGRATOR,
                     Panel.CAPTION_STYLE, Panel.AUDIO_SYNC_EQ, Panel.TV_DOWNLOADER, Panel.JUNK_SWEEPER,
-                    Panel.ADOPTABLE_STORAGE, Panel.CRASH_DOCTOR, Panel.AUTO_UPDATE_GUARD, Panel.SUBTITLE_PLAYLIST_PUSHER
+                    Panel.ADOPTABLE_STORAGE, Panel.CRASH_DOCTOR, Panel.AUTO_UPDATE_GUARD, Panel.SUBTITLE_PLAYLIST_PUSHER,
+                    Panel.ACCESSIBILITY_MGR, Panel.VPN_MONITOR, Panel.DISPLAY_MODES, Panel.DOZE_WHITELIST,
+                    Panel.STORAGE_BENCHMARK, Panel.MULTI_WINDOW, Panel.SMART_HOME_WEBHOOKS
                 )) {
                     getString(R.string.action_back)
                 } else {
@@ -670,7 +674,7 @@ class BridgeActivity : Activity() {
         if (connection != null && page in primaryPanels) {
             shell.addView(dock(page, ::controls), LinearLayout.LayoutParams(MATCH, px(84)).apply { bottomMargin = px(14) })
         }
-        if (page !in setOf(Panel.DASHBOARD, Panel.APPEARANCE, Panel.ADB_GUIDE, Panel.SCANNER) && connection == null) {
+        if (page !in setOf(Panel.DASHBOARD, Panel.APPEARANCE, Panel.ADB_GUIDE, Panel.SCANNER, Panel.SMART_HOME_WEBHOOKS) && connection == null) {
             pageHeader("Connect a TV", "Authorize a TV connection to use this tool.")
             addButton("Connect", emphasis = true) { connectionPicker() }
             return
@@ -731,6 +735,13 @@ class BridgeActivity : Activity() {
             Panel.CRASH_DOCTOR -> crashDoctorPage()
             Panel.AUTO_UPDATE_GUARD -> autoUpdateBlockerPage()
             Panel.SUBTITLE_PLAYLIST_PUSHER -> subtitlePlaylistPusherPage()
+            Panel.ACCESSIBILITY_MGR -> accessibilityManagerPage()
+            Panel.VPN_MONITOR -> vpnMonitorPage()
+            Panel.DISPLAY_MODES -> displayModeSwitcherPage()
+            Panel.DOZE_WHITELIST -> dozeWhitelistPage()
+            Panel.STORAGE_BENCHMARK -> storageSpeedBenchmarkPage()
+            Panel.MULTI_WINDOW -> multiWindowPage()
+            Panel.SMART_HOME_WEBHOOKS -> smartHomeWebhooksPage()
         }
     }
 

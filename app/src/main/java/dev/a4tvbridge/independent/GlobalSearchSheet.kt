@@ -515,6 +515,66 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             SearchResultKind.TOOL, Mark.DOCUMENT, onRun = go { showDiagnosticReportExporterSheet() }
         ),
         GlobalSearchItem(
+            "tool_a11y_mgr", "Accessibility Service Manager & Auto-Repair",
+            "Fix Projectivy Launcher, Button Mapper & tvQuickActions turning off after reboot",
+            "accessibility service auto repair projectivy button mapper tvquickactions turned off reboot snapshot",
+            SearchResultKind.TOOL, Mark.SHIELD, onRun = go { show(Panel.ACCESSIBILITY_MGR) }
+        ),
+        GlobalSearchItem(
+            "tool_vpn_monitor", "TV VPN Tunnel Monitor & Kill-Switch Guard",
+            "Check active tun0/wg0 VPN tunnel, exit IP & enforce Always-On VPN lockdown",
+            "vpn tunnel wireguard openvpn tailscale mullvad proton nord exit ip killswitch always on lockdown",
+            SearchResultKind.TOOL, Mark.LOCK, onRun = go { show(Panel.VPN_MONITOR) }
+        ),
+        GlobalSearchItem(
+            "tool_widevine_drm", "Widevine DRM (L1 / L3) & HDCP 2.2 Inspector",
+            "Verify Widevine L1/L3 security level & HDCP 2.2 for 4K Netflix, Disney+ & Prime",
+            "widevine drm l1 l3 hdcp 2.2 4k 480p sd netflix disney prime certification streaming quality",
+            SearchResultKind.TOOL, Mark.CHECK, onRun = go { showWidevineDrmInspectorSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_display_modes", "HDMI Resolution & Refresh Rate Switcher",
+            "Switch 4K/1080p & 23.976Hz / 24Hz / 50Hz / 60Hz / 120Hz hardware display modes",
+            "hdmi resolution refresh rate hz 24hz 23.976 50hz 60hz 120hz judder cinema framerate mode switcher",
+            SearchResultKind.TOOL, Mark.DISPLAY, onRun = go { show(Panel.DISPLAY_MODES) }
+        ),
+        GlobalSearchItem(
+            "tool_doze_whitelist", "Per-App Doze & Standby Keep-Alive Whitelist",
+            "Stop Android TV from killing VPNs, Tailscale, Plex, Syncthing or Kodi in standby",
+            "doze standby whitelist keep alive battery optimization background killed tailscale plex syncthing",
+            SearchResultKind.TOOL, Mark.POWER, onRun = go { show(Panel.DOZE_WHITELIST) }
+        ),
+        GlobalSearchItem(
+            "tool_ime_keyboard", "TV Virtual Keyboard (IME) & Auto-Hide",
+            "Auto-hide giant on-screen TV keyboard & switch between Gboard, Leanback & ADB IME",
+            "ime virtual keyboard on screen auto hide dismiss gboard leanback input method",
+            SearchResultKind.TOOL, Mark.KEY, onRun = go { showImeKeyboardManagerSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_privacy_killswitch", "TV Mic, Camera & Assistant Privacy Kill-Switch",
+            "Disable TV microphone/camera hardware sensors, mute voice assistant & opt out of ads",
+            "privacy killswitch microphone mic camera sensor mute voice assistant hey google telemetry opt out",
+            SearchResultKind.TOOL, Mark.SHIELD, onRun = go { showPrivacyKillSwitchSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_storage_bench", "Internal & USB Storage Speed Benchmark",
+            "Measure real sequential Read/Write MB/s on TV internal flash & USB flash drives",
+            "storage benchmark speed test read write mb/s usb flash ssd drive throughput dd",
+            SearchResultKind.TOOL, Mark.SPEED, onRun = go { show(Panel.STORAGE_BENCHMARK) }
+        ),
+        GlobalSearchItem(
+            "tool_multi_window", "Split-Screen & Freeform Multi-Window Mode",
+            "Enable freeform multi-window & launch 2 TV apps side-by-side on one screen",
+            "split screen multi window freeform side by side two apps dual multitasking",
+            SearchResultKind.TOOL, Mark.TV, onRun = go { show(Panel.MULTI_WINDOW) }
+        ),
+        GlobalSearchItem(
+            "tool_smart_webhooks", "Smart Home & LAN Webhook Triggers",
+            "Fire Home Assistant, WLED, Philips Hue or custom LAN HTTP scenes in 1 tap",
+            "smart home webhook home assistant hass wled hue lights movie scene lan http trigger",
+            SearchResultKind.TOOL, Mark.SPARK, onRun = go(requiresTv = false) { show(Panel.SMART_HOME_WEBHOOKS) }
+        ),
+        GlobalSearchItem(
             "tool_guide", "ADB Debugging Setup Guide",
             "4-step guide for Google TV, Android TV, Fire TV & Xiaomi",
             "adb guide help setup debugging pair",
