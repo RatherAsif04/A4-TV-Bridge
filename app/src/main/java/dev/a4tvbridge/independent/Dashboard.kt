@@ -382,6 +382,15 @@ internal fun BridgeActivity.dashboard() {
         "Auto-pause & sleep TV with +15m notification"
     }
     val moreItems = listOf(
+        Triple("Instant Local Media Caster", "Stream phone videos, music & photos to TV over Wi-Fi (no upload wait)") { show(Panel.MEDIA_CAST) },
+        Triple("TV APK Extractor & Backup", "Pull & share installed TV APKs or batch-export bundles to phone") { show(Panel.APK_EXTRACTOR) },
+        Triple("Auto-Start & Boot Manager", "Restrict apps that auto-launch at boot without uninstalling them") { show(Panel.BOOT_MANAGER) },
+        Triple("FPS, Frame-Drop & Thermal Monitor", "Live SoC temperature chart, jank stats & on-TV refresh/GPU overlays") { show(Panel.THERMAL_FPS) },
+        Triple("TV Wi-Fi Network Manager", "View saved Wi-Fi, forget stale networks & join SSID/hotspot from phone") { show(Panel.WIFI_MANAGER) },
+        Triple("TV Security & Privacy Audit", "Score ADB security, SELinux & revoke risky app permissions in 1 tap") { show(Panel.SECURITY_AUDIT) },
+        Triple("Physical Remote Button Inspector", "Capture live keycodes from your physical TV remote & save as macros") { show(Panel.KEY_INSPECTOR) },
+        Triple("Night Comfort & Accessibility", "Warm Night Light, Mono Audio, balance, high-contrast & color modes") { showComfortAccessibilitySheet() },
+        Triple("TV Photo Frame Album Sync", "Push favorite phone photos into your TV screensaver folder") { show(Panel.PHOTO_FRAME) },
         Triple("App Usage Dashboard", "Interactive charts for screen time & app launch frequency") { show(Panel.USAGE) },
         Triple("Bluetooth & Audio Switcher", "1-tap headphones/soundbar connect, Closed Captions & Late-Night Mode") { showBluetoothAudioSheet() },
         Triple("Performance & Display Tweaks", "Trim RAM/caches, background process limit, font scale, DPI & frame rate") { show(Panel.TWEAKS) },
@@ -393,7 +402,7 @@ internal fun BridgeActivity.dashboard() {
         Triple("Open Link on TV", "Send YouTube (SmartTube) or web URLs straight to TV") { openLinkOnTvSheet() },
         Triple("TV Sleep Timer", sleepHint) { showSleepTimerSheet() },
         Triple("Screensaver & Display", "Switch Aerial Views, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },
-        Triple("TV Routines & Macros", "Create & run 1-tap multi-step TV shortcuts") { show(Panel.ROUTINES) },
+        Triple("TV Routines, Macros & Schedules", "1-tap shortcuts, live macro recorder & time-based automations") { show(Panel.ROUTINES) },
         Triple("File Manager", "Browse TV /sdcard storage & folders") { show(Panel.FILES) },
         Triple("Send Files to TV", "Push APKs, videos & media over Wi-Fi") { show(Panel.SEND) },
         Triple("Backup & Restore Setup", "Export apps & settings to JSON or restore after reset") { show(Panel.BACKUP) },

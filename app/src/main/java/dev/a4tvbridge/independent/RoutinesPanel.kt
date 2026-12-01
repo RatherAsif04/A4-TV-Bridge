@@ -293,13 +293,16 @@ internal fun BridgeActivity.routinesPage() {
     val routines = loadTvRoutines()
 
     val topBtns = row()
-    topBtns.addView(button("Create New Routine", emphasis = true) {
+    topBtns.addView(button("New Routine", emphasis = true) {
         showCreateRoutineSheet()
-    }, LinearLayout.LayoutParams(0, px(50), 1.25f))
+    }, LinearLayout.LayoutParams(0, px(48), 1.15f))
     topBtns.addView(button("Record Live") {
         show(Panel.REMOTE)
         report("Tap 'Rec Macro' on Remote to record live key presses.", NoticeTone.INFO)
-    }, LinearLayout.LayoutParams(0, px(50), 0.9f).apply { marginStart = px(8) })
+    }, LinearLayout.LayoutParams(0, px(48), 0.95f).apply { marginStart = px(6) })
+    topBtns.addView(button("Schedule") {
+        showCreateScheduleSheet { refresh() }
+    }, LinearLayout.LayoutParams(0, px(48), 0.9f).apply { marginStart = px(6) })
     content.addView(topBtns, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
     routines.forEach { routine ->
@@ -348,6 +351,67 @@ internal fun BridgeActivity.routinesPage() {
             cardView.addView(footerRow)
         }
         content.addView(cardView, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+    }
+
+    // Scheduled TV Automations section
+    val schedules = loadScheduledRoutines()
+    content.addView(sectionLabel("Scheduled automations", "+ Add") {
+        showCreateScheduleSheet { refresh() }
+    }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8); bottomMargin = px(8) })
+
+    if (schedules.isEmpty()) {
+        content.addView(text("No scheduled routines yet. Tap \"Schedule\" above to automatically run any routine at a set time on home Wi-Fi.", 13, muted).apply {
+            background = card(field, 16, outlined = true)
+            setPadding(px(14), px(12), px(14), px(12))
+        }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+    } else {
+        schedules.forEach { sched ->
+            val scCard = row().apply {
+                background = card(if (sched.enabled) tint else field, 16, outlined = !sched.enabled).apply {
+                    if (sched.enabled) setStroke(px(1), accent)
+                }
+                minimumHeight = px(62)
+                setPadding(px(13), px(10), px(12), px(10))
+            }
+            val scCol = column().apply {
+                addView(text("${sched.timeLabel()} · ${sched.routineName}", 14, ink, bold = true))
+                val meta = "${sched.daysLabel()} · ${sched.targetName}" + if (sched.wakeOnLanFirst) " · WoL" else ""
+                addView(text(meta, 11, muted).apply { setPadding(0, px(2), 0, 0) })
+            }
+            scCard.addView(scCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+            scCard.addView(text(if (sched.enabled) "ON" else "OFF", 11, if (sched.enabled) onAccent else muted, bold = true).apply {
+                background = if (sched.enabled) rounded(accentStrong, 9) else card(surfaceElevated, 9, outlined = true)
+                minHeight = px(38)
+                minimumHeight = px(38)
+                gravity = Gravity.CENTER
+                setPadding(px(10), px(4), px(10), px(4))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    val updated = sched.copy(enabled = !sched.enabled)
+                    saveScheduledRoutines(loadScheduledRoutines().map { if (it.id == sched.id) updated else it })
+                    scheduleRoutineAlarm(updated)
+                    refresh()
+                }
+            }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(38)).apply { marginEnd = px(6) })
+            scCard.addView(text("✕", 13, dangerInk, bold = true).apply {
+                background = card(dangerBg, 9, false).apply { setStroke(px(1), rose) }
+                minWidth = px(38)
+                minHeight = px(38)
+                minimumWidth = px(38)
+                minimumHeight = px(38)
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Delete schedule ${sched.routineName}"
+                setOnClickListener {
+                    cancelRoutineAlarm(sched.id)
+                    saveScheduledRoutines(loadScheduledRoutines().filterNot { it.id == sched.id })
+                    refresh()
+                }
+            }, LinearLayout.LayoutParams(px(38), px(38)))
+            content.addView(scCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
+        }
     }
 }
 

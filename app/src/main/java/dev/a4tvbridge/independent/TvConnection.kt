@@ -993,6 +993,238 @@ internal class TvConnection private constructor(
         return parseNetworkDiagnostics(raw, wifi, dnsLabel)
     }
 
+    fun openStreamOnTv(url: String, mimeType: String, targetPackage: String? = null) {
+        val safeUrl = extractShareableUrl(url) ?: throw IllegalArgumentException("Invalid local stream URL.")
+        val safeMime = mimeType.trim().takeIf { it.matches(Regex("""[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_*-]+""")) } ?: "video/*"
+        val pkg = targetPackage?.takeIf { it.isNotBlank() }?.let(::packageId)
+        if (pkg != null) {
+            val targeted = command("am start --user 0 -a android.intent.action.VIEW -d ${shellText(safeUrl)} -t ${shellText(safeMime)} -p $pkg 2>&1")
+            if (targeted.status == 0 && !targeted.text.contains("Error:", ignoreCase = true)) return
+        }
+        val typed = command("am start --user 0 -a android.intent.action.VIEW -d ${shellText(safeUrl)} -t ${shellText(safeMime)} 2>&1")
+        if (typed.status != 0 || typed.text.contains("Error:", ignoreCase = true)) {
+            checked("am start --user 0 -a android.intent.action.VIEW -d ${shellText(safeUrl)}")
+        }
+    }
+
+    fun readBootAndBackgroundEntries(): List<BootAppEntry> {
+        val installedList = installed()
+        val protection = runCatching { cleanupProtection() }.getOrDefault(CleanupProtection())
+        val raw = command("""
+            echo __boot_receivers
+            cmd package query-receivers --brief --user 0 -a android.intent.action.BOOT_COMPLETED 2>/dev/null || dumpsys package 2>/dev/null | grep -A 80 'android.intent.action.BOOT_COMPLETED:' | head -n 90 || true
+            echo __restricted_any
+            cmd appops query-op --user 0 RUN_ANY_IN_BACKGROUND ignore 2>/dev/null || true
+            echo __restricted_bg
+            cmd appops query-op --user 0 RUN_IN_BACKGROUND ignore 2>/dev/null || true
+        """.trimIndent()).text
+        return parseBootAndBackgroundState(raw, installedList, protection)
+    }
+
+    fun setAppBackgroundRestricted(pkg: String, restricted: Boolean) {
+        val safe = packageId(pkg)
+        val mode = if (restricted) "ignore" else "allow"
+        command("cmd appops set --user 0 $safe RUN_ANY_IN_BACKGROUND $mode 2>/dev/null || true")
+        command("cmd appops set --user 0 $safe RUN_IN_BACKGROUND $mode 2>/dev/null || true")
+        command("cmd appops set --user 0 $safe BOOT_COMPLETED $mode 2>/dev/null || true")
+        if (restricted) {
+            runCatching { forceStop(safe) }
+        }
+    }
+
+    fun readThermalAndFpsSnapshot(): ThermalFpsSnapshot {
+        val raw = command("""
+            echo __thermal
+            for z in /sys/class/thermal/thermal_zone*; do
+                if [ -r "${'$'}z/temp" ]; then
+                    t=${'$'}(cat "${'$'}z/type" 2>/dev/null || basename "${'$'}z")
+                    v=${'$'}(cat "${'$'}z/temp" 2>/dev/null || true)
+                    echo "${'$'}t|${'$'}v"
+                fi
+            done 2>/dev/null | head -n 12 || true
+            echo __thermal_status
+            dumpsys thermalservice 2>/dev/null | grep -iE 'Thermal Status|Current Status|mStatus' | head -n 6 || true
+            echo __top_pkg
+            top_p=${'$'}(dumpsys window windows 2>/dev/null | grep -oE '[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+/' | head -n 1 | tr -d '/')
+            echo "${'$'}top_p"
+            echo __gfx
+            if [ -n "${'$'}top_p" ]; then dumpsys gfxinfo "${'$'}top_p" 2>/dev/null | grep -iE 'Total frames rendered|Janky frames|95th percentile' | head -n 6 || true; fi
+            echo __refresh_hud
+            settings get system show_refresh_rate 2>/dev/null || true
+            echo __gpu_hud
+            getprop debug.hwui.profile 2>/dev/null || true
+        """.trimIndent()).text
+        return parseThermalAndFpsSnapshot(raw)
+    }
+
+    fun setRefreshRateOverlay(enabled: Boolean) {
+        val v = if (enabled) 1 else 0
+        command("settings put system show_refresh_rate $v 2>/dev/null || true")
+        command("service call SurfaceFlinger 1034 i32 $v 2>/dev/null || true")
+    }
+
+    fun setGpuProfileBarsOverlay(enabled: Boolean) {
+        val v = if (enabled) "visual_bars" else "false"
+        command("setprop debug.hwui.profile $v 2>/dev/null || true")
+        command("service call activity 1599295570 2>/dev/null || true")
+    }
+
+    fun readTvWifiManagerState(): TvWifiManagerState {
+        val summary = runCatching { wifiSummary() }.getOrNull()
+        val raw = command("""
+            echo __wifi_on
+            settings get global wifi_on 2>/dev/null || true
+            echo __ssid
+            dumpsys wifi 2>/dev/null | grep -E 'mWifiInfo|SSID:' | head -n 8 || true
+            echo __saved
+            cmd wifi list-networks 2>/dev/null || dumpsys wifi 2>/dev/null | grep -E 'ID: [0-9]+ SSID:' | head -n 25 || true
+            echo __scan
+            cmd wifi list-scan-results 2>/dev/null | head -n 25 || true
+        """.trimIndent()).text
+        return parseTvWifiManagerState(raw, summary)
+    }
+
+    fun scanTvWifiNetworks() {
+        command("cmd wifi start-scan 2>/dev/null || true")
+        Thread.sleep(1200)
+    }
+
+    fun connectTvWifiNetwork(ssid: String, securityType: String, password: String): Boolean {
+        require(ssid.isNotBlank() && ssid.length <= 64 && '\u0000' !in ssid) { "Enter a valid Wi-Fi network name." }
+        val sec = when (securityType.lowercase()) {
+            "wpa3" -> "wpa3"
+            "open" -> "open"
+            else -> "wpa2"
+        }
+        val cmdLine = if (sec == "open") {
+            "cmd wifi connect-network ${shellText(ssid)} open 2>&1"
+        } else {
+            "cmd wifi connect-network ${shellText(ssid)} $sec ${shellText(password)} 2>&1"
+        }
+        val res = command(cmdLine)
+        val ok = res.status == 0 && !res.text.contains("Unknown", true) &&
+            !res.text.contains("Error", true) && !res.text.contains("Can't find", true) &&
+            !res.text.contains("Exception", true)
+        if (ok) return true
+        // Fallback for Android TV 9/10 firmware: copy password to TV clipboard and open Wi-Fi settings
+        if (password.isNotBlank()) {
+            runCatching { command("cmd clipboard set-text ${shellText(password)} 2>/dev/null || true") }
+        }
+        openTvWifiSettings()
+        return false
+    }
+
+    fun forgetTvWifiNetwork(networkId: Int) {
+        require(networkId >= 0) { "Invalid Wi-Fi network ID." }
+        val res = command("cmd wifi forget-network $networkId 2>&1")
+        if (res.status != 0 || res.text.contains("Unknown", true) || res.text.contains("Error", true)) {
+            openTvWifiSettings()
+        }
+    }
+
+    fun openTvWifiSettings() {
+        command("am start --user 0 -a android.settings.WIFI_SETTINGS 2>/dev/null || am start --user 0 -a android.settings.SETTINGS 2>/dev/null || true")
+    }
+
+    fun readTvSecurityAudit(): TvSecurityAuditReport {
+        val userPkgs = runCatching { userPackages() }.getOrDefault(emptySet())
+        val runtimeScript = userPkgs.take(35).joinToString("; ") { pkg ->
+            val id = packageId(pkg)
+            "echo 'PKG:$id'; dumpsys package $id 2>/dev/null | grep -E '(RECORD_AUDIO|CAMERA|ACCESS_FINE_LOCATION): granted=true' || true"
+        }
+        val raw = command("""
+            echo __adb_sec
+            getprop ro.adb.secure 2>/dev/null || true
+            echo __patch
+            getprop ro.build.version.security_patch 2>/dev/null || true
+            echo __selinux
+            getenforce 2>/dev/null || true
+            echo __dns_mode
+            settings get global private_dns_mode 2>/dev/null || true
+            echo __dns_host
+            settings get global private_dns_specifier 2>/dev/null || true
+            echo __a11y
+            settings get secure enabled_accessibility_services 2>/dev/null || true
+            echo __op_overlay
+            cmd appops query-op --user 0 SYSTEM_ALERT_WINDOW allow 2>/dev/null || true
+            echo __op_install
+            cmd appops query-op --user 0 REQUEST_INSTALL_PACKAGES allow 2>/dev/null || true
+            echo __runtime
+            $runtimeScript
+        """.trimIndent()).text
+        return parseSecurityAuditReport(raw, userPkgs)
+    }
+
+    fun revokeRiskyAppGrant(grant: RiskyAppGrant) {
+        val safe = packageId(grant.packageName)
+        if (grant.kind.revokeType == "appops") {
+            checked("cmd appops set --user 0 $safe ${grant.kind.targetName} ignore")
+        } else {
+            checked("pm revoke --user 0 $safe ${grant.kind.targetName}")
+        }
+    }
+
+    fun capturePhysicalRemoteKeys(seconds: Int = 6): List<CapturedRemoteEvent> {
+        val sec = seconds.coerceIn(2, 12)
+        val raw = command("timeout $sec getevent -lt 2>/dev/null || (getevent -lt & p=\$!; sleep $sec; kill \$p 2>/dev/null) || true").text
+        return parseGeteventKeyPresses(raw)
+    }
+
+    fun readComfortAccessibilityState(): TvComfortAccessibilityState {
+        val raw = command("""
+            echo __night_on
+            settings get secure night_display_activated 2>/dev/null || true
+            echo __night_temp
+            settings get secure night_display_color_temperature 2>/dev/null || true
+            echo __mono
+            settings get system master_mono 2>/dev/null || true
+            echo __balance
+            settings get system master_balance 2>/dev/null || true
+            echo __contrast
+            settings get secure high_text_contrast_enabled 2>/dev/null || true
+            echo __cc
+            settings get secure accessibility_captioning_enabled 2>/dev/null || true
+            echo __dalt_en
+            settings get secure accessibility_display_daltonizer_enabled 2>/dev/null || true
+            echo __dalt_mode
+            settings get secure accessibility_display_daltonizer 2>/dev/null || true
+        """.trimIndent()).text
+        return parseComfortAccessibilityState(raw)
+    }
+
+    fun setNightDisplay(enabled: Boolean, tempK: Int) {
+        val clamped = tempK.coerceIn(2200, 5000)
+        checked("settings put secure night_display_color_temperature $clamped")
+        checked("settings put secure night_display_activated ${if (enabled) 1 else 0}")
+    }
+
+    fun setMonoAudio(enabled: Boolean) {
+        checked("settings put system master_mono ${if (enabled) 1 else 0}")
+    }
+
+    fun setAudioBalance(balance: Float) {
+        val clamped = balance.coerceIn(-1f, 1f)
+        val formatted = String.format(java.util.Locale.US, "%.2f", clamped)
+        checked("settings put system master_balance $formatted")
+    }
+
+    fun setHighContrastText(enabled: Boolean) {
+        checked("settings put secure high_text_contrast_enabled ${if (enabled) 1 else 0}")
+    }
+
+    fun setColorCorrectionMode(mode: ColorCorrectionMode) {
+        if (mode == ColorCorrectionMode.OFF || mode.daltonizerValue == null) {
+            checked("settings put secure accessibility_display_daltonizer_enabled 0")
+        } else {
+            checked("settings put secure accessibility_display_daltonizer ${mode.daltonizerValue}")
+            checked("settings put secure accessibility_display_daltonizer_enabled 1")
+        }
+    }
+
+    fun ensureScreensaverAlbumFolder() {
+        checked("mkdir -p ${shellText(TV_SCREENSAVER_ALBUM_FOLDER)}")
+    }
+
     override fun close() = client.close()
 
     companion object {

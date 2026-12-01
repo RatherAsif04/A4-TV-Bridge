@@ -148,6 +148,15 @@ internal fun BridgeActivity.care() {
         "Freeze selected TV apps with 1 tap & optional 4-digit PIN"
     }
     tiles(content, 1,
+        Tile("Instant Local Media Caster", Mark.CAST, "Stream phone videos, music & photos directly to TV over LAN") { show(Panel.MEDIA_CAST) },
+        Tile("TV APK Extractor & Backup", Mark.DOWNLOAD, "Pull & share installed TV APKs or batch-zip backups") { show(Panel.APK_EXTRACTOR) },
+        Tile("Auto-Start & Boot Manager", Mark.POWER, "Restrict apps from auto-starting at boot without uninstalling") { show(Panel.BOOT_MANAGER) },
+        Tile("FPS, Frame-Drop & Thermal Monitor", Mark.TEMP, "Live SoC temp chart, frame jank & on-TV refresh/GPU overlays") { show(Panel.THERMAL_FPS) },
+        Tile("TV Wi-Fi Network Manager", Mark.WIFI, "Switch saved Wi-Fi networks or join a new SSID/hotspot from phone") { show(Panel.WIFI_MANAGER) },
+        Tile("TV Security & Privacy Audit", Mark.SHIELD, "Audit ADB security, SELinux & revoke risky app permissions") { show(Panel.SECURITY_AUDIT) },
+        Tile("Physical Remote Button Inspector", Mark.KEY, "Sniff live physical TV remote keycodes & turn into macros") { show(Panel.KEY_INSPECTOR) },
+        Tile("Night Comfort & Accessibility", Mark.DISPLAY, "Night Light warm filter, Mono Audio, balance & high-contrast") { showComfortAccessibilitySheet() },
+        Tile("TV Photo Frame Album Sync", Mark.PHOTO, "Sync favorite phone photos to your TV screensaver folder") { show(Panel.PHOTO_FRAME) },
         Tile("App Usage Dashboard", Mark.CHART, "Interactive screen time & launch frequency charts") { show(Panel.USAGE) },
         Tile("Bluetooth & Audio Switcher", Mark.HEADPHONES, "Headphones/soundbar connect, Closed Captions & Late-Night Mode") { showBluetoothAudioSheet() },
         Tile("Performance & Display Tweaks", Mark.TUNE, "Trim RAM/caches, process limit, font scale, DPI & frame rate") { show(Panel.TWEAKS) },
@@ -158,7 +167,7 @@ internal fun BridgeActivity.care() {
         Tile("HDMI Input Switcher", Mark.HDMI, "Jump straight to HDMI 1 / 2 / 3 / eARC ports") { showHdmiInputSwitcherSheet() },
         Tile("Screensaver & Display", Mark.DISPLAY, "Aerial Views switcher, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },
         Tile("TV Sleep Timer", Mark.TIMER, sleepDetail, selected = sleepSnap.active) { showSleepTimerSheet() },
-        Tile("TV Routines & Macros", Mark.SPARK, "1-tap multi-step TV shortcuts & HDMI switch") { show(Panel.ROUTINES) },
+        Tile("TV Routines, Macros & Schedules", Mark.SCHEDULE, "1-tap multi-step shortcuts, live recorder & time automations") { show(Panel.ROUTINES) },
         Tile("Logcat Inspector", Mark.BUG, "Filtered TV crash, warning & app logs") { show(Panel.LOGCAT) },
         Tile("Device Info", Mark.INFO, "Live CPU, memory & network telemetry") { show(Panel.INFO) },
         Tile("Home & Themes", Mark.HOME, "Launchers & 4 clean-room 1080p themes") { show(Panel.HOME) }

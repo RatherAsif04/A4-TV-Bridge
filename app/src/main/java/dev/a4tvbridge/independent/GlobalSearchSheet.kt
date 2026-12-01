@@ -251,6 +251,66 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             SearchResultKind.TOOL, Mark.SETTINGS, onRun = go(requiresTv = false) { show(Panel.APPEARANCE) }
         ),
         GlobalSearchItem(
+            "tool_media_cast", "Instant Local Media Caster",
+            "Stream phone videos, music & photos directly to TV over Wi-Fi",
+            "cast stream local video movie photo music http server nova vlc kodi dlna",
+            SearchResultKind.TOOL, Mark.CAST, onRun = go { show(Panel.MEDIA_CAST) }
+        ),
+        GlobalSearchItem(
+            "tool_apk_extract", "TV APK Extractor & Backup",
+            "Pull installed APKs & split bundles from TV to save or share",
+            "extract pull apk backup export split share transfer",
+            SearchResultKind.TOOL, Mark.DOWNLOAD, onRun = go { show(Panel.APK_EXTRACTOR) }
+        ),
+        GlobalSearchItem(
+            "tool_boot_mgr", "Auto-Start & Boot Manager",
+            "Restrict apps from auto-launching on TV boot or running in background",
+            "boot autostart startup background appops restrict ram",
+            SearchResultKind.TOOL, Mark.POWER, onRun = go { show(Panel.BOOT_MANAGER) }
+        ),
+        GlobalSearchItem(
+            "tool_thermal_fps", "FPS, Frame-Drop & Thermal Monitor",
+            "Live TV SoC temperature chart, jank stats & refresh/GPU overlays",
+            "fps thermal temperature heat overheat throttle jank frame drop hud overlay gpu hz",
+            SearchResultKind.TOOL, Mark.TEMP, onRun = go { show(Panel.THERMAL_FPS) }
+        ),
+        GlobalSearchItem(
+            "tool_wifi_mgr", "TV Wi-Fi Network Manager",
+            "View saved Wi-Fi networks, forget stale SSIDs & join hotspot from phone",
+            "wifi ssid hotspot password wireless network 5ghz 2.4ghz forget join",
+            SearchResultKind.TOOL, Mark.WIFI, onRun = go { show(Panel.WIFI_MANAGER) }
+        ),
+        GlobalSearchItem(
+            "tool_sec_audit", "TV Security & Privacy Audit",
+            "Audit ADB security, SELinux, accessibility & revoke risky permissions",
+            "security privacy audit microphone camera overlay unknown sources selinux revoke permissions",
+            SearchResultKind.TOOL, Mark.SHIELD, onRun = go { show(Panel.SECURITY_AUDIT) }
+        ),
+        GlobalSearchItem(
+            "tool_key_inspect", "Physical Remote Button Inspector",
+            "Sniff live physical TV remote keycodes (Netflix/Prime) & add to macros",
+            "key sniffer inspector button remap scancode keycode getevent netflix physical remote",
+            SearchResultKind.TOOL, Mark.KEY, onRun = go { show(Panel.KEY_INSPECTOR) }
+        ),
+        GlobalSearchItem(
+            "tool_comfort", "Night Comfort & Accessibility",
+            "Night Light warm filter, Mono Audio, audio balance & high-contrast text",
+            "night light warm blue filter mono audio balance accessibility contrast grayscale colorblind",
+            SearchResultKind.TOOL, Mark.DISPLAY, onRun = go { showComfortAccessibilitySheet() }
+        ),
+        GlobalSearchItem(
+            "tool_photo_frame", "TV Photo Frame Album Sync",
+            "Sync favorite phone photos to TV screensaver folder",
+            "photo frame gallery album pictures screensaver aerial sync wallpaper",
+            SearchResultKind.TOOL, Mark.PHOTO, onRun = go { show(Panel.PHOTO_FRAME) }
+        ),
+        GlobalSearchItem(
+            "tool_schedules", "Scheduled TV Routines",
+            "Time-based TV routine automations with optional Wake-on-LAN",
+            "schedule automation timer daily alarm cron morning bedtime routine",
+            SearchResultKind.TOOL, Mark.SCHEDULE, onRun = go { show(Panel.ROUTINES) }
+        ),
+        GlobalSearchItem(
             "tool_guide", "ADB Debugging Setup Guide",
             "4-step guide for Google TV, Android TV, Fire TV & Xiaomi",
             "adb guide help setup debugging pair",

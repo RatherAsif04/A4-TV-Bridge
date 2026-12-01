@@ -808,7 +808,225 @@ class NewFeaturesTest {
 
             // Smoke-open Global Search sheet cleanly
             app.showGlobalSearchSheet("bluetooth")
+            assertEquals("tool_media_cast", rankGlobalSearchResults(catalog, "cast").first().id)
+            assertEquals("tool_wifi_mgr", rankGlobalSearchResults(catalog, "hotspot").first().id)
+            assertEquals("tool_thermal_fps", rankGlobalSearchResults(catalog, "overheat").first().id)
+            assertEquals("tool_sec_audit", rankGlobalSearchResults(catalog, "selinux").first().id)
+            assertEquals("tool_key_inspect", rankGlobalSearchResults(catalog, "scancode").first().id)
+            assertEquals("tool_comfort", rankGlobalSearchResults(catalog, "mono").first().id)
+            assertEquals("tool_photo_frame", rankGlobalSearchResults(catalog, "album").first().id)
         }
+    }
+
+    @Test
+    fun parsesHttpByteRangesAndSanitizesPhotoFrameNames() {
+        val full = parseHttpByteRange("bytes=0-1023", 10_000L)
+        assertNotNull(full)
+        assertEquals(0L, full!!.start)
+        assertEquals(1023L, full.end)
+        assertEquals(1024L, full.length)
+
+        val openEnd = parseHttpByteRange("bytes=5000-", 10_000L)
+        assertEquals(5000L, openEnd!!.start)
+        assertEquals(9999L, openEnd.end)
+
+        val suffix = parseHttpByteRange("bytes=-500", 10_000L)
+        assertEquals(9500L, suffix!!.start)
+        assertEquals(9999L, suffix.end)
+
+        assertNull(parseHttpByteRange("bytes=20000-25000", 10_000L))
+        assertNull(parseHttpByteRange("invalid", 10_000L))
+
+        assertEquals("vacation_1.jpg", sanitizePhotoFileName("vacation 1.jpg", 0))
+        assertEquals("holiday.png", sanitizePhotoFileName("holiday.png", 1))
+        assertEquals("photo_3.jpg", sanitizePhotoFileName("   ", 2))
+        assertEquals("sunset.jpg", sanitizePhotoFileName("sunset", 0))
+    }
+
+    @Test
+    fun parsesApkExtractorBootManagerAndThermalFpsOutputs() {
+        val installed = listOf(
+            InstalledPackage("org.smarttube.stable", system = false, enabled = true),
+            InstalledPackage("com.google.android.tvlauncher", system = true, enabled = true)
+        )
+        val apkRaw = """
+            __pkg:org.smarttube.stable
+            package:/data/app/org.smarttube.stable/base.apk
+            __sz:22000000
+            package:/data/app/org.smarttube.stable/split_config.arm64_v8a.apk
+            __sz:8000000
+        """.trimIndent()
+        val extracted = parseExtractableApkInfo(apkRaw, installed)
+        val smartTube = extracted.first { it.packageName == "org.smarttube.stable" }
+        assertTrue(smartTube.isSplitBundle)
+        assertEquals(2, smartTube.splitCount)
+        assertEquals(30_000_000L, smartTube.totalBytes)
+
+        val bootRaw = """
+            __boot_receivers
+            org.smarttube.stable/.BootReceiver
+            com.google.android.tvlauncher/.LauncherBoot
+            __restricted_any
+            org.smarttube.stable
+        """.trimIndent()
+        val protection = CleanupProtection(activeHomePackage = "com.google.android.tvlauncher")
+        val bootEntries = parseBootAndBackgroundState(bootRaw, installed, protection)
+        val stBoot = bootEntries.first { it.packageName == "org.smarttube.stable" }
+        assertTrue(stBoot.receivesBoot)
+        assertTrue(stBoot.backgroundRestricted)
+        assertFalse(stBoot.protectedCore)
+        val launcherBoot = bootEntries.first { it.packageName == "com.google.android.tvlauncher" }
+        assertTrue(launcherBoot.protectedCore)
+
+        val thermalRaw = """
+            __thermal
+            cpu-thermal|54200
+            gpu-thermal|51000
+            __thermal_status
+            Current Status: 0 (NONE)
+            __top_pkg
+            org.jellyfin.androidtv
+            __gfx
+            Total frames rendered: 1200
+            Janky frames: 24 (2.00%)
+            95th percentile: 14ms
+            __refresh_hud
+            1
+            __gpu_hud
+            visual_bars
+        """.trimIndent()
+        val thermal = parseThermalAndFpsSnapshot(thermalRaw)
+        assertEquals(54.2f, thermal.socTempC!!, 0.1f)
+        assertEquals("Normal", thermal.thermalStatus)
+        assertEquals(1200, thermal.totalFrames)
+        assertEquals(24, thermal.jankyFrames)
+        assertEquals(2.0f, thermal.jankPercent!!, 0.01f)
+        assertEquals(14f, thermal.p95FrameMs!!, 0.01f)
+        assertTrue(thermal.refreshRateOverlayOn)
+        assertTrue(thermal.gpuBarsOverlayOn)
+
+        // Render ThermalSparklineView in Robolectric
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val spark = ThermalSparklineView(app)
+            spark.pushSample(48f)
+            spark.pushSample(54f)
+            spark.pushSample(68f)
+            spark.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(140, View.MeasureSpec.EXACTLY))
+            spark.layout(0, 0, 360, 140)
+            val bmp = android.graphics.Bitmap.createBitmap(360, 140, android.graphics.Bitmap.Config.ARGB_8888)
+            spark.draw(android.graphics.Canvas(bmp))
+        }
+    }
+
+    @Test
+    fun parsesWifiSecurityAuditKeySnifferComfortAndSchedules() {
+        val wifiRaw = """
+            __wifi_on
+            1
+            __ssid
+            mWifiInfo SSID: "Home_5G", BSSID: aa:bb:cc:dd:ee:ff
+            __saved
+            Network Id      SSID                           Security type
+            0               Home_5G                        wpa2-psk
+            1               Guest_2G                       wpa2-psk
+            __scan
+            aa:bb:cc:dd:ee:01  5180  -52  [WPA2-PSK-CCMP]  Home_5G
+            aa:bb:cc:dd:ee:02  2437  -71  [WPA3-SAE]       PhoneHotspot
+        """.trimIndent()
+        val wifiState = parseTvWifiManagerState(wifiRaw, WifiSnapshot("Wi-Fi", 433, 5180, -52))
+        assertTrue(wifiState.wifiEnabled)
+        assertEquals("Home_5G", wifiState.currentSsid)
+        assertEquals(2, wifiState.savedNetworks.size)
+        assertTrue(wifiState.savedNetworks.first().active)
+        assertEquals(2, wifiState.scanResults.size)
+        assertEquals("5 GHz", wifiState.scanResults[0].bandLabel)
+        assertEquals("WPA3", wifiState.scanResults[1].security)
+
+        val auditRaw = """
+            __adb_sec
+            0
+            __patch
+            2025-11-05
+            __selinux
+            Enforcing
+            __dns_mode
+            hostname
+            __dns_host
+            dns.adguard-dns.com
+            __a11y
+            com.example.helper/.Service
+            __op_overlay
+            com.sideload.app
+            __op_install
+            __runtime
+            PKG:com.sideload.app
+            android.permission.RECORD_AUDIO: granted=true
+        """.trimIndent()
+        val audit = parseSecurityAuditReport(auditRaw, setOf("com.sideload.app"))
+        assertFalse(audit.adbSecure)
+        assertEquals("2025-11-05", audit.securityPatch)
+        assertEquals("dns.adguard-dns.com", audit.privateDnsHost)
+        assertEquals(2, audit.riskyGrants.size)
+        assertTrue(audit.score < 85)
+
+        val geteventRaw = """
+            [   123.456789] /dev/input/event2: EV_KEY       KEY_VOLUMEUP         DOWN
+            [   123.556789] /dev/input/event2: EV_KEY       KEY_VOLUMEUP         UP
+            [   124.000100] /dev/input/event2: EV_KEY       KEY_SUBTITLE         DOWN
+        """.trimIndent()
+        val events = parseGeteventKeyPresses(geteventRaw)
+        assertEquals(2, events.size)
+        assertEquals(24, events[0].androidKeyCode)
+        assertEquals("Volume Up", events[0].friendlyLabel)
+        assertEquals(175, events[1].androidKeyCode)
+        assertEquals("CC / Subtitles", events[1].friendlyLabel)
+
+        val comfortRaw = """
+            __night_on
+            1
+            __night_temp
+            2800
+            __mono
+            1
+            __balance
+            -0.50
+            __contrast
+            1
+            __cc
+            1
+            __dalt_en
+            1
+            __dalt_mode
+            0
+        """.trimIndent()
+        val comfort = parseComfortAccessibilityState(comfortRaw)
+        assertTrue(comfort.nightDisplayOn)
+        assertEquals(2800, comfort.nightDisplayTempK)
+        assertTrue(comfort.monoAudioOn)
+        assertEquals(-0.5f, comfort.audioBalance, 0.01f)
+        assertTrue(comfort.highContrastTextOn)
+        assertEquals(ColorCorrectionMode.GRAYSCALE, comfort.colorCorrection)
+
+        val sched = ScheduledTvRoutine(
+            id = "s1",
+            routineId = "builtin_ambient_art",
+            routineName = "Ambient Art Mode",
+            targetAddress = "192.168.1.131:5555",
+            targetName = "Living Room TV",
+            hour24 = 23,
+            minute = 30,
+            daysOfWeek = setOf(java.util.Calendar.MONDAY, java.util.Calendar.FRIDAY),
+            wakeOnLanFirst = true,
+            enabled = true
+        )
+        val roundTrip = parseScheduledRoutines(serializeScheduledRoutines(listOf(sched)))
+        assertEquals(1, roundTrip.size)
+        assertEquals("23:30", roundTrip.first().timeLabel())
+        assertEquals("Mon, Fri", roundTrip.first().daysLabel())
+        assertTrue(roundTrip.first().wakeOnLanFirst)
+        assertTrue(computeNextScheduleTriggerMillis(sched, 1_700_000_000_000L) > 1_700_000_000_000L)
     }
 
     private fun flatten(node: View): Sequence<View> = sequence {

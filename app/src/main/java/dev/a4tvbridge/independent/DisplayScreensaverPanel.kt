@@ -391,6 +391,12 @@ internal fun BridgeActivity.displayScreensaverPage() {
             }
 
             tiles(container, 1,
+                Tile("TV Photo Frame Album Sync", Mark.PHOTO, "Sync favorite phone photos into /sdcard/Pictures/A4TVScreensaver") {
+                    show(Panel.PHOTO_FRAME)
+                },
+                Tile("Night Comfort & Accessibility", Mark.DISPLAY, "Night Light warm filter, Mono Audio, balance & high-contrast text") {
+                    showComfortAccessibilitySheet()
+                },
                 Tile("HDMI Input Switcher", Mark.HDMI, "Jump straight to HDMI 1 / 2 / 3 / eARC inputs") {
                     showHdmiInputSwitcherSheet()
                 },

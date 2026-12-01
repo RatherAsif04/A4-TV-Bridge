@@ -17,7 +17,8 @@ internal enum class Mark {
     CARE, FOLDER, UPLOAD, DOWNLOAD, CAMERA, VIDEO, INFO, SETTINGS, SHIELD, HOME, RESTORE, CHECK, STORAGE,
     BACK, CLOSE, KEYBOARD, MENU, MUTE, PLAY, PREVIOUS, NEXT, MINUS, UP, LEFT, RIGHT, DOWN,
     BLUETOOTH, HEADPHONES, SPEAKER, PHONE, STREAMING_STICK, GAMEPAD, LAPTOP, HDMI,
-    TIMER, LINK, SPARK, DISPLAY, BUG, POWER, MIC, CLIPBOARD, WAKE, MUSIC, CHART, LOCK, SPEED, TUNE, SEARCH
+    TIMER, LINK, SPARK, DISPLAY, BUG, POWER, MIC, CLIPBOARD, WAKE, MUSIC, CHART, LOCK, SPEED, TUNE, SEARCH,
+    CAST, WIFI, TEMP, PHOTO, SCHEDULE, KEY
 }
 
 internal class Glyph(activity: BridgeActivity, mark: Mark, color: Int, sizeDp: Int = 22) : View(activity) {
@@ -547,6 +548,50 @@ internal class BridgeIcon(private val mark: Mark, color: Int, private val intrin
             Mark.SEARCH -> {
                 arc(10.5f, 10.5f, 6.5f, 0f, 360f)
                 line(15.4f, 15.4f, 20.5f, 20.5f)
+            }
+            Mark.CAST -> {
+                box(3f, 4.5f, 21f, 17.5f, 2.2f, stroke)
+                arc(4.5f, 19.5f, 3.5f, -90f, 90f)
+                arc(4.5f, 19.5f, 6.8f, -90f, 90f)
+                dot(4.5f, 19.5f, 1.4f)
+            }
+            Mark.WIFI -> {
+                arc(12f, 18.5f, 11f, -135f, 90f)
+                arc(12f, 18.5f, 7.2f, -135f, 90f)
+                arc(12f, 18.5f, 3.6f, -135f, 90f)
+                dot(12f, 18.5f, 1.5f)
+            }
+            Mark.TEMP -> {
+                line(12f, 4f, 12f, 14.5f)
+                arc(12f, 17f, 3.5f, 0f, 360f)
+                dot(12f, 17f, 1.8f)
+                line(15.5f, 6.5f, 18.5f, 6.5f)
+                line(15.5f, 10f, 18f, 10f)
+            }
+            Mark.PHOTO -> {
+                box(3f, 4.5f, 21f, 19.5f, 2.5f, stroke)
+                dot(8.2f, 9.2f, 1.6f)
+                shape(stroke) {
+                    moveTo(4.5f, 17.5f)
+                    lineTo(9.5f, 12.8f)
+                    lineTo(13.2f, 16f)
+                    lineTo(16.2f, 13.4f)
+                    lineTo(19.8f, 17.5f)
+                }
+            }
+            Mark.SCHEDULE -> {
+                box(3.5f, 5f, 20.5f, 20f, 2.5f, stroke)
+                line(3.5f, 9.8f, 20.5f, 9.8f)
+                line(8f, 3f, 8f, 6.5f)
+                line(16f, 3f, 16f, 6.5f)
+                line(12f, 12.5f, 12f, 15.6f)
+                line(12f, 15.6f, 14.8f, 15.6f)
+            }
+            Mark.KEY -> {
+                arc(8.2f, 12f, 4.2f, 0f, 360f)
+                line(12.4f, 12f, 21f, 12f)
+                line(17.5f, 12f, 17.5f, 15.5f)
+                line(20.5f, 12f, 20.5f, 14.8f)
             }
         }
     }

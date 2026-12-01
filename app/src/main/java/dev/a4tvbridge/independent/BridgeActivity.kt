@@ -41,7 +41,8 @@ import kotlinx.coroutines.withContext
 internal enum class Panel {
     DASHBOARD, LIBRARY, APPS, FILES, SHELL, CARE, CLEAN, CHECK, RESTORE, BACKUP, SPACE, SEND,
     REMOTE, MIRROR, INFO, INSTALL, APPEARANCE, HOME, ADB_GUIDE, SCANNER,
-    DISPLAY, ROUTINES, LOGCAT, USAGE, TWEAKS, KIDS_MODE, NET_DIAG
+    DISPLAY, ROUTINES, LOGCAT, USAGE, TWEAKS, KIDS_MODE, NET_DIAG,
+    MEDIA_CAST, APK_EXTRACTOR, BOOT_MANAGER, THERMAL_FPS, WIFI_MANAGER, SECURITY_AUDIT, KEY_INSPECTOR, PHOTO_FRAME
 }
 
 internal enum class NoticeTone { INFO, WORKING, SUCCESS, ERROR }
@@ -381,6 +382,7 @@ class BridgeActivity : Activity() {
         ScreenRecordSession.detachActivity(this)
         if (isFinishing) {
             ScreenRecordSession.cancelForDisconnect(this)
+            ActiveLocalCastHolder.stop()
             ActiveTvConnectionHolder.set(null)
             TvRemoteWidgetProvider.refreshAll(this)
         }
@@ -596,7 +598,13 @@ class BridgeActivity : Activity() {
                 addPrimaryHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
             }
             else -> {
-                val label = if (page in setOf(Panel.FILES, Panel.REMOTE, Panel.INSTALL, Panel.SEND, Panel.BACKUP, Panel.DISPLAY, Panel.ROUTINES, Panel.LOGCAT, Panel.USAGE, Panel.TWEAKS, Panel.KIDS_MODE, Panel.NET_DIAG)) {
+                val label = if (page in setOf(
+                    Panel.FILES, Panel.REMOTE, Panel.INSTALL, Panel.SEND, Panel.BACKUP,
+                    Panel.DISPLAY, Panel.ROUTINES, Panel.LOGCAT, Panel.USAGE, Panel.TWEAKS,
+                    Panel.KIDS_MODE, Panel.NET_DIAG, Panel.MEDIA_CAST, Panel.APK_EXTRACTOR,
+                    Panel.BOOT_MANAGER, Panel.THERMAL_FPS, Panel.WIFI_MANAGER,
+                    Panel.SECURITY_AUDIT, Panel.KEY_INSPECTOR, Panel.PHOTO_FRAME
+                )) {
                     getString(R.string.action_back)
                 } else {
                     "My TV"
@@ -685,6 +693,14 @@ class BridgeActivity : Activity() {
             Panel.TWEAKS -> performanceTweaksPage()
             Panel.KIDS_MODE -> kidsModePage()
             Panel.NET_DIAG -> networkDiagnosticsPage()
+            Panel.MEDIA_CAST -> localMediaCasterPage()
+            Panel.APK_EXTRACTOR -> apkExtractorPage()
+            Panel.BOOT_MANAGER -> bootManagerPage()
+            Panel.THERMAL_FPS -> thermalFpsPage()
+            Panel.WIFI_MANAGER -> wifiManagerPage()
+            Panel.SECURITY_AUDIT -> securityAuditPage()
+            Panel.KEY_INSPECTOR -> keycodeSnifferPage()
+            Panel.PHOTO_FRAME -> photoFrameSyncPage()
         }
     }
 
@@ -915,6 +931,7 @@ class BridgeActivity : Activity() {
 
     internal fun disconnect() {
         ScreenRecordSession.cancelForDisconnect(this)
+        ActiveLocalCastHolder.stop()
         undoUninstallJob?.cancel()
         undoUninstallJob = null
         pendingBatchUninstall = null
@@ -1225,6 +1242,10 @@ class BridgeActivity : Activity() {
         inputQueue.trySend(tv to action)
     }
 
+    internal fun sendKey(code: Int) {
+        sendInput { key(code) }
+    }
+
     internal fun launchSheetTask(block: suspend () -> Unit): Job = scope.launch { block() }
 
     internal fun <T> tvTask(work: TvConnection.() -> T, done: (T) -> Unit) {
@@ -1289,6 +1310,28 @@ class BridgeActivity : Activity() {
                 delay(1000)
             }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun chooseVisualOrDocument(
+        mime: String,
+        preferPhotoPicker: Boolean = true,
+        multiple: Boolean = false,
+        callback: (List<Uri>) -> Unit
+    ) {
+        if (preferPhotoPicker && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onDocuments = callback
+            val pickIntent = Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).apply {
+                type = mime
+                if (multiple) {
+                    putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, 25)
+                }
+            }
+            val started = runCatching { startActivityForResult(pickIntent, PICK) }.isSuccess
+            if (started) return
+            onDocuments = null
+        }
+        chooseDocuments(mime, multiple, callback)
     }
 
     @Suppress("DEPRECATION")
