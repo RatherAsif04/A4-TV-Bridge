@@ -41,7 +41,7 @@ import kotlinx.coroutines.withContext
 internal enum class Panel {
     DASHBOARD, LIBRARY, APPS, FILES, SHELL, CARE, CLEAN, CHECK, RESTORE, BACKUP, SPACE, SEND,
     REMOTE, MIRROR, INFO, INSTALL, APPEARANCE, HOME, ADB_GUIDE, SCANNER,
-    DISPLAY, ROUTINES, LOGCAT, USAGE
+    DISPLAY, ROUTINES, LOGCAT, USAGE, TWEAKS, KIDS_MODE, NET_DIAG
 }
 
 internal enum class NoticeTone { INFO, WORKING, SUCCESS, ERROR }
@@ -161,6 +161,7 @@ class BridgeActivity : Activity() {
     private var sleepBannerListener: ((SleepTimerSnapshot) -> Unit)? = null
     internal var activeRecordUiListener: ((ScreenRecordSnapshot) -> Unit)? = null
     internal var pendingSharedUrl: String? = null
+    internal var pendingLaunchPackage: String? = null
     internal var lastInterceptedVolumeKeyCode: Int? = null
     internal fun hardwareVolumeKeysEnabled(): Boolean = preferences.getBoolean("hw_volume_keys", true)
     internal var updateFetcher: suspend () -> AppUpdateInfo? = {
@@ -273,6 +274,29 @@ class BridgeActivity : Activity() {
         if (incoming.action == Intent.ACTION_SEND) {
             handleIncomingShareIntent(incoming)
             return
+        }
+        val requestedPkg = incoming.getStringExtra(EXTRA_LAUNCH_TV_PACKAGE)
+        if (!requestedPkg.isNullOrBlank()) {
+            incoming.removeExtra(EXTRA_LAUNCH_TV_PACKAGE)
+            val safePkg = runCatching { packageId(requestedPkg) }.getOrNull()
+            if (safePkg != null) {
+                if (connection != null) {
+                    tvTask({ openApp(safePkg) }) {
+                        report("Opened ${displayName(safePkg)} on TV.", NoticeTone.SUCCESS)
+                    }
+                    show(Panel.REMOTE)
+                } else {
+                    pendingLaunchPackage = safePkg
+                    val saved = TvDirectory(this).saved().firstOrNull()
+                    if (saved != null) {
+                        report("Connecting to ${saved.model} to launch ${displayName(safePkg)}…", NoticeTone.WORKING)
+                        connect(saved.address, after = Panel.REMOTE)
+                    } else {
+                        openScanner(after = Panel.REMOTE)
+                    }
+                }
+                return
+            }
         }
         val requestedPanel = incoming.getStringExtra(EXTRA_OPEN_PANEL)
         if (!requestedPanel.isNullOrBlank()) {
@@ -539,9 +563,7 @@ class BridgeActivity : Activity() {
                         isClickable = true
                         isFocusable = true
                         contentDescription = "Connected TV options"
-                        setOnClickListener {
-                            choose("Change TV", listOf("Choose another TV" to { connectionPicker() }, "Disconnect" to { disconnect() }))
-                        }
+                        setOnClickListener { showMultiTvSwitcherSheet() }
                     }
                     header.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(2) })
                 }
@@ -549,7 +571,7 @@ class BridgeActivity : Activity() {
                 addHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
             }
             else -> {
-                val label = if (page in setOf(Panel.FILES, Panel.REMOTE, Panel.INSTALL, Panel.SEND, Panel.BACKUP, Panel.DISPLAY, Panel.ROUTINES, Panel.LOGCAT, Panel.USAGE)) {
+                val label = if (page in setOf(Panel.FILES, Panel.REMOTE, Panel.INSTALL, Panel.SEND, Panel.BACKUP, Panel.DISPLAY, Panel.ROUTINES, Panel.LOGCAT, Panel.USAGE, Panel.TWEAKS, Panel.KIDS_MODE, Panel.NET_DIAG)) {
                     getString(R.string.action_back)
                 } else {
                     "My TV"
@@ -635,6 +657,9 @@ class BridgeActivity : Activity() {
             Panel.ROUTINES -> routinesPage()
             Panel.LOGCAT -> logcatPage()
             Panel.USAGE -> appUsagePage()
+            Panel.TWEAKS -> performanceTweaksPage()
+            Panel.KIDS_MODE -> kidsModePage()
+            Panel.NET_DIAG -> networkDiagnosticsPage()
         }
     }
 
@@ -851,6 +876,13 @@ class BridgeActivity : Activity() {
                 pendingSharedUrl = null
                 openLinkOnTvSheet(queuedUrl)
             }
+            val queuedPkg = pendingLaunchPackage
+            if (!queuedPkg.isNullOrBlank()) {
+                pendingLaunchPackage = null
+                tvTask({ openApp(queuedPkg) }) {
+                    report("Opened ${displayName(queuedPkg)} on TV.", NoticeTone.SUCCESS)
+                }
+            }
         }
     }
 
@@ -952,7 +984,9 @@ class BridgeActivity : Activity() {
                 Tile("Sleep Timer", Mark.TIMER, sleepDetail, selected = sleepSnap.active) { open(::showSleepTimerSheet) },
                 Tile("Open Link", Mark.LINK, "YouTube / URL") { open { openLinkOnTvSheet() } },
                 Tile("Power Menu", Mark.POWER, "Sleep, Restart & Off") { open(::showPowerMenuSheet) },
-                Tile("HDMI Input", Mark.HDMI, "Switch TV port") { open { showHdmiInputSwitcherSheet() } }
+                Tile("HDMI Input", Mark.HDMI, "Switch TV port") { open { showHdmiInputSwitcherSheet() } },
+                Tile("BT & Audio", Mark.HEADPHONES, "Headphones & Late-Night") { open(::showBluetoothAudioSheet) },
+                Tile("Switch TV", Mark.TV, "Multi-TV & Sleep All") { showMultiTvSwitcherSheet() }
             )
             attachSheetBody(area, body)
         }

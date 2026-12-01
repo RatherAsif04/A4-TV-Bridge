@@ -361,6 +361,11 @@ internal fun BridgeActivity.dashboard() {
     }
     val moreItems = listOf(
         Triple("App Usage Dashboard", "Interactive charts for screen time & app launch frequency") { show(Panel.USAGE) },
+        Triple("Bluetooth & Audio Switcher", "1-tap headphones/soundbar connect, Closed Captions & Late-Night Mode") { showBluetoothAudioSheet() },
+        Triple("Performance & Display Tweaks", "Trim RAM/caches, background process limit, font scale, DPI & frame rate") { show(Panel.TWEAKS) },
+        Triple("App Freeze / Kids Mode", "Hide & lock selected TV apps in 1 tap with optional 4-digit PIN") { show(Panel.KIDS_MODE) },
+        Triple("Network & Streaming Test", "TV-side router ping, internet latency, packet loss & 4K readiness") { show(Panel.NET_DIAG) },
+        Triple("Multi-TV Switcher & Room Actions", "Live online status for saved TVs, 1-tap switch, WoL & Sleep All TVs") { showMultiTvSwitcherSheet() },
         Triple("Power Menu", "Sleep, Wake, Restart, Power Off, Recovery & Wake-on-LAN") { showPowerMenuSheet() },
         Triple("HDMI Input Switcher", "Jump directly to HDMI 1 / 2 / 3 / eARC ports") { showHdmiInputSwitcherSheet() },
         Triple("Open Link on TV", "Send YouTube (SmartTube) or web URLs straight to TV") { openLinkOnTvSheet() },

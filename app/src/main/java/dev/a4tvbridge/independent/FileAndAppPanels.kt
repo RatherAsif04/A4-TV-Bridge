@@ -912,7 +912,7 @@ internal fun BridgeActivity.commitBatchUninstallNow(
     }
 }
 
-private val KNOWN_TV_APP_NAMES = mapOf(
+internal val KNOWN_TV_APP_NAMES = mapOf(
     "com.google.android.youtube.tv" to "YouTube",
     "com.google.android.youtube.tvmusic" to "YouTube Music",
     "com.google.android.youtube.tvkids" to "YouTube Kids",

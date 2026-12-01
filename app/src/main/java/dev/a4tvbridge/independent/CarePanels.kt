@@ -141,8 +141,19 @@ internal fun BridgeActivity.care() {
     } else {
         "Auto-pause & sleep TV on a countdown"
     }
+    val kidsLocked = isKidsModeLocked(tv.serial)
+    val kidsDetail = if (kidsLocked) {
+        "Active · ${loadKidsFreezePackages(tv.serial).size} app(s) frozen"
+    } else {
+        "Freeze selected TV apps with 1 tap & optional 4-digit PIN"
+    }
     tiles(content, 1,
         Tile("App Usage Dashboard", Mark.CHART, "Interactive screen time & launch frequency charts") { show(Panel.USAGE) },
+        Tile("Bluetooth & Audio Switcher", Mark.HEADPHONES, "Headphones/soundbar connect, Closed Captions & Late-Night Mode") { showBluetoothAudioSheet() },
+        Tile("Performance & Display Tweaks", Mark.TUNE, "Trim RAM/caches, process limit, font scale, DPI & frame rate") { show(Panel.TWEAKS) },
+        Tile("App Freeze / Kids Mode", Mark.LOCK, kidsDetail, selected = kidsLocked) { show(Panel.KIDS_MODE) },
+        Tile("Network & Streaming Test", Mark.SPEED, "Router ping, internet latency, packet loss & 4K readiness") { show(Panel.NET_DIAG) },
+        Tile("Multi-TV Switcher", Mark.TV, "Live online status, 1-tap switch, WoL & Sleep All TVs") { showMultiTvSwitcherSheet() },
         Tile("Power Menu", Mark.POWER, "Sleep, Wake, Restart, Power Off, Recovery & Wake-on-LAN") { showPowerMenuSheet() },
         Tile("HDMI Input Switcher", Mark.HDMI, "Jump straight to HDMI 1 / 2 / 3 / eARC ports") { showHdmiInputSwitcherSheet() },
         Tile("Screensaver & Display", Mark.DISPLAY, "Aerial Views switcher, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },

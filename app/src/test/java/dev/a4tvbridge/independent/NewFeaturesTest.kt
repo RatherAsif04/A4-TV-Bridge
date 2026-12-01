@@ -537,6 +537,152 @@ class NewFeaturesTest {
         }
     }
 
+    @Test
+    fun parsesBluetoothAudioStateAndPersistsLateNightBaseline() {
+        val devices = ConnectedDevicesSnapshot(
+            bluetooth = listOf(
+                BluetoothDeviceInfo("Sony WH-1000XM5", "AA:BB:CC:DD:EE:FF", "Classic", connected = true, kind = BluetoothDeviceKind.AUDIO)
+            ),
+            audioOutput = "Bluetooth Audio"
+        )
+        val media = TvNowPlayingState(hasSession = true, volumeCurrent = 9, volumeMax = 15, isMuted = false)
+        val raw = """
+            __bt_on
+            1
+            __cc
+            1
+        """.trimIndent()
+        val parsed = parseBluetoothAudioState(raw, devices, media)
+        assertTrue(parsed.bluetoothOn)
+        assertTrue(parsed.closedCaptionsOn)
+        assertEquals("Bluetooth Audio", parsed.audioOutput)
+        assertEquals(1, parsed.devices.size)
+        assertEquals(60, parsed.volumePercent)
+
+        val context = RuntimeEnvironment.getApplication()
+        assertFalse(context.isLateNightAudioActive("tv-1"))
+        context.saveLateNightAudioBaseline("tv-1", active = true, prevVolumePercent = 65, prevCaptionsOn = false)
+        assertTrue(context.isLateNightAudioActive("tv-1"))
+        assertEquals(65 to false, context.loadLateNightAudioBaseline("tv-1"))
+    }
+
+    @Test
+    fun parsesPerformanceTweaksStateCorrectly() {
+        val raw = """
+            __bg_limit
+            3
+            __font_scale
+            1.15
+            __density
+            Physical density: 320
+            Override density: 280
+            __frame_rate
+            2
+            __anims
+            0.5
+            0.5
+            0.5
+            __mem
+            MemTotal:        2048000 kB
+            MemAvailable:     819200 kB
+        """.trimIndent()
+        val state = parsePerformanceTweaksState(raw)
+        assertEquals(3, state.backgroundProcessLimit)
+        assertEquals(1.15f, state.fontScale, 0.001f)
+        assertEquals(320, state.physicalDpi)
+        assertEquals(280, state.overrideDpi)
+        assertEquals(280, state.effectiveDpi)
+        assertEquals(2, state.matchContentFrameRate)
+        assertEquals(listOf("0.5", "0.5", "0.5"), state.animationScales)
+        assertEquals(60, state.ramUsedPercent)
+    }
+
+    @Test
+    fun hashesAndVerifiesKidsModePinAndPersistsFreezeGroup() {
+        val salt = generateKidsPinSalt()
+        assertEquals(32, salt.length)
+        val hash = hashKidsPin("2580", salt)
+        assertTrue(verifyKidsPin("2580", hash, salt))
+        assertFalse(verifyKidsPin("1234", hash, salt))
+        assertFalse(verifyKidsPin("12", hash, salt))
+
+        val context = RuntimeEnvironment.getApplication()
+        assertFalse(context.hasKidsPin("tv-kids"))
+        context.saveKidsPin("tv-kids", "4321")
+        assertTrue(context.hasKidsPin("tv-kids"))
+        assertTrue(context.checkKidsPin("tv-kids", "4321"))
+        assertFalse(context.checkKidsPin("tv-kids", "0000"))
+
+        val pkgs = setOf("com.google.android.youtube.tv", "com.android.vending")
+        context.saveKidsFreezePackages("tv-kids", pkgs)
+        context.setKidsModeLocked("tv-kids", true)
+        assertEquals(pkgs, context.loadKidsFreezePackages("tv-kids"))
+        assertTrue(context.isKidsModeLocked("tv-kids"))
+
+        context.clearKidsPin("tv-kids")
+        assertFalse(context.hasKidsPin("tv-kids"))
+    }
+
+    @Test
+    fun parsesNetworkDiagnosticsAndEvaluatesStreamingVerdicts() {
+        val rawGood = """
+            __gw:192.168.1.1
+            __gw_ping
+            4 packets transmitted, 4 received, 0% packet loss, time 3004ms
+            rtt min/avg/max/mdev = 1.8/2.4/3.1/0.4 ms
+            __inet_ping
+            4 packets transmitted, 4 received, 0% packet loss, time 3006ms
+            rtt min/avg/max/mdev = 12.1/14.8/18.0/2.1 ms
+            __dns_ping
+            1 packets transmitted, 1 received, 0% packet loss, time 0ms
+            rtt min/avg/max/mdev = 15.2/15.2/15.2/0.0 ms
+            __dns_ms:10000:10042
+        """.trimIndent()
+        val goodWifi = WifiSnapshot("Wi-Fi", linkSpeedMbps = 433, frequencyMhz = 5180, rssiDbm = -55)
+        val goodDiag = parseNetworkDiagnostics(rawGood, goodWifi, "dns.adguard-dns.com")
+        assertEquals("192.168.1.1", goodDiag.gatewayIp)
+        assertEquals(0, goodDiag.internetPing.packetLossPercent)
+        assertEquals(42L, goodDiag.dnsLookupMs)
+        assertEquals(StreamingVerdict.READY_4K, goodDiag.verdict)
+
+        val report = buildNetworkDiagnosticsReport("Living Room TV", "192.168.1.131", goodDiag)
+        assertTrue(report.contains("4K HDR Streaming Ready"))
+        assertTrue(report.contains("192.168.1.1"))
+
+        val rawLossy = """
+            __gw:192.168.1.1
+            __gw_ping
+            4 packets transmitted, 4 received, 0% packet loss
+            rtt min/avg/max = 22.0/28.0/35.0 ms
+            __inet_ping
+            4 packets transmitted, 3 received, 25% packet loss
+            rtt min/avg/max = 120.0/165.0/210.0 ms
+            __dns_ping
+            1 packets transmitted, 1 received, 0% packet loss
+            __dns_ms:20000:20260
+        """.trimIndent()
+        val weakWifi = WifiSnapshot("Wi-Fi", linkSpeedMbps = 24, frequencyMhz = 2437, rssiDbm = -82)
+        val lossyDiag = parseNetworkDiagnostics(rawLossy, weakWifi, "Automatic")
+        assertEquals(StreamingVerdict.BUFFERING_RISK, lossyDiag.verdict)
+        assertTrue(lossyDiag.tips.any { it.contains("packet loss", ignoreCase = true) })
+        assertTrue(lossyDiag.tips.any { it.contains("2.4 GHz", ignoreCase = true) })
+    }
+
+    @Test
+    fun queuesPinnedTvAppLaunchIntentAndRendersMultiTvSwitcherSheet() {
+        val context = RuntimeEnvironment.getApplication()
+        val launchIntent = buildLaunchTvAppIntent(context, "org.smarttube.stable")
+        assertEquals("org.smarttube.stable", launchIntent.getStringExtra(EXTRA_LAUNCH_TV_PACKAGE))
+
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java, launchIntent).setup()
+        controller.use {
+            val app = controller.get()
+            assertEquals("org.smarttube.stable", app.pendingLaunchPackage)
+            app.showMultiTvSwitcherSheet()
+            // Verifies Multi-TV Switcher renders cleanly with zero saved TVs without crashing
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

@@ -393,6 +393,9 @@ internal fun BridgeActivity.displayScreensaverPage() {
             tiles(container, 1,
                 Tile("HDMI Input Switcher", Mark.HDMI, "Jump straight to HDMI 1 / 2 / 3 / eARC inputs") {
                     showHdmiInputSwitcherSheet()
+                },
+                Tile("Performance, Font Scale & DPI Tweaks", Mark.TUNE, "Trim RAM, adjust DPI, font scale & frame-rate match") {
+                    show(Panel.TWEAKS)
                 }
             )
         }

@@ -16,12 +16,45 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 internal const val EXTRA_OPEN_PANEL = "dev.a4tvbridge.independent.EXTRA_OPEN_PANEL"
+internal const val EXTRA_LAUNCH_TV_PACKAGE = "dev.a4tvbridge.independent.EXTRA_LAUNCH_TV_PACKAGE"
 
 internal fun buildOpenRemoteIntent(context: Context): Intent =
     Intent(context, BridgeActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         putExtra(EXTRA_OPEN_PANEL, Panel.REMOTE.name)
     }
+
+internal fun buildLaunchTvAppIntent(context: Context, packageName: String): Intent =
+    Intent(context, BridgeActivity::class.java).apply {
+        action = Intent.ACTION_VIEW
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        putExtra(EXTRA_LAUNCH_TV_PACKAGE, packageName)
+    }
+
+internal fun BridgeActivity.pinTvAppToHomeScreen(packageName: String) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        report("Pinned home screen shortcuts require Android 8.0 or newer.", NoticeTone.INFO)
+        return
+    }
+    val manager = getSystemService(android.content.pm.ShortcutManager::class.java)
+    if (manager == null || !manager.isRequestPinShortcutSupported) {
+        report("Your phone launcher does not support pinned shortcuts.", NoticeTone.INFO)
+        return
+    }
+    val label = displayName(packageName)
+    val info = android.content.pm.ShortcutInfo.Builder(this, "tv-app-$packageName")
+        .setShortLabel(label.take(24))
+        .setLongLabel("Open $label on TV")
+        .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher))
+        .setIntent(buildLaunchTvAppIntent(this, packageName))
+        .build()
+    val ok = runCatching { manager.requestPinShortcut(info, null) }.getOrDefault(false)
+    report(
+        if (ok) "Requested \"$label\" shortcut on your phone home screen."
+        else "Could not request home screen shortcut.",
+        if (ok) NoticeTone.SUCCESS else NoticeTone.ERROR
+    )
+}
 
 class TvQuickTileService : TileService() {
     override fun onStartListening() {

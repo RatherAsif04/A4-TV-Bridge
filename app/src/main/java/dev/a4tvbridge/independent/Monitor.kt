@@ -341,10 +341,22 @@ private fun BridgeActivity.buildReport(
     val linkCard = outlinedCard(field, radius = 20, stroke = 1)
     val linkRows = column()
     if (section == MonitorPage.NETWORK) {
-        linkCard.addView(text("WI-FI LINK DETAILS", 11, dim, bold = true).apply {
+        val linkHeader = row().apply { setPadding(0, 0, 0, px(6)) }
+        linkHeader.addView(text("WI-FI LINK DETAILS", 11, dim, bold = true).apply {
             letterSpacing = 0.08f
-            setPadding(0, 0, 0, px(8))
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        linkHeader.addView(text("Run Diagnostics", 12, accentBright, bold = true).apply {
+            gravity = Gravity.CENTER
+            minHeight = px(40)
+            minimumHeight = px(40)
+            background = interactiveBackground(card(tint, 10, outlined = false), radius = 10)
+            setPadding(px(11), px(5), px(11), px(5))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Run TV Network & Streaming Diagnostics"
+            setOnClickListener { show(Panel.NET_DIAG) }
         })
+        linkCard.addView(linkHeader)
         linkCard.addView(linkRows)
         pane.addView(linkCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
     }
@@ -362,7 +374,18 @@ private fun BridgeActivity.buildReport(
             text("CONNECTED DEVICES", 11, dim, bold = true).apply { letterSpacing = 0.08f },
             LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f)
         )
-        header.addView(connectedSummaryPill)
+        header.addView(connectedSummaryPill, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
+        header.addView(text("Manage", 11, accentBright, bold = true).apply {
+            gravity = Gravity.CENTER
+            minHeight = px(36)
+            minimumHeight = px(36)
+            background = interactiveBackground(card(tint, 10, outlined = false), radius = 10)
+            setPadding(px(10), px(4), px(10), px(4))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Open Bluetooth & Audio Switcher"
+            setOnClickListener { showBluetoothAudioSheet() }
+        })
         connectedCard.addView(header)
         connectedCard.addView(connectedBody)
         pane.addView(connectedCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {

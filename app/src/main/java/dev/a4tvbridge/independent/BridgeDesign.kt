@@ -83,9 +83,9 @@ internal fun BridgeActivity.tile(tile: Tile): View = row().apply {
     val padV = px(if (compactWidth) 10 else 12)
     setPadding(padH, padV, padH, padV)
     val iconColor = when (tile.icon) {
-        Mark.REMOTE, Mark.SHELL, Mark.VIDEO, Mark.SHIELD, Mark.SPARK, Mark.MUSIC, Mark.CHART -> purple
-        Mark.FOLDER, Mark.UPLOAD, Mark.HOME, Mark.TIMER, Mark.POWER, Mark.WAKE -> orange
-        Mark.CHECK, Mark.RESTORE, Mark.DISPLAY, Mark.HDMI -> green
+        Mark.REMOTE, Mark.SHELL, Mark.VIDEO, Mark.SHIELD, Mark.SPARK, Mark.MUSIC, Mark.CHART, Mark.TUNE -> purple
+        Mark.FOLDER, Mark.UPLOAD, Mark.HOME, Mark.TIMER, Mark.POWER, Mark.WAKE, Mark.LOCK -> orange
+        Mark.CHECK, Mark.RESTORE, Mark.DISPLAY, Mark.HDMI, Mark.SPEED -> green
         Mark.BUG -> rose
         else -> accent
     }
@@ -162,7 +162,11 @@ internal fun BridgeActivity.dock(current: Panel, control: () -> Unit): View {
         DockTab(getString(R.string.nav_shell), "ADB Shell / Terminal", Mark.SHELL, Panel.SHELL)
     )
     val appsGroup = setOf(Panel.LIBRARY, Panel.APPS, Panel.FILES, Panel.INSTALL, Panel.SEND)
-    val careGroup = setOf(Panel.CARE, Panel.CLEAN, Panel.CHECK, Panel.RESTORE, Panel.BACKUP, Panel.SPACE, Panel.INFO, Panel.HOME, Panel.USAGE)
+    val careGroup = setOf(
+        Panel.CARE, Panel.CLEAN, Panel.CHECK, Panel.RESTORE, Panel.BACKUP,
+        Panel.SPACE, Panel.INFO, Panel.HOME, Panel.USAGE,
+        Panel.TWEAKS, Panel.KIDS_MODE, Panel.NET_DIAG
+    )
     val selected = when (current) {
         in appsGroup -> Panel.APPS
         in careGroup -> Panel.CARE

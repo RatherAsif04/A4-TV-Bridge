@@ -632,14 +632,209 @@ internal fun BridgeActivity.remote() {
     }
     hostBody.post { fitToViewport() }
 
-    // Pinned TV App Shortcuts if any
-    val favorites = pinnedPackages(tv).sorted()
-    if (favorites.isNotEmpty()) {
-        content.addView(sectionLabel("Pinned TV shortcuts"),
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
-        tiles(content, 2, *favorites.map { packageName ->
-            Tile(displayName(packageName), Mark.APPS) { tvTask({ openApp(packageName) }) { report("Opened on TV.", NoticeTone.SUCCESS) } }
-        }.toTypedArray())
+    // Quick Playback & Track Controls Strip (-10s, +10s, CC/Sub, Audio)
+    val trackStrip = row()
+    val trackKeys = listOf(
+        Triple("−10s", "Rewind 10 seconds", 89),
+        Triple("+10s", "Fast forward 10 seconds", 90),
+        Triple("CC / Sub", "Toggle subtitles or closed captions", 175),
+        Triple("Audio", "Switch audio track", 222)
+    )
+    trackKeys.forEachIndexed { idx, (lbl, desc, keyCode) ->
+        val btn = text(lbl, 12, ink, bold = true).apply {
+            gravity = Gravity.CENTER
+            minHeight = px(44)
+            minimumHeight = px(44)
+            background = interactiveBackground(card(field, 12, outlined = true), radius = 12)
+            isClickable = true
+            isFocusable = true
+            contentDescription = desc
+            setOnClickListener { sendInput { key(keyCode) } }
+        }
+        trackStrip.addView(btn, LinearLayout.LayoutParams(0, px(44), 1f).apply {
+            if (idx > 0) marginStart = px(7)
+        })
+    }
+    content.addView(trackStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        topMargin = px(6)
+        bottomMargin = px(10)
+    })
+
+    // Always-visible customizable Quick App Launch Pad + Pin to Phone Home Screen
+    content.addView(
+        sectionLabel("Quick App Launch Pad", "Manage Pins") { showManageRemotePinsSheet(tv) },
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) }
+    )
+    val favorites = pinnedPackages(tv).sortedBy { displayName(it).lowercase() }
+    if (favorites.isEmpty()) {
+        val emptyCard = row().apply {
+            background = interactiveBackground(card(field, 16, outlined = true), radius = 16)
+            minimumHeight = px(56)
+            setPadding(px(14), px(12), px(12), px(12))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Pin favorite TV apps to Remote Launch Pad"
+            setOnClickListener { showManageRemotePinsSheet(tv) }
+            val copy = column().apply {
+                addView(text("Pin your favorite TV apps", 14, ink, bold = true))
+                addView(text("1-tap launch YouTube, Netflix, SmartTube or Jellyfin · Long-press to add phone home shortcut.", 11, muted).apply {
+                    setPadding(0, px(2), 0, 0)
+                })
+            }
+            addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+            addView(text("+ Pin", 12, onAccent, bold = true).apply {
+                background = rounded(accentStrong, 10)
+                setPadding(px(12), px(7), px(12), px(7))
+            })
+        }
+        content.addView(emptyCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
+    } else {
+        for (pair in favorites.chunked(2)) {
+            val gridRow = row()
+            pair.forEachIndexed { idx, pkg ->
+                val appTile = row().apply {
+                    background = interactiveBackground(card(field, 15, outlined = true), radius = 15)
+                    minimumHeight = px(54)
+                    setPadding(px(10), px(9), px(10), px(9))
+                    isClickable = true
+                    isFocusable = true
+                    isLongClickable = true
+                    contentDescription = "Launch ${displayName(pkg)} on TV (long press for options)"
+                    addView(appBadge(pkg), LinearLayout.LayoutParams(px(32), px(32)).apply { marginEnd = px(9) })
+                    addView(text(displayName(pkg), 13, ink, bold = true).apply {
+                        isSingleLine = true
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+                    setOnClickListener {
+                        tvTask({ openApp(pkg) }) { report("Opened ${displayName(pkg)} on TV.", NoticeTone.SUCCESS) }
+                    }
+                    setOnLongClickListener {
+                        choose(displayName(pkg), listOf(
+                            "Pin to Phone Home Screen" to { pinTvAppToHomeScreen(pkg) },
+                            "Remove from Remote Pad" to {
+                                setPinned(tv, pkg, false)
+                                report("Unpinned ${displayName(pkg)}.", NoticeTone.INFO)
+                                refresh()
+                            }
+                        ))
+                        true
+                    }
+                }
+                gridRow.addView(appTile, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+                    if (idx > 0) marginStart = px(8)
+                })
+            }
+            if (pair.size == 1) {
+                gridRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = px(8) })
+            }
+            content.addView(gridRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
+        }
+        content.addView(text("Tip: Long-press any pinned app to add a 1-tap shortcut to your phone home screen.", 11, dim).apply {
+            setPadding(px(2), 0, px(2), px(4))
+        })
+    }
+}
+
+private fun BridgeActivity.showManageRemotePinsSheet(tv: TvConnection) {
+    showSheet("Manage Remote App Pins", icon = Mark.APPS) { popup, frame ->
+        val body = column()
+        val listHost = column()
+        var query = ""
+        val selected = pinnedPackages(tv).toMutableSet()
+
+        val searchInput = input("Search installed TV apps…").apply {
+            setSingleLine()
+            setPadding(px(14), px(11), px(14), px(11))
+        }
+        body.addView(searchInput, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+        body.addView(listHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+        attachSheetBody(frame, body)
+
+        var allApps: List<InstalledPackage> = emptyList()
+
+        fun renderList() {
+            if (!popup.isShowing) return
+            listHost.removeAllViews()
+            val filtered = if (query.isBlank()) allApps else allApps.filter { app ->
+                displayName(app.id).contains(query, ignoreCase = true) ||
+                    app.id.contains(query, ignoreCase = true)
+            }
+            if (filtered.isEmpty()) {
+                listHost.addView(text("No matching TV apps found.", 13, muted).apply {
+                    setPadding(px(4), px(8), px(4), px(8))
+                })
+                return
+            }
+            filtered.take(40).forEach { app ->
+                val isPinned = app.id in selected
+                val item = row().apply {
+                    val bg = card(if (isPinned) tint else surfaceElevated, 14, outlined = false).apply {
+                        setStroke(px(1), if (isPinned) accent else edge)
+                    }
+                    background = interactiveBackground(bg, radius = 14)
+                    minimumHeight = px(52)
+                    setPadding(px(11), px(8), px(11), px(8))
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "${displayName(app.id)}, ${if (isPinned) "pinned" else "not pinned"}"
+                    addView(appBadge(app.id), LinearLayout.LayoutParams(px(32), px(32)).apply { marginEnd = px(10) })
+                    val col = column().apply {
+                        addView(text(displayName(app.id), 14, ink, bold = true).apply {
+                            isSingleLine = true
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                        })
+                        addView(text(app.id, 11, muted).apply {
+                            typeface = monoTypeface
+                            isSingleLine = true
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                        })
+                    }
+                    addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+                    addView(text(if (isPinned) "Pinned" else "Pin", 11, if (isPinned) onAccent else accent, bold = true).apply {
+                        background = if (isPinned) rounded(accentStrong, 9) else card(field, 9, outlined = true)
+                        setPadding(px(10), px(5), px(10), px(5))
+                    })
+                    setOnClickListener {
+                        val next = !isPinned
+                        if (next) selected.add(app.id) else selected.remove(app.id)
+                        setPinned(tv, app.id, next)
+                        renderList()
+                    }
+                }
+                listHost.addView(item, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(7) })
+            }
+        }
+
+        searchInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                query = s?.toString().orEmpty()
+                renderList()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+
+        val footer = row()
+        footer.addView(button("Done", emphasis = true) {
+            popup.dismiss()
+            refresh()
+        }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)))
+        frame.addView(footer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
+
+        listHost.addView(text("Loading installed TV apps…", 13, muted).apply {
+            setPadding(px(4), px(8), px(4), px(8))
+        })
+        tvTask({
+            val userPkgs = runCatching { userPackages() }.getOrDefault(emptySet())
+            installed().filter { it.enabled }.sortedWith(
+                compareByDescending<InstalledPackage> { it.id in selected }
+                    .thenByDescending { it.id in userPkgs || it.id in KNOWN_TV_APP_NAMES }
+                    .thenBy { displayName(it.id).lowercase() }
+            )
+        }) { loaded ->
+            allApps = loaded
+            renderList()
+        }
     }
 }
 

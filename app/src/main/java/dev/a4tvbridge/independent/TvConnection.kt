@@ -865,6 +865,134 @@ internal class TvConnection private constructor(
         return parseUsageStatsOutput(raw, window, userPackages, installedPackages)
     }
 
+    fun readBluetoothAudioState(): BluetoothAudioState {
+        val devices = runCatching { connectedDevices() }.getOrDefault(ConnectedDevicesSnapshot(emptyList(), "TV Speakers"))
+        val media = runCatching { readNowPlayingAndVolume() }.getOrDefault(TvNowPlayingState())
+        val raw = command("""
+            echo __bt_on
+            settings get global bluetooth_on 2>/dev/null || true
+            echo __cc
+            settings get secure accessibility_captioning_enabled 2>/dev/null || true
+        """.trimIndent()).text
+        return parseBluetoothAudioState(raw, devices, media)
+    }
+
+    fun setBluetoothAdapterEnabled(enabled: Boolean) {
+        val verb = if (enabled) "enable" else "disable"
+        val res = command("cmd bluetooth_manager $verb 2>&1 || svc bluetooth $verb 2>&1")
+        if (res.status != 0) {
+            command("settings put global bluetooth_on ${if (enabled) 1 else 0} 2>/dev/null || true")
+        }
+    }
+
+    fun toggleBluetoothDeviceConnection(mac: String, connect: Boolean): Boolean {
+        val clean = normalizeMacAddress(mac) ?: throw IllegalArgumentException("Invalid Bluetooth MAC address.")
+        val verb = if (connect) "connect" else "disconnect"
+        val res = command("cmd bluetooth_manager $verb $clean 2>&1")
+        val failed = res.status != 0 ||
+            res.text.contains("Unknown", ignoreCase = true) ||
+            res.text.contains("not found", ignoreCase = true) ||
+            res.text.contains("Error", ignoreCase = true) ||
+            res.text.contains("Exception", ignoreCase = true)
+        if (!failed) return true
+        // Older Android TV firmware (e.g. Android TV 9/10) restricts CLI BT connect — open TV Bluetooth Settings cleanly
+        command("am start --user 0 -a android.settings.BLUETOOTH_SETTINGS 2>/dev/null || am start --user 0 -a android.settings.SETTINGS 2>/dev/null || true")
+        return false
+    }
+
+    fun openTvBluetoothSettings() {
+        command("am start --user 0 -a android.settings.BLUETOOTH_SETTINGS 2>/dev/null || am start --user 0 -a android.settings.SETTINGS 2>/dev/null || true")
+    }
+
+    fun setClosedCaptionsEnabled(enabled: Boolean) {
+        checked("settings put secure accessibility_captioning_enabled ${if (enabled) 1 else 0}")
+    }
+
+    fun readPerformanceTweaksState(): TvPerformanceState {
+        val raw = command("""
+            echo __bg_limit
+            settings get global background_process_limit 2>/dev/null || true
+            echo __font_scale
+            settings get system font_scale 2>/dev/null || true
+            echo __density
+            wm density 2>/dev/null || true
+            echo __frame_rate
+            settings get global match_content_frame_rate 2>/dev/null || true
+            echo __anims
+            settings get global window_animation_scale 2>/dev/null || true
+            settings get global transition_animation_scale 2>/dev/null || true
+            settings get global animator_duration_scale 2>/dev/null || true
+            echo __mem
+            grep -E '^(MemTotal|MemAvailable):' /proc/meminfo 2>/dev/null || true
+        """.trimIndent()).text
+        return parsePerformanceTweaksState(raw)
+    }
+
+    fun setBackgroundProcessLimit(limit: Int) {
+        require(limit in -1..4) { "Background process limit must be between Standard (-1) and 4." }
+        checked("settings put global background_process_limit $limit")
+        command("am set-process-limit $limit 2>/dev/null || true")
+    }
+
+    fun setFontScale(scale: Float) {
+        require(scale in 0.8f..1.4f) { "Font scale must be between 0.80 and 1.40." }
+        val formatted = String.format(java.util.Locale.US, "%.2f", scale)
+        checked("settings put system font_scale $formatted")
+    }
+
+    fun setDisplayDensity(dpi: Int?) {
+        if (dpi == null) {
+            checked("wm density reset")
+        } else {
+            require(dpi in 160..640) { "Display density must be between 160 and 640 dpi." }
+            checked("wm density $dpi")
+        }
+    }
+
+    fun setMatchContentFrameRate(mode: Int) {
+        require(mode in 0..2) { "Frame rate match mode must be 0, 1, or 2." }
+        checked("settings put global match_content_frame_rate $mode")
+    }
+
+    fun trimBackgroundAppsAndCaches(): RamTrimResult {
+        val before = runCatching { details() }.getOrNull()
+        command("am kill-all 2>/dev/null || true; pm trim-caches 512M 2>/dev/null || true")
+        Thread.sleep(350)
+        val after = runCatching { details() }.getOrNull()
+        val beforeAvail = before?.ramAvailable ?: 0L
+        val afterAvail = after?.ramAvailable ?: beforeAvail
+        val freed = (afterAvail - beforeAvail).coerceAtLeast(0L)
+        return RamTrimResult(
+            freedBytes = freed,
+            availableAfterBytes = afterAvail,
+            totalRamBytes = after?.ramTotal ?: before?.ramTotal ?: 0L
+        )
+    }
+
+    fun runNetworkDiagnostics(): TvNetworkDiagnostics {
+        val wifi = runCatching { wifiSummary() }.getOrNull()
+        val dns = runCatching { readDns() }.getOrDefault(listOf("", ""))
+        val raw = command("""
+            gw=${'$'}(ip route show default 2>/dev/null | awk '/default/ {print ${'$'}3; exit}')
+            echo "__gw:${'$'}gw"
+            echo __gw_ping
+            if [ -n "${'$'}gw" ]; then ping -c 4 -W 2 "${'$'}gw" 2>&1 || true; fi
+            echo __inet_ping
+            ping -c 4 -W 2 1.1.1.1 2>&1 || true
+            echo __dns_ping
+            t0=${'$'}(date +%s%3N 2>/dev/null || echo 0)
+            ping -c 1 -W 3 dns.google 2>&1 || true
+            t1=${'$'}(date +%s%3N 2>/dev/null || echo 0)
+            echo "__dns_ms:${'$'}t0:${'$'}t1"
+        """.trimIndent()).text
+        val dnsLabel = when {
+            dns.getOrElse(0) { "" }.equals("hostname", true) && dns.getOrElse(1) { "" }.isNotBlank() -> dns[1]
+            dns.getOrElse(0) { "" }.equals("off", true) -> "Off"
+            else -> "Automatic"
+        }
+        return parseNetworkDiagnostics(raw, wifi, dnsLabel)
+    }
+
     override fun close() = client.close()
 
     companion object {
