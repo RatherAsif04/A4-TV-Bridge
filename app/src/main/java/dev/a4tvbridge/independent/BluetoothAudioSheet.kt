@@ -255,21 +255,25 @@ internal fun BridgeActivity.showBluetoothAudioSheet() {
                         contentDescription = label
                         setOnClickListener { onClick() }
                     }
-                val batteryBtn = audioToolBtn("BT Battery %", accentBright) {
+                val batteryBtn = audioToolBtn("BT Battery", accentBright) {
                     popup.dismiss()
                     showBluetoothBatterySheet()
                 }
-                val lipSyncBtn = audioToolBtn("Lip-Sync & EQ", accent) {
+                val codecBtn = audioToolBtn("A2DP Codec", green) {
+                    popup.dismiss()
+                    showBluetoothCodecInspectorSheet()
+                }
+                val lipSyncBtn = audioToolBtn("Lip-Sync", accent) {
                     popup.dismiss()
                     show(Panel.AUDIO_SYNC_EQ)
                 }
-                val captionStyleBtn = audioToolBtn("Caption Styler", purple) {
+                val captionStyleBtn = audioToolBtn("Captions", purple) {
                     popup.dismiss()
                     show(Panel.CAPTION_STYLE)
                 }
-                listOf(batteryBtn, lipSyncBtn, captionStyleBtn).forEachIndexed { idx, btn ->
+                listOf(batteryBtn, codecBtn, lipSyncBtn, captionStyleBtn).forEachIndexed { idx, btn ->
                     audioToolsStrip.addView(btn, LinearLayout.LayoutParams(0, px(42), 1f).apply {
-                        if (idx > 0) marginStart = px(6)
+                        if (idx > 0) marginStart = px(5)
                     })
                 }
                 statusHost.addView(audioToolsStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {

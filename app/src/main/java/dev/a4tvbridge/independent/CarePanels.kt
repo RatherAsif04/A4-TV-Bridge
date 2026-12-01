@@ -148,6 +148,14 @@ internal fun BridgeActivity.care() {
         "Freeze selected TV apps with 1 tap & optional 4-digit PIN"
     }
     tiles(content, 1,
+        Tile("Adoptable Storage & Move Apps to USB", Mark.STORAGE, "Enable Force Allow on External & migrate heavy TV apps to a USB drive") { show(Panel.ADOPTABLE_STORAGE) },
+        Tile("App Crash Loop Rescue & Safe-Mode Doctor", Mark.BUG, "Detect apps stuck in crash/ANR loops, fix black-screen flickers & rollback updates") { show(Panel.CRASH_DOCTOR) },
+        Tile("TV Ambient Clock HUD & Family Intercom Banner", Mark.TV, "Flash time/status HUD or beam household notes ('Dinner is ready!') to TV screen") { showTvHudAndIntercomSheet() },
+        Tile("Sideloaded App Force-Landscape Rotator", Mark.DISPLAY, "Force portrait phone APKs into 16:9 widescreen landscape on TV") { showForceLandscapeRotatorSheet() },
+        Tile("Play Store Auto-Update Blocker & Version Freeze", Mark.LOCK, "Stop Google Play from overwriting sideloaded Kodi, SmartTube or custom APKs") { show(Panel.AUTO_UPDATE_GUARD) },
+        Tile("TV Bluetooth Audio A2DP Codec Inspector", Mark.HEADPHONES, "Inspect negotiated Bluetooth audio codec (LDAC, aptX HD, AAC, SBC), kHz & bit depth") { showBluetoothCodecInspectorSheet() },
+        Tile("1-Tap Kodi / VLC Subtitle & M3U Playlist Pusher", Mark.UPLOAD, "Push .SRT / .ASS / .VTT subtitles or .M3U playlists straight to TV media folders") { show(Panel.SUBTITLE_PLAYLIST_PUSHER) },
+        Tile("TV Diagnostic Health Report Exporter", Mark.DOCUMENT, "Export a privacy-scrubbed single-page Markdown/Text TV health dossier") { showDiagnosticReportExporterSheet() },
         Tile("Scan TV Screen (QR, URL & Activation Code Reader)", Mark.CAMERA, "Decode TV on-screen QR codes, URLs & 6–8 char login codes directly on phone") { showTvScreenActivationSheet() },
         Tile("Simple Family / Guest Remote Mode", Mark.REMOTE, "Clutter-free XL remote with Power, Volume, D-Pad & 4 favorite app tiles") { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } },
         Tile("Bluetooth Remote, Gamepad & Headphone Battery", Mark.BLUETOOTH, "Inspect live battery % for paired TV remotes, controllers & headphones") { showBluetoothBatterySheet() },

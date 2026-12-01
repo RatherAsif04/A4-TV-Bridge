@@ -734,9 +734,12 @@ internal fun BridgeActivity.remote() {
     val familyBtn = extraModeBtn("Family", "Open Simple Big-Button Family & Guest Remote Mode", orange) {
         showSimpleFamilyRemoteSheet { sendRemoteKey(it) }
     }
-    listOf(mouseBtn, gamepadBtn, channelsBtn, pipBtn, familyBtn).forEachIndexed { idx, btn ->
+    val intercomBtn = extraModeBtn("TV Note", "Flash Clock HUD or Send Family Intercom Banner to TV Screen", rose) {
+        showTvHudAndIntercomSheet()
+    }
+    listOf(mouseBtn, gamepadBtn, channelsBtn, pipBtn, familyBtn, intercomBtn).forEachIndexed { idx, btn ->
         extraModesStrip.addView(btn, LinearLayout.LayoutParams(0, px(42), 1f).apply {
-            if (idx > 0) marginStart = px(6)
+            if (idx > 0) marginStart = px(5)
         })
     }
     content.addView(extraModesStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {

@@ -1494,6 +1494,166 @@ class NewFeaturesTest {
         }
     }
 
+    @Test
+    fun verifiesFourthNineFeaturesParsersAndControllers() {
+        // 1. Adoptable Storage & USB Drive App-Expansion Manager ("Move Apps to USB")
+        val adoptRaw = """
+            __force_ext
+            1
+            __disks
+            disk:8,0
+            __vols
+            private:8,2 mounted 4f2a8b1c-9120-4abc-8def-112233445566
+            public:8,1 mounted E8F3-19A2
+            __pkgs
+            package:/mnt/expand/4f2a8b1c-9120-4abc-8def-112233445566/app/org.xbmc.kodi-1/base.apk=org.xbmc.kodi
+            package:/data/app/com.teamsmart.videomanager.tv-1/base.apk=com.teamsmart.videomanager.tv
+        """.trimIndent()
+        val adoptState = parseAdoptableStorageState(adoptRaw)
+        assertTrue(adoptState.forceAllowOnExternal)
+        assertEquals(listOf("disk:8,0"), adoptState.adoptableDisks)
+        assertEquals(1, adoptState.privateUsbVolumes.size)
+        assertEquals("4f2a8b1c-9120-4abc-8def-112233445566", adoptState.privateUsbVolumes.first().fsUuid)
+        assertEquals(2, adoptState.apps.size)
+        assertEquals(1, adoptState.appsOnUsbCount)
+        assertTrue(adoptState.apps.first { it.packageName == "org.xbmc.kodi" }.onExternalUsb)
+
+        // 2. Stuck "Optimizing Storage / App Crash Loop" Rescue & Safe-Mode Doctor
+        val crashRaw = """
+            __top_pkg
+            mCurrentFocus=Window{123 u0 com.broken.launcher/com.broken.launcher.MainActivity}
+            __home_pkg
+            com.spocky.projengmenu/.MainActivity
+            __crashes
+            ProcessRecord{991 4120:com.broken.launcher/u0a88} ANR Not Responding
+            __dropbox
+            2026-12-01 data_app_crash com.broken.launcher
+            __logcat_fatal
+            E/AndroidRuntime: FATAL EXCEPTION: Process: com.bad.videoapp, PID: 5512
+        """.trimIndent()
+        val crashReport = parseCrashDoctorReport(crashRaw)
+        assertEquals("com.broken.launcher", crashReport.topForegroundPackage)
+        assertEquals("com.spocky.projengmenu", crashReport.activeHomeLauncher)
+        assertEquals(2, crashReport.crashingApps.size)
+        assertEquals("com.broken.launcher", crashReport.crashingApps.first().packageName)
+        assertEquals(2, crashReport.crashingApps.first().hitCount)
+
+        // 3 & 4. TV Ambient Clock, Weather & Now-Playing HUD + Family / Household Intercom Banner
+        val hudRaw = """
+            clock=08:45 PM · Tue Dec 01
+            temp=52400
+            mem_avail_kb=716800
+        """.trimIndent()
+        val hudSnap = parseAmbientHudSnapshot(
+            hudRaw,
+            TvNowPlayingState(packageName = "org.smarttube.stable", title = "4K Nature Documentary", isPlaying = true, volumeCurrent = 6, volumeMax = 15),
+            sleepRemainingLabel = "25m"
+        )
+        assertEquals("08:45 PM · Tue Dec 01", hudSnap.clockTime)
+        assertEquals("52.4°C", hudSnap.socTempC)
+        assertEquals(700, hudSnap.freeRamMb)
+        val formattedHud = formatAmbientHudBannerText(hudSnap)
+        assertTrue(formattedHud.contains("08:45 PM"))
+        assertTrue(formattedHud.contains("4K Nature Documentary"))
+        assertTrue(formattedHud.contains("52.4°C"))
+        assertTrue(HouseholdIntercomPreset.DINNER_READY.pauseMedia)
+
+        // 5. Sideloaded Phone-App Portrait-to-Landscape Rotator
+        val orientRaw = """
+            accel=0
+            user_rot=0
+            fix_rot=enabled
+            ignore_req=true
+        """.trimIndent()
+        val orientState = parseTvOrientationState(orientRaw)
+        assertTrue(orientState.isForceLandscapeActive)
+        assertEquals(0, orientState.userRotation)
+        assertTrue(orientState.ignoreOrientationRequest)
+
+        // 6. Play Store Auto-Update Blocker & App Version Freeze
+        val guardRaw = """
+            __vending_ops
+            RUN_ANY_IN_BACKGROUND: ignore
+            __pkg_installers
+            package:org.smarttube.stable  installer=null
+            package:org.xbmc.kodi  installer=com.android.vending
+        """.trimIndent()
+        val guardState = parseAutoUpdateGuardState(guardRaw)
+        assertTrue(guardState.playStoreBackgroundRestricted)
+        assertEquals(1, guardState.playManagedCount)
+        assertEquals(1, guardState.protectedCount)
+        assertTrue(guardState.apps.first().isPlayStoreManaged)
+        assertEquals("org.xbmc.kodi", guardState.apps.first().packageName)
+
+        // 7. TV Bluetooth Audio A2DP Codec & Quality Inspector
+        val a2dpRaw = """
+            mActiveDevice: AA:BB:CC:11:22:33
+            Name: Sony WH-1000XM5
+            mCodecConfig: {codecName=LDAC, sampleRate=96000, bitsPerSample=24, channelMode=STEREO}
+            mCodecSelectableCapabilities: [SBC, AAC, LDAC]
+        """.trimIndent()
+        val a2dpReport = parseBluetoothA2dpCodecReport(a2dpRaw)
+        assertEquals("LDAC", a2dpReport.codecName)
+        assertEquals("96.0 kHz", a2dpReport.sampleRateLabel)
+        assertEquals("24-bit", a2dpReport.bitsPerSampleLabel)
+        assertTrue(a2dpReport.isHighResCodec)
+        assertTrue("LDAC" in a2dpReport.supportedCodecs)
+
+        // 8. 1-Tap Kodi / VLC / SmartTube Subtitle & M3U Playlist Pusher
+        assertEquals("Movie_Name.en.srt", sanitizeSubtitleOrPlaylistFileName("Movie Name.en.srt"))
+        assertEquals("iptv_channels.m3u", sanitizeSubtitleOrPlaylistFileName("iptv_channels", ".m3u"))
+        val pushedRaw = """
+            48120|Movie_Name.en.srt|/sdcard/Download/Subtitles/Movie_Name.en.srt
+            12400|live_tv.m3u8|/sdcard/Download/Playlists/live_tv.m3u8
+        """.trimIndent()
+        val pushedFiles = parsePushedSubtitlePlaylistFiles(pushedRaw)
+        assertEquals(2, pushedFiles.size)
+        assertTrue(pushedFiles[0].isSubtitle)
+        assertTrue(pushedFiles[1].isPlaylist)
+
+        // 9. TV Diagnostic Health Report Exporter (Single-Page Markdown / Text Summary)
+        val diagRaw = """
+            patch=2026-09-05
+            kernel=Linux 5.15.137-android14
+            uptime=up 4 days, 6 hours
+            storage=6.2G free of 12G (48% used)
+            memory=920 MB free of 2048 MB
+            launcher=com.spocky.projengmenu/.MainActivity
+            dns=hostname (dns.adguard-dns.com)
+            hdr=supportedHdrTypes=[1,2,3]
+            user_apps=18
+            crashes=0
+        """.trimIndent()
+        val diagReport = parseTvDiagnosticHealthReport(
+            rawOutput = diagRaw,
+            tvModel = "Chromecast 4K (AA:BB:CC:DD:EE:FF)",
+            tvManufacturer = "Google",
+            tvDevice = "sabrina",
+            tvAndroidVersion = "14",
+            disabledCount = 34
+        )
+        val md = buildSanitizedDiagnosticMarkdown(diagReport)
+        assertTrue(md.contains("Google Chromecast 4K"))
+        assertTrue(md.contains("34 package(s) disabled"))
+        assertFalse(md.contains("AA:BB:CC:DD:EE:FF"))
+        assertTrue(md.contains("XX:XX:XX:XX:XX:XX"))
+
+        // Verify Global Search catalog ranks all 9 new tools
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val catalog = app.buildGlobalSearchCatalog {}
+            assertTrue(rankGlobalSearchResults(catalog, "adoptable move apps usb").any { it.id == "tool_adoptable_usb" })
+            assertTrue(rankGlobalSearchResults(catalog, "crash loop rescue doctor").any { it.id == "tool_crash_doctor" })
+            assertTrue(rankGlobalSearchResults(catalog, "ambient clock intercom dinner").any { it.id == "tool_hud_intercom" })
+            assertTrue(rankGlobalSearchResults(catalog, "rotate landscape portrait").any { it.id == "tool_force_landscape" })
+            assertTrue(rankGlobalSearchResults(catalog, "play store auto update freeze").any { it.id == "tool_autoupdate_guard" })
+            assertTrue(rankGlobalSearchResults(catalog, "a2dp ldac aptx codec").any { it.id == "tool_bt_a2dp_codec" })
+            assertTrue(rankGlobalSearchResults(catalog, "srt subtitle m3u playlist").any { it.id == "tool_sub_playlist_push" })
+            assertTrue(rankGlobalSearchResults(catalog, "diagnostic health report markdown").any { it.id == "tool_diag_exporter" })
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

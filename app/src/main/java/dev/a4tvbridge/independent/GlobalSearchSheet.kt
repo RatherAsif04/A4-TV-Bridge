@@ -467,6 +467,54 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             SearchResultKind.TOOL, Mark.REMOTE, onRun = go { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } }
         ),
         GlobalSearchItem(
+            "tool_adoptable_usb", "Adoptable Storage & Move Apps to USB Manager",
+            "Enable Force Allow on External and migrate heavy TV apps to a USB flash drive or SSD",
+            "adoptable storage move apps to usb external expand disk partition force_allow_on_external",
+            SearchResultKind.TOOL, Mark.STORAGE, onRun = go { show(Panel.ADOPTABLE_STORAGE) }
+        ),
+        GlobalSearchItem(
+            "tool_crash_doctor", "App Crash Loop Rescue & Safe-Mode Doctor",
+            "Detect apps stuck in crash/ANR loops, break black-screen flickers & rollback bad updates",
+            "crash loop rescue safe mode doctor anr freeze optimizing storage black screen rollback",
+            SearchResultKind.TOOL, Mark.BUG, onRun = go { show(Panel.CRASH_DOCTOR) }
+        ),
+        GlobalSearchItem(
+            "tool_hud_intercom", "TV Ambient Clock HUD & Family Intercom Banner",
+            "Flash time/now-playing HUD or beam household messages ('Dinner is ready!') onto TV screen",
+            "ambient clock hud overlay family intercom message banner note dinner ready on screen",
+            SearchResultKind.TOOL, Mark.TV, onRun = go { showTvHudAndIntercomSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_force_landscape", "Sideloaded App Force-Landscape Rotator",
+            "Force portrait mobile APKs into 16:9 widescreen landscape on your TV",
+            "rotate rotation landscape portrait sideways pillarbox widescreen orientation sideloaded",
+            SearchResultKind.TOOL, Mark.DISPLAY, onRun = go { showForceLandscapeRotatorSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_autoupdate_guard", "Play Store Auto-Update Blocker & App Version Freeze",
+            "Prevent Google Play from silently overwriting sideloaded Kodi, SmartTube or custom APKs",
+            "play store auto update blocker version freeze protect sideloaded installer vending",
+            SearchResultKind.TOOL, Mark.LOCK, onRun = go { show(Panel.AUTO_UPDATE_GUARD) }
+        ),
+        GlobalSearchItem(
+            "tool_bt_a2dp_codec", "TV Bluetooth Audio A2DP Codec & Quality Inspector",
+            "Check active Bluetooth audio codec (LDAC, aptX HD, AAC, SBC), sample rate & bit depth",
+            "a2dp bluetooth codec ldac aptx aac sbc sample rate khz bitrate audio quality",
+            SearchResultKind.TOOL, Mark.HEADPHONES, onRun = go { showBluetoothCodecInspectorSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_sub_playlist_push", "1-Tap Kodi / VLC Subtitle & M3U Playlist Pusher",
+            "Push external .SRT / .ASS / .VTT subtitles or .M3U IPTV playlists directly to TV folders",
+            "srt ass vtt subtitle m3u m3u8 playlist pusher dropzone kodi vlc nova tivimate",
+            SearchResultKind.TOOL, Mark.UPLOAD, onRun = go { show(Panel.SUBTITLE_PLAYLIST_PUSHER) }
+        ),
+        GlobalSearchItem(
+            "tool_diag_exporter", "TV Diagnostic Health Report Exporter",
+            "Export a single-page privacy-scrubbed Markdown / Text TV health summary",
+            "diagnostic health report exporter dossier markdown summary redact share support",
+            SearchResultKind.TOOL, Mark.DOCUMENT, onRun = go { showDiagnosticReportExporterSheet() }
+        ),
+        GlobalSearchItem(
             "tool_guide", "ADB Debugging Setup Guide",
             "4-step guide for Google TV, Android TV, Fire TV & Xiaomi",
             "adb guide help setup debugging pair",

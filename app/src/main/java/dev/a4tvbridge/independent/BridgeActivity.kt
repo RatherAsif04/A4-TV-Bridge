@@ -45,7 +45,8 @@ internal enum class Panel {
     MEDIA_CAST, APK_EXTRACTOR, BOOT_MANAGER, THERMAL_FPS, WIFI_MANAGER, SECURITY_AUDIT, KEY_INSPECTOR, PHOTO_FRAME,
     USB_STORAGE, CODEC_HDR, NET_TRAFFIC, NOTIF_DND, CLOCK_NTP, PIP_ENABLER,
     TASK_MANAGER, CEC_WAKE, SCREEN_CALIBRATION, DNS_BENCHMARK, LAN_SERVERS, APP_MIGRATOR,
-    CAPTION_STYLE, AUDIO_SYNC_EQ, TV_DOWNLOADER, JUNK_SWEEPER
+    CAPTION_STYLE, AUDIO_SYNC_EQ, TV_DOWNLOADER, JUNK_SWEEPER,
+    ADOPTABLE_STORAGE, CRASH_DOCTOR, AUTO_UPDATE_GUARD, SUBTITLE_PLAYLIST_PUSHER
 }
 
 internal enum class NoticeTone { INFO, WORKING, SUCCESS, ERROR }
@@ -611,7 +612,8 @@ class BridgeActivity : Activity() {
                     Panel.NOTIF_DND, Panel.CLOCK_NTP, Panel.PIP_ENABLER,
                     Panel.TASK_MANAGER, Panel.CEC_WAKE, Panel.SCREEN_CALIBRATION,
                     Panel.DNS_BENCHMARK, Panel.LAN_SERVERS, Panel.APP_MIGRATOR,
-                    Panel.CAPTION_STYLE, Panel.AUDIO_SYNC_EQ, Panel.TV_DOWNLOADER, Panel.JUNK_SWEEPER
+                    Panel.CAPTION_STYLE, Panel.AUDIO_SYNC_EQ, Panel.TV_DOWNLOADER, Panel.JUNK_SWEEPER,
+                    Panel.ADOPTABLE_STORAGE, Panel.CRASH_DOCTOR, Panel.AUTO_UPDATE_GUARD, Panel.SUBTITLE_PLAYLIST_PUSHER
                 )) {
                     getString(R.string.action_back)
                 } else {
@@ -725,6 +727,10 @@ class BridgeActivity : Activity() {
             Panel.AUDIO_SYNC_EQ -> audioSyncAndEqPage()
             Panel.TV_DOWNLOADER -> directTvDownloaderPage()
             Panel.JUNK_SWEEPER -> junkSweeperPage()
+            Panel.ADOPTABLE_STORAGE -> adoptableStoragePage()
+            Panel.CRASH_DOCTOR -> crashDoctorPage()
+            Panel.AUTO_UPDATE_GUARD -> autoUpdateBlockerPage()
+            Panel.SUBTITLE_PLAYLIST_PUSHER -> subtitlePlaylistPusherPage()
         }
     }
 

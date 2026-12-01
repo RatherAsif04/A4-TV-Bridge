@@ -385,6 +385,14 @@ internal fun BridgeActivity.dashboard() {
         "Auto-pause & sleep TV with +15m notification"
     }
     val moreItems = listOf(
+        Triple("Adoptable Storage & Move Apps to USB", "Enable Force Allow on External & move heavy TV apps to a USB flash drive or SSD") { show(Panel.ADOPTABLE_STORAGE) },
+        Triple("App Crash Loop Rescue & Safe-Mode Doctor", "Detect apps stuck in crash/ANR loops, break black-screen flickers & rollback updates") { show(Panel.CRASH_DOCTOR) },
+        Triple("TV Ambient Clock HUD & Family Intercom Banner", "Flash time/status HUD or beam household messages ('Dinner is ready!') to TV screen") { showTvHudAndIntercomSheet() },
+        Triple("Sideloaded App Force-Landscape Rotator", "Fix portrait mobile APKs rendering sideways or narrow on a 16:9 widescreen TV") { showForceLandscapeRotatorSheet() },
+        Triple("Play Store Auto-Update Blocker & Version Freeze", "Prevent Google Play from overwriting sideloaded Kodi, SmartTube or custom APKs") { show(Panel.AUTO_UPDATE_GUARD) },
+        Triple("TV Bluetooth Audio A2DP Codec Inspector", "Inspect active Bluetooth headphone codec (LDAC, aptX HD, AAC, SBC), kHz & bitrate") { showBluetoothCodecInspectorSheet() },
+        Triple("1-Tap Kodi / VLC Subtitle & M3U Playlist Pusher", "Push .SRT / .ASS / .VTT subtitles or .M3U playlists straight to TV media folders") { show(Panel.SUBTITLE_PLAYLIST_PUSHER) },
+        Triple("TV Diagnostic Health Report Exporter", "Export a single-page privacy-scrubbed Markdown/Text TV health dossier") { showDiagnosticReportExporterSheet() },
         Triple("Scan TV Screen (QR, URL & Activation Code Reader)", "Capture TV screen to decode QR codes, URLs & 6–8 char activation codes on phone") { showTvScreenActivationSheet() },
         Triple("Simple Family / Guest Remote Mode", "High-contrast XL remote with Power, Volume, D-Pad & 4 favorite app tiles") { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } },
         Triple("Bluetooth Remote, Gamepad & Headphone Battery Monitor", "Inspect live battery % for paired TV remotes, controllers & Bluetooth earbuds") { showBluetoothBatterySheet() },
