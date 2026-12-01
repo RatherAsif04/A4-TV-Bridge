@@ -130,6 +130,15 @@ internal fun BridgeActivity.setPinned(tv: TvConnection, id: String, enabled: Boo
 internal fun BridgeActivity.remote() {
     val tv = connection ?: return
     var usingTouch = false
+    val macroRecorder = RemoteMacroRecorder()
+    var syncMacroUi: (() -> Unit)? = null
+    fun sendRemoteKey(code: Int) {
+        if (macroRecorder.isRecording) {
+            macroRecorder.recordKey(code)
+            syncMacroUi?.invoke()
+        }
+        sendInput { key(code) }
+    }
 
     val density = resources.displayMetrics.density.coerceAtLeast(1f)
     val initialAvailW = (resources.configuration.screenWidthDp - 36).coerceIn(280, 604)
@@ -194,7 +203,7 @@ internal fun BridgeActivity.remote() {
         setPadding(px(4), px(4), px(4), px(4))
         background = card(field, 15, outlined = true)
     }
-    val touchSurface = RemotePad(this) { code -> sendInput { key(code) } }
+    val touchSurface = RemotePad(this) { code -> sendRemoteKey(code) }
     fun styleMode(btn: android.widget.Button, active: Boolean) {
         btn.isSelected = active
         btn.background = if (active) {
@@ -331,7 +340,7 @@ internal fun BridgeActivity.remote() {
     val navs = listOf(Triple("Back", "Back on TV", 4), Triple("Home", "Home on TV", 3), Triple("Menu", "TV menu", 82))
     val navButtons = mutableListOf<android.widget.Button>()
     navs.forEachIndexed { idx, (lbl, desc, code) ->
-        val navBtn = button(lbl, desc) { sendInput { key(code) } }.apply {
+        val navBtn = button(lbl, desc) { sendRemoteKey(code) }.apply {
             background = interactiveBackground(card(field, 15, outlined = true), radius = 15)
             setTextColor(ink)
         }
@@ -371,7 +380,7 @@ internal fun BridgeActivity.remote() {
                 } else {
                     card(surfaceElevated, 12, outlined = true)
                 }
-                val b = button(lbl, desc) { sendInput { key(code) } }.apply {
+                val b = button(lbl, desc) { sendRemoteKey(code) }.apply {
                     background = interactiveBackground(keyBg, focusFill = if (hi) accentPill else tint, radius = 12)
                     setTextColor(if (hi) Color.WHITE else ink)
                     textSize = if (lbl.length == 1) 19f else 12f
@@ -649,7 +658,7 @@ internal fun BridgeActivity.remote() {
             isClickable = true
             isFocusable = true
             contentDescription = desc
-            setOnClickListener { sendInput { key(keyCode) } }
+            setOnClickListener { sendRemoteKey(keyCode) }
         }
         trackStrip.addView(btn, LinearLayout.LayoutParams(0, px(44), 1f).apply {
             if (idx > 0) marginStart = px(7)
@@ -658,6 +667,13 @@ internal fun BridgeActivity.remote() {
     content.addView(trackStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         topMargin = px(6)
         bottomMargin = px(10)
+    })
+
+    // Remote Macro Engine (Live Macro Recorder + 1-Tap Macros Strip)
+    val macroBar = createRemoteMacroBar(macroRecorder) { refresh() }
+    syncMacroUi = macroBar.syncRecordingUi
+    content.addView(macroBar.root, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(12)
     })
 
     // Always-visible customizable Quick App Launch Pad + Pin to Phone Home Screen
@@ -706,6 +722,10 @@ internal fun BridgeActivity.remote() {
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
                     setOnClickListener {
+                        if (macroRecorder.isRecording) {
+                            macroRecorder.recordLaunchApp(pkg)
+                            syncMacroUi?.invoke()
+                        }
                         tvTask({ openApp(pkg) }) { report("Opened ${displayName(pkg)} on TV.", NoticeTone.SUCCESS) }
                     }
                     setOnLongClickListener {

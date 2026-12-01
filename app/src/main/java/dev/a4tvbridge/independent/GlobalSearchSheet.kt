@@ -1,0 +1,527 @@
+package dev.a4tvbridge.independent
+
+import android.graphics.Color
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+
+internal enum class SearchResultKind(val label: String) {
+    TOOL("Tools"),
+    TV_APP("TV Apps"),
+    ROUTINE("Macros")
+}
+
+internal data class GlobalSearchItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val keywords: String,
+    val kind: SearchResultKind,
+    val icon: Mark,
+    val packageName: String? = null,
+    val onRun: () -> Unit
+)
+
+internal fun rankGlobalSearchResults(
+    items: List<GlobalSearchItem>,
+    query: String,
+    kindFilter: SearchResultKind? = null
+): List<GlobalSearchItem> {
+    val pool = if (kindFilter == null) items else items.filter { it.kind == kindFilter }
+    val trimmed = query.trim().lowercase()
+    if (trimmed.isEmpty()) return pool
+    val tokens = trimmed.split(Regex("\\s+")).filter { it.isNotBlank() }
+
+    return pool.mapNotNull { item ->
+        val titleLower = item.title.lowercase()
+        val subLower = item.subtitle.lowercase()
+        val keysLower = item.keywords.lowercase()
+        val pkgLower = item.packageName?.lowercase().orEmpty()
+        val haystack = "$titleLower $subLower $keysLower $pkgLower"
+        if (!tokens.all { it in haystack }) return@mapNotNull null
+
+        var score = 0
+        if (titleLower == trimmed) score += 200
+        else if (titleLower.startsWith(trimmed)) score += 120
+        else if (trimmed in titleLower) score += 70
+
+        for (tok in tokens) {
+            if (titleLower.startsWith(tok)) score += 40
+            else if (tok in titleLower) score += 25
+            else if (tok in keysLower) score += 15
+            else if (tok in subLower || tok in pkgLower) score += 10
+        }
+        item to score
+    }.sortedWith(
+        compareByDescending<Pair<GlobalSearchItem, Int>> { it.second }
+            .thenBy { it.first.kind.ordinal }
+            .thenBy { it.first.title.lowercase() }
+    ).map { it.first }
+}
+
+internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): List<GlobalSearchItem> {
+    val connected = connection != null
+    fun go(requiresTv: Boolean = true, action: () -> Unit): () -> Unit = {
+        onDismiss()
+        if (requiresTv && connection == null) connectionPicker() else action()
+    }
+
+    val tools = listOf(
+        GlobalSearchItem(
+            "tool_remote", "Remote Control & Macro Engine",
+            "D-Pad, Touchpad, Voice typing, -10s/+10s, live macro recorder",
+            "remote dpad touchpad keyboard voice macro record rewind subtitles audio pins",
+            SearchResultKind.TOOL, Mark.REMOTE, onRun = go { show(Panel.REMOTE) }
+        ),
+        GlobalSearchItem(
+            "tool_mirror", "Screen Mirror",
+            "Live TV preview with tap, hold & swipe control",
+            "mirror cast preview touch screen view",
+            SearchResultKind.TOOL, Mark.MIRROR, onRun = go { show(Panel.MIRROR) }
+        ),
+        GlobalSearchItem(
+            "tool_bt_audio", "Bluetooth & Audio Switcher",
+            "Headphones/soundbar connect, Closed Captions & Late-Night Mode",
+            "bluetooth audio headphones earbuds soundbar speakers captions subtitles late night volume",
+            SearchResultKind.TOOL, Mark.HEADPHONES, onRun = go { showBluetoothAudioSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_tweaks", "Performance & Display Tweaks",
+            "Trim RAM/caches, background process limit, font scale, DPI & frame rate",
+            "performance speed ram cache trim lag slow dpi density font scale refresh frame rate animation",
+            SearchResultKind.TOOL, Mark.TUNE, onRun = go { show(Panel.TWEAKS) }
+        ),
+        GlobalSearchItem(
+            "tool_kids", "App Freeze / Kids Mode",
+            "Hide & lock selected TV apps with optional 4-digit PIN",
+            "kids parental lock freeze hide pin password protect block apps",
+            SearchResultKind.TOOL, Mark.LOCK, onRun = go { show(Panel.KIDS_MODE) }
+        ),
+        GlobalSearchItem(
+            "tool_net_diag", "Network & Streaming Test",
+            "Router ping, internet latency, packet loss, DNS & 4K HDR readiness",
+            "network ping speed latency packet loss wifi dns streaming 4k buffering test diagnostics",
+            SearchResultKind.TOOL, Mark.SPEED, onRun = go { show(Panel.NET_DIAG) }
+        ),
+        GlobalSearchItem(
+            "tool_usage", "App Usage Dashboard",
+            "Interactive screen time, launch frequency & scatter charts",
+            "usage stats analytics screen time charts donut bar launches history",
+            SearchResultKind.TOOL, Mark.CHART, onRun = go { show(Panel.USAGE) }
+        ),
+        GlobalSearchItem(
+            "tool_multi_tv", "Multi-TV Switcher & Room Actions",
+            "Switch saved TVs, Wake-on-LAN & Sleep All Online TVs",
+            "switch tv multi room wake wol sleep all devices connect disconnect",
+            SearchResultKind.TOOL, Mark.TV, onRun = go(requiresTv = false) { showMultiTvSwitcherSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_power", "Power Menu",
+            "Sleep, Wake, Restart, Power Off, Recovery & Wake-on-LAN",
+            "power sleep wake restart reboot shutdown off recovery bootloader wol",
+            SearchResultKind.TOOL, Mark.POWER, onRun = go { showPowerMenuSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_hdmi", "HDMI Input Switcher",
+            "Jump directly to HDMI 1 / 2 / 3 / eARC ports",
+            "hdmi input port switch source earc arc ps5 console",
+            SearchResultKind.TOOL, Mark.HDMI, onRun = go { showHdmiInputSwitcherSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_cleanup", "Clean Up TV",
+            "CleanYourTV debloat profiles (518 lists) with safety guards",
+            "clean debloat bloatware disable ads speed up",
+            SearchResultKind.TOOL, Mark.CLEAN, onRun = go { show(Panel.CLEAN) }
+        ),
+        GlobalSearchItem(
+            "tool_check", "Check my TV",
+            "Verify drift, launcher lock & post-reboot persistence",
+            "check drift verify health reboot launcher guard",
+            SearchResultKind.TOOL, Mark.CHECK, onRun = go { show(Panel.CHECK) }
+        ),
+        GlobalSearchItem(
+            "tool_apps", "Installed Apps & Sideload",
+            "Manage TV apps, batch uninstall, categories & permissions",
+            "apps packages uninstall sideload apk manage",
+            SearchResultKind.TOOL, Mark.APPS, onRun = go { show(Panel.APPS) }
+        ),
+        GlobalSearchItem(
+            "tool_install", "1-Click Verified Apps",
+            "Install SmartTube, Jellyfin, Aerial Views, Moonlight, Nova, LocalSend",
+            "install download smarttube youtube jellyfin kodi aerial views moonlight nova localsend",
+            SearchResultKind.TOOL, Mark.DOWNLOAD, onRun = go { show(Panel.INSTALL) }
+        ),
+        GlobalSearchItem(
+            "tool_files", "File Manager",
+            "Browse TV /sdcard storage, downloads & folders",
+            "files folder sdcard storage browse download",
+            SearchResultKind.TOOL, Mark.FOLDER, onRun = go { show(Panel.FILES) }
+        ),
+        GlobalSearchItem(
+            "tool_send", "Send Files to TV",
+            "Push APKs, movies & photos from phone to TV over Wi-Fi",
+            "send upload push apk transfer files media",
+            SearchResultKind.TOOL, Mark.UPLOAD, onRun = go { show(Panel.SEND) }
+        ),
+        GlobalSearchItem(
+            "tool_space", "Free up space",
+            "Largest TV apps, /sdcard folder breakdown & cache cleaner",
+            "storage space disk cache full largest apps",
+            SearchResultKind.TOOL, Mark.STORAGE, onRun = go { show(Panel.SPACE) }
+        ),
+        GlobalSearchItem(
+            "tool_dns", "Block Ads (Private DNS)",
+            "Configure AdGuard, Mullvad, Control D or NextDNS on TV",
+            "dns adblock block ads adguard cloudflare mullvad nextdns",
+            SearchResultKind.TOOL, Mark.SHIELD, onRun = go { showDnsOptions() }
+        ),
+        GlobalSearchItem(
+            "tool_display", "Screensaver & Display",
+            "Aerial Views switcher, timeout, Stay Awake & HDMI-CEC",
+            "screensaver daydream aerial views timeout stay awake cec display",
+            SearchResultKind.TOOL, Mark.DISPLAY, onRun = go { show(Panel.DISPLAY) }
+        ),
+        GlobalSearchItem(
+            "tool_routines", "TV Routines & Macros",
+            "Create, record & run 1-tap multi-step TV shortcuts",
+            "routines macros automation shortcuts movie night hdmi",
+            SearchResultKind.TOOL, Mark.SPARK, onRun = go { show(Panel.ROUTINES) }
+        ),
+        GlobalSearchItem(
+            "tool_sleep", "TV Sleep Timer",
+            "Auto-pause & sleep TV after 15m / 30m / 60m countdown",
+            "sleep timer countdown bedtime auto off",
+            SearchResultKind.TOOL, Mark.TIMER, onRun = go { showSleepTimerSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_open_link", "Open Link on TV",
+            "Send YouTube (SmartTube) or web URLs straight to TV",
+            "link url youtube share stream browser",
+            SearchResultKind.TOOL, Mark.LINK, onRun = go { openLinkOnTvSheet() }
+        ),
+        GlobalSearchItem(
+            "tool_backup", "Backup & Restore Setup",
+            "Export apps & settings to JSON or restore after TV reset",
+            "backup restore export json reset migrate",
+            SearchResultKind.TOOL, Mark.DOCUMENT, onRun = go { show(Panel.BACKUP) }
+        ),
+        GlobalSearchItem(
+            "tool_home", "Home & Themes",
+            "Change default launcher & apply clean-room 1080p themes",
+            "home launcher theme wallpaper projectivy",
+            SearchResultKind.TOOL, Mark.HOME, onRun = go { show(Panel.HOME) }
+        ),
+        GlobalSearchItem(
+            "tool_info", "Device Info & Live Telemetry",
+            "Live CPU, memory, processes, Wi-Fi & connected devices",
+            "info cpu memory ram processes network specs telemetry",
+            SearchResultKind.TOOL, Mark.INFO, onRun = go { show(Panel.INFO) }
+        ),
+        GlobalSearchItem(
+            "tool_shell", "ADB Shell / Terminal",
+            "Run custom ADB shell commands directly on TV",
+            "shell terminal adb command cli",
+            SearchResultKind.TOOL, Mark.SHELL, onRun = go { show(Panel.SHELL) }
+        ),
+        GlobalSearchItem(
+            "tool_logcat", "Logcat Inspector",
+            "Filter live TV crashes, warnings & app logs",
+            "logcat logs debug crash error bug",
+            SearchResultKind.TOOL, Mark.BUG, onRun = go { show(Panel.LOGCAT) }
+        ),
+        GlobalSearchItem(
+            "tool_screenshot", "Take TV Screenshot",
+            "Capture a crisp PNG screenshot from your TV",
+            "screenshot capture photo png screen",
+            SearchResultKind.TOOL, Mark.CAMERA, onRun = go { saveScreenshot() }
+        ),
+        GlobalSearchItem(
+            "tool_record", "Record TV Screen (MP4)",
+            "Start or stop MP4 screen recording on TV",
+            "record video mp4 capture screen",
+            SearchResultKind.TOOL, Mark.VIDEO, onRun = go { handleScreenRecordTap() }
+        ),
+        GlobalSearchItem(
+            "tool_appearance", "Appearance & Theme",
+            "Light / Dark mode & Material You dynamic colors",
+            "appearance theme dark light color settings",
+            SearchResultKind.TOOL, Mark.SETTINGS, onRun = go(requiresTv = false) { show(Panel.APPEARANCE) }
+        ),
+        GlobalSearchItem(
+            "tool_guide", "ADB Debugging Setup Guide",
+            "4-step guide for Google TV, Android TV, Fire TV & Xiaomi",
+            "adb guide help setup debugging pair",
+            SearchResultKind.TOOL, Mark.INFO, onRun = go(requiresTv = false) { show(Panel.ADB_GUIDE) }
+        )
+    )
+
+    val routines = if (connected) {
+        loadTvRoutines().map { r ->
+            GlobalSearchItem(
+                id = "routine_${r.id}",
+                title = r.name,
+                subtitle = "Run Macro · ${r.steps.size} step(s)",
+                keywords = "macro routine ${r.subtitle}",
+                kind = SearchResultKind.ROUTINE,
+                icon = Mark.SPARK,
+                onRun = go { runTvRoutine(r) }
+            )
+        }
+    } else emptyList()
+
+    return tools + routines
+}
+
+internal fun BridgeActivity.showGlobalSearchSheet(initialQuery: String = "") {
+    val tv = connection
+    showSheet("Search A4 TV Bridge", icon = Mark.SEARCH) { popup, frame ->
+        val body = column()
+        val baseItems = buildGlobalSearchCatalog { popup.dismiss() }
+        var tvAppItems: List<GlobalSearchItem> = emptyList()
+        var loadingApps = tv != null
+        var query = initialQuery
+        var activeFilter: SearchResultKind? = null
+
+        // Search input + Clear button
+        val inputRow = row().apply {
+            background = inputBackground(surfaceElevated, 14)
+            setPadding(px(12), px(2), px(6), px(2))
+        }
+        inputRow.addView(Glyph(this, Mark.SEARCH, muted, 18),
+            LinearLayout.LayoutParams(px(20), px(20)).apply { marginEnd = px(8) })
+
+        val searchBox = input("Search tools, TV apps, macros, settings…").apply {
+            setSingleLine()
+            setText(initialQuery)
+            setSelection(text.length)
+            background = null
+            textSize = 14f
+            setPadding(0, px(11), 0, px(11))
+            contentDescription = "Global search input"
+        }
+        val clearBtn = text("✕", 14, muted, bold = true).apply {
+            gravity = Gravity.CENTER
+            minWidth = px(40)
+            minHeight = px(40)
+            visibility = if (initialQuery.isEmpty()) View.GONE else View.VISIBLE
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Clear search"
+            setOnClickListener { searchBox.setText("") }
+        }
+        inputRow.addView(searchBox, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        inputRow.addView(clearBtn)
+        body.addView(inputRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+
+        // Filter Chips Row (All | Tools | TV Apps | Macros)
+        val filterRow = row()
+        val filterOptions = listOf<Pair<String, SearchResultKind?>>(
+            "All" to null,
+            "Tools" to SearchResultKind.TOOL,
+            "TV Apps" to SearchResultKind.TV_APP,
+            "Macros" to SearchResultKind.ROUTINE
+        )
+        val filterViews = mutableListOf<android.widget.TextView>()
+        val resultsHost = column()
+
+        fun renderResults() {
+            if (!popup.isShowing) return
+            resultsHost.removeAllViews()
+            clearBtn.visibility = if (query.isEmpty()) View.GONE else View.VISIBLE
+
+            val combined = baseItems + tvAppItems
+            val matches = rankGlobalSearchResults(combined, query, activeFilter)
+
+            if (tv != null && query.trim().length >= 2) {
+                val q = query.trim()
+                val tvSearchRow = row().apply {
+                    background = interactiveBackground(
+                        card(tint, 14, outlined = false).apply { setStroke(px(1), accent) },
+                        radius = 14
+                    )
+                    minimumHeight = px(52)
+                    setPadding(px(12), px(9), px(12), px(9))
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "Search \"$q\" directly on TV"
+                    addView(Glyph(this@showGlobalSearchSheet, Mark.TV, accent, 18),
+                        LinearLayout.LayoutParams(px(22), px(22)).apply { marginEnd = px(10) })
+                    val col = column().apply {
+                        addView(text("Search \"$q\" on TV", 14, accent, bold = true).apply {
+                            isSingleLine = true
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                        })
+                        addView(text("Opens TV Search & types this query on ${tvTitle() ?: tv.model}", 11, muted))
+                    }
+                    addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+                    setOnClickListener {
+                        popup.dismiss()
+                        tvTask({
+                            key(84) // KEYCODE_SEARCH
+                            Thread.sleep(450)
+                            pasteClipboardText(q)
+                            key(66) // KEYCODE_ENTER
+                        }) {
+                            report("Searched \"$q\" on TV.", NoticeTone.SUCCESS)
+                        }
+                    }
+                }
+                resultsHost.addView(tvSearchRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                    bottomMargin = px(10)
+                })
+            }
+
+            if (activeFilter == SearchResultKind.TV_APP && loadingApps) {
+                resultsHost.addView(text("Loading installed TV apps…", 13, muted).apply {
+                    setPadding(px(4), px(8), px(4), px(8))
+                })
+                return
+            }
+
+            if (matches.isEmpty()) {
+                resultsHost.addView(text("No matching tools, TV apps, or macros found.", 13, muted).apply {
+                    background = card(surfaceElevated, 14, outlined = true)
+                    setPadding(px(14), px(12), px(14), px(12))
+                })
+                return
+            }
+
+            val visible = matches.take(28)
+            visible.forEach { item ->
+                val rowView = row().apply {
+                    background = interactiveBackground(card(surfaceElevated, 14, outlined = true), radius = 14)
+                    minimumHeight = px(56)
+                    setPadding(px(12), px(9), px(12), px(9))
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "${item.title}, ${item.kind.label}"
+                    setOnClickListener { item.onRun() }
+                }
+
+                if (item.packageName != null) {
+                    rowView.addView(appBadge(item.packageName), LinearLayout.LayoutParams(px(34), px(34)).apply { marginEnd = px(10) })
+                } else {
+                    val badge = FrameLayout(this).apply {
+                        background = rounded(tint, 10)
+                        addView(Glyph(this@showGlobalSearchSheet, item.icon, accent, 17),
+                            FrameLayout.LayoutParams(px(19), px(19), Gravity.CENTER))
+                    }
+                    rowView.addView(badge, LinearLayout.LayoutParams(px(34), px(34)).apply { marginEnd = px(10) })
+                }
+
+                val col = column().apply {
+                    addView(text(item.title, 14, ink, bold = true).apply {
+                        isSingleLine = true
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                    addView(text(item.subtitle, 11, muted).apply {
+                        setPadding(0, px(2), 0, 0)
+                        isSingleLine = true
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                }
+                rowView.addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+
+                val pillColor = when (item.kind) {
+                    SearchResultKind.TOOL -> accent
+                    SearchResultKind.TV_APP -> green
+                    SearchResultKind.ROUTINE -> purple
+                }
+                val actionLabel = when (item.kind) {
+                    SearchResultKind.TV_APP -> "Open"
+                    SearchResultKind.ROUTINE -> "Run"
+                    SearchResultKind.TOOL -> "›"
+                }
+                rowView.addView(text(actionLabel, if (actionLabel == "›") 18 else 11, pillColor, bold = true).apply {
+                    if (actionLabel != "›") {
+                        background = card(field, 9, outlined = true)
+                        setPadding(px(9), px(4), px(9), px(4))
+                    }
+                })
+                resultsHost.addView(rowView, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                    bottomMargin = px(7)
+                })
+            }
+        }
+
+        fun syncFilters() {
+            filterOptions.forEachIndexed { idx, (_, kind) ->
+                val active = activeFilter == kind
+                val v = filterViews[idx]
+                v.setTextColor(if (active) Color.WHITE else muted)
+                v.background = interactiveBackground(
+                    if (active) card(accentStrong, 10, outlined = false) else card(surfaceElevated, 10, outlined = true),
+                    radius = 10
+                )
+            }
+            renderResults()
+        }
+
+        filterOptions.forEachIndexed { idx, (label, kind) ->
+            val chip = text(label, 12, muted, bold = true).apply {
+                gravity = Gravity.CENTER
+                minHeight = px(38)
+                minimumHeight = px(38)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    activeFilter = kind
+                    syncFilters()
+                }
+            }
+            filterViews += chip
+            filterRow.addView(chip, LinearLayout.LayoutParams(0, px(38), 1f).apply {
+                if (idx > 0) marginStart = px(6)
+            })
+        }
+        body.addView(filterRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+        body.addView(resultsHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+        attachSheetBody(frame, body)
+
+        searchBox.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                query = s?.toString().orEmpty()
+                renderResults()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+
+        syncFilters()
+        searchBox.post { searchBox.requestFocus() }
+
+        // Load connected TV apps asynchronously so users can launch any TV app straight from search
+        if (tv != null) {
+            tvTask({
+                val userPkgs = runCatching { userPackages() }.getOrDefault(emptySet())
+                installed().filter { it.enabled }.sortedWith(
+                    compareByDescending<InstalledPackage> { it.id in userPkgs || it.id in KNOWN_TV_APP_NAMES }
+                        .thenBy { displayName(it.id).lowercase() }
+                )
+            }) { apps ->
+                loadingApps = false
+                tvAppItems = apps.map { app ->
+                    GlobalSearchItem(
+                        id = "app_${app.id}",
+                        title = displayName(app.id),
+                        subtitle = "Launch on TV · ${app.id}",
+                        keywords = "app open launch ${app.id}",
+                        kind = SearchResultKind.TV_APP,
+                        icon = Mark.APPS,
+                        packageName = app.id,
+                        onRun = {
+                            popup.dismiss()
+                            tvTask({ openApp(app.id) }) {
+                                report("Opened ${displayName(app.id)} on TV.", NoticeTone.SUCCESS)
+                            }
+                        }
+                    )
+                }
+                renderResults()
+            }
+        }
+    }
+}

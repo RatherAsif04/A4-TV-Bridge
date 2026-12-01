@@ -123,8 +123,16 @@ internal fun BridgeActivity.showMultiTvSwitcherSheet() {
                             ellipsize = android.text.TextUtils.TruncateAt.END
                         })
                         val statusRow = row().apply { setPadding(0, px(3), 0, 0) }
-                        statusRow.addView(View(this@showMultiTvSwitcherSheet).apply { background = rounded(dotColor, 8) },
-                            LinearLayout.LayoutParams(px(7), px(7)).apply { marginEnd = px(6) })
+                        if (entry.status == TvProbeStatus.ONLINE || entry.status == TvProbeStatus.CHECKING) {
+                            val pulse = ConnectionPulseDot(this@showMultiTvSwitcherSheet).apply {
+                                pulseColor = dotColor
+                                pulseDurationMs = if (entry.status == TvProbeStatus.CHECKING) 950L else 1700L
+                            }
+                            statusRow.addView(pulse, LinearLayout.LayoutParams(px(14), px(14)).apply { marginEnd = px(5) })
+                        } else {
+                            statusRow.addView(View(this@showMultiTvSwitcherSheet).apply { background = rounded(dotColor, 8) },
+                                LinearLayout.LayoutParams(px(7), px(7)).apply { marginStart = px(3); marginEnd = px(8) })
+                        }
                         statusRow.addView(text("$statusLabel · ${entry.tv.address.host}", 11, if (entry.status == TvProbeStatus.ONLINE) successInk else muted).apply {
                             typeface = monoTypeface
                             isSingleLine = true

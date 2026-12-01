@@ -683,6 +683,134 @@ class NewFeaturesTest {
         }
     }
 
+    @Test
+    fun recordsRemoteMacrosCollapsesRepeatsAndQuantizesDelays() {
+        val recorder = RemoteMacroRecorder()
+        assertFalse(recorder.isRecording)
+
+        recorder.start(nowMs = 1_000L)
+        assertTrue(recorder.isRecording)
+
+        // Rapid volume up presses collapse into a single SEND_KEY with repeatCount = 3
+        recorder.recordKey(24, nowMs = 1_100L)
+        recorder.recordKey(24, nowMs = 1_300L)
+        recorder.recordKey(24, nowMs = 1_500L)
+        assertEquals(1, recorder.stepCount)
+        assertEquals(3, recorder.steps[0].repeatCount)
+        assertEquals("Volume Up ×3", recorder.steps[0].describe())
+
+        // Pause of 1260ms inserts a quantized DELAY_MS (1250ms) before the next key
+        recorder.recordKey(175, nowMs = 2_760L)
+        assertEquals(3, recorder.stepCount)
+        assertEquals(RoutineStepType.DELAY_MS, recorder.steps[1].type)
+        assertEquals("1250", recorder.steps[1].value)
+        assertEquals(RoutineStepType.SEND_KEY, recorder.steps[2].type)
+        assertEquals("CC / Subtitles", recorder.steps[2].describe())
+
+        // Launching a pinned app records LAUNCH_APP
+        recorder.recordLaunchApp("org.smarttube.stable", nowMs = 3_000L)
+        val captured = recorder.stop()
+        assertFalse(recorder.isRecording)
+        assertEquals(4, captured.size)
+        assertEquals(RoutineStepType.LAUNCH_APP, captured.last().type)
+        assertEquals("org.smarttube.stable", captured.last().value)
+
+        // Stripping delays removes DELAY_MS while keeping all actions
+        val stripped = RemoteMacroRecorder.stripDelays(captured)
+        assertEquals(3, stripped.size)
+        assertTrue(stripped.none { it.type == RoutineStepType.DELAY_MS })
+
+        assertEquals("D-Pad Up", describeRemoteKeyCode(19))
+        assertEquals("Audio Track", describeRemoteKeyCode(222))
+    }
+
+    @Test
+    fun classifiesConnectionPulseHealthAndRendersAnimatedChip() {
+        assertEquals(LinkHealth.HEALTHY, classifyLinkHealth(latencyMs = 18L, reachable = true))
+        assertEquals(LinkHealth.SLOW, classifyLinkHealth(latencyMs = 185L, reachable = true))
+        assertEquals(LinkHealth.STALE, classifyLinkHealth(latencyMs = null, reachable = false))
+
+        assertEquals("Connected · 18ms", ConnectionPulseState(LinkHealth.HEALTHY, 18L).pillLabel(compact = false))
+        assertEquals("Live · 18ms", ConnectionPulseState(LinkHealth.HEALTHY, 18L).pillLabel(compact = true))
+        assertEquals("Slow · 190ms", ConnectionPulseState(LinkHealth.SLOW, 190L).pillLabel(compact = false))
+        assertEquals("Reconnecting", ConnectionPulseState(LinkHealth.STALE, null).pillLabel(compact = false))
+
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val holder = app.createConnectionPulseChip(
+                narrowHeader = false,
+                initial = ConnectionPulseState(LinkHealth.HEALTHY, 14L),
+                onClick = {}
+            )
+            holder.root.measure(
+                View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.AT_MOST)
+            )
+            holder.root.layout(0, 0, holder.root.measuredWidth, holder.root.measuredHeight)
+            val bitmap = android.graphics.Bitmap.createBitmap(
+                holder.root.measuredWidth.coerceAtLeast(1),
+                holder.root.measuredHeight.coerceAtLeast(1),
+                android.graphics.Bitmap.Config.ARGB_8888
+            )
+            holder.root.draw(android.graphics.Canvas(bitmap))
+
+            // Transition states cleanly
+            holder.update(ConnectionPulseState(LinkHealth.SLOW, 180L))
+            holder.update(ConnectionPulseState(LinkHealth.STALE, null))
+            val labels = flatten(holder.root).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+            assertTrue(labels.contains("Reconnecting"))
+        }
+    }
+
+    @Test
+    fun ranksGlobalSearchWithSynonymsFiltersByKindAndOpensSheet() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val catalog = app.buildGlobalSearchCatalog {} + listOf(
+                GlobalSearchItem(
+                    id = "app_smarttube",
+                    title = "SmartTube",
+                    subtitle = "Launch on TV · org.smarttube.stable",
+                    keywords = "app open launch org.smarttube.stable",
+                    kind = SearchResultKind.TV_APP,
+                    icon = Mark.APPS,
+                    packageName = "org.smarttube.stable",
+                    onRun = {}
+                ),
+                GlobalSearchItem(
+                    id = "routine_movie",
+                    title = "Movie Night",
+                    subtitle = "Run Macro · 2 step(s)",
+                    keywords = "macro routine cinema",
+                    kind = SearchResultKind.ROUTINE,
+                    icon = Mark.SPARK,
+                    onRun = {}
+                )
+            )
+
+            // Synonym queries map directly to the right feature
+            assertEquals("tool_tweaks", rankGlobalSearchResults(catalog, "dpi").first().id)
+            assertEquals("tool_bt_audio", rankGlobalSearchResults(catalog, "headphone").first().id)
+            assertEquals("tool_net_diag", rankGlobalSearchResults(catalog, "ping").first().id)
+            assertEquals("tool_kids", rankGlobalSearchResults(catalog, "pin").first().id)
+            assertEquals("tool_dns", rankGlobalSearchResults(catalog, "adguard").first().id)
+
+            // Category filtering
+            val appsOnly = rankGlobalSearchResults(catalog, "smarttube", SearchResultKind.TV_APP)
+            assertEquals(1, appsOnly.size)
+            assertEquals("app_smarttube", appsOnly.first().id)
+
+            val macrosOnly = rankGlobalSearchResults(catalog, "movie", SearchResultKind.ROUTINE)
+            assertEquals(1, macrosOnly.size)
+            assertEquals("routine_movie", macrosOnly.first().id)
+
+            // Smoke-open Global Search sheet cleanly
+            app.showGlobalSearchSheet("bluetooth")
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

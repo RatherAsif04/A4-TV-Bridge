@@ -123,6 +123,28 @@ internal fun BridgeActivity.dashboard() {
         return
     }
 
+    // 0. Universal Quick Search Bar
+    val searchBar = row().apply {
+        background = interactiveBackground(card(field, 16, outlined = true), radius = 16)
+        minimumHeight = px(48)
+        setPadding(px(14), px(10), px(12), px(10))
+        isClickable = true
+        isFocusable = true
+        contentDescription = "Search tools, TV apps, macros and settings"
+        addView(Glyph(this@dashboard, Mark.SEARCH, muted, 18),
+            LinearLayout.LayoutParams(px(20), px(20)).apply { marginEnd = px(10) })
+        addView(text("Search tools, TV apps, macros…", 14, muted).apply {
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        addView(text("Search", 11, accent, bold = true).apply {
+            background = card(tint, 9, outlined = false)
+            setPadding(px(9), px(4), px(9), px(4))
+        })
+        setOnClickListener { showGlobalSearchSheet() }
+    }
+    content.addView(searchBar, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+
     // 1. Connected TV Hero Card
     val tvCard = outlinedCard(field, radius = 20, stroke = 1)
     val topRow = row().apply { gravity = Gravity.TOP }

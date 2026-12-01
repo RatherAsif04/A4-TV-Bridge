@@ -58,8 +58,12 @@ class BridgeActivity : Activity() {
     internal val folders = mutableListOf(TvPath.root)
     internal val folder get() = folders.last()
     private var polling: Job? = null
+    private var heartbeatJob: Job? = null
     private var connectJob: Job? = null
     private var noticeJob: Job? = null
+    internal var connectionPulseState: ConnectionPulseState = ConnectionPulseState()
+        private set
+    private var pulseChipUpdater: ((ConnectionPulseState) -> Unit)? = null
     private val inputQueue = Channel<Pair<TvConnection, TvConnection.() -> Unit>>(32)
     private var activeOperation = false
     internal var scannerAfter: Panel = Panel.DASHBOARD
@@ -233,10 +237,13 @@ class BridgeActivity : Activity() {
         super.onStop()
         polling?.cancel()
         polling = null
+        heartbeatJob?.cancel()
+        heartbeatJob = null
     }
 
     override fun onStart() {
         super.onStart()
+        startConnectionHeartbeat()
         val stagedApk = pendingUpdateApk
         if (stagedApk != null && stagedApk.isFile &&
             (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())
@@ -248,6 +255,24 @@ class BridgeActivity : Activity() {
         if (page in setOf(Panel.DASHBOARD, Panel.MIRROR, Panel.INFO)) draw()
         if (onDocuments == null && pendingSave == null) {
             checkAppUpdateOnStartup()
+        }
+    }
+
+    private fun startConnectionHeartbeat() {
+        heartbeatJob?.cancel()
+        val tv = connection ?: return
+        heartbeatJob = scope.launch {
+            while (connection === tv) {
+                val (reachable, rttMs) = probeTvReachability(tv.address, timeoutMs = 1500)
+                if (connection !== tv) break
+                val next = ConnectionPulseState(
+                    health = classifyLinkHealth(rttMs, reachable),
+                    latencyMs = rttMs
+                )
+                connectionPulseState = next
+                pulseChipUpdater?.invoke(next)
+                delay(5000)
+            }
         }
     }
 
@@ -444,6 +469,7 @@ class BridgeActivity : Activity() {
     private fun draw() {
         polling?.cancel()
         polling = null
+        pulseChipUpdater = null
         recordBannerListener?.let(ScreenRecordSession::removeListener)
         recordBannerListener = null
         sleepBannerListener?.let(SleepTimerSession::removeListener)
@@ -527,7 +553,9 @@ class BridgeActivity : Activity() {
                 addHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
             }
             page in primaryPanels -> {
-                val narrowHeader = resources.configuration.screenWidthDp < 360
+                val screenW = resources.configuration.screenWidthDp
+                val narrowHeader = screenW < 420
+                val compactPulse = screenW < 450
                 val markSize = px(if (narrowHeader) 32 else 36)
                 header.addView(ImageView(this).apply {
                     setImageResource(R.drawable.a4_mark)
@@ -546,29 +574,26 @@ class BridgeActivity : Activity() {
                 }
                 header.addView(brandCol, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = px(4) })
                 if (connection != null) {
-                    val chip = row().apply {
-                        background = RippleDrawable(
-                            ColorStateList.valueOf(ripple),
-                            card(greenBg, 20, outlined = false).apply { setStroke(px(1), greenStroke) },
-                            null
-                        )
-                        minimumHeight = px(38)
-                        val padH = px(if (narrowHeader) 9 else 11)
-                        setPadding(padH, px(6), padH, px(6))
-                        val dot = View(this@BridgeActivity).apply { background = rounded(greenStroke, 8) }
-                        addView(dot, LinearLayout.LayoutParams(px(7), px(7)).apply { marginEnd = px(if (narrowHeader) 5 else 6) })
-                        addView(text(getString(R.string.status_connected), if (narrowHeader) 11 else 12, successInk, bold = true).apply {
-                            isSingleLine = true
-                        })
+                    val pulseHolder = createConnectionPulseChip(
+                        narrowHeader = compactPulse,
+                        initial = connectionPulseState
+                    ) { showMultiTvSwitcherSheet() }
+                    pulseChipUpdater = pulseHolder.update
+                    header.addView(pulseHolder.root, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(2) })
+                }
+                val actionW = px(if (narrowHeader) 40 else 48)
+                fun addPrimaryHeaderAction(icon: Mark, label: String, action: () -> Unit) {
+                    header.addView(Glyph(this, icon, accent, if (narrowHeader) 22 else 24).apply {
+                        contentDescription = label
+                        background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 22))
                         isClickable = true
                         isFocusable = true
-                        contentDescription = "Connected TV options"
-                        setOnClickListener { showMultiTvSwitcherSheet() }
-                    }
-                    header.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(2) })
+                        setOnClickListener { action() }
+                    }, LinearLayout.LayoutParams(actionW, px(48)))
                 }
-                addHeaderAction(Mark.SETTINGS, "Appearance") { show(Panel.APPEARANCE) }
-                addHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
+                addPrimaryHeaderAction(Mark.SEARCH, "Search tools, TV apps & macros") { showGlobalSearchSheet() }
+                addPrimaryHeaderAction(Mark.SETTINGS, "Appearance") { show(Panel.APPEARANCE) }
+                addPrimaryHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
             }
             else -> {
                 val label = if (page in setOf(Panel.FILES, Panel.REMOTE, Panel.INSTALL, Panel.SEND, Panel.BACKUP, Panel.DISPLAY, Panel.ROUTINES, Panel.LOGCAT, Panel.USAGE, Panel.TWEAKS, Panel.KIDS_MODE, Panel.NET_DIAG)) {
@@ -870,7 +895,9 @@ class BridgeActivity : Activity() {
             folders.clear()
             folders.add(TvPath.root)
             screens.clear()
+            connectionPulseState = ConnectionPulseState(LinkHealth.HEALTHY, latencyMs = null)
             show(after, rememberPage = false)
+            startConnectionHeartbeat()
             val queuedUrl = pendingSharedUrl
             if (!queuedUrl.isNullOrBlank()) {
                 pendingSharedUrl = null
@@ -893,6 +920,10 @@ class BridgeActivity : Activity() {
         pendingBatchUninstall = null
         polling?.cancel()
         polling = null
+        heartbeatJob?.cancel()
+        heartbeatJob = null
+        pulseChipUpdater = null
+        connectionPulseState = ConnectionPulseState()
         val previous = connection
         connection = null
         ActiveTvConnectionHolder.set(null)

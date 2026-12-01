@@ -32,7 +32,7 @@ internal data class RoutineStep(
         RoutineStepType.LAUNCH_APP -> "Open ${displayName(value)}"
         RoutineStepType.SEND_KEY -> {
             val code = value.toIntOrNull()
-            val keyLabel = ROUTINE_KEY_PRESETS.firstOrNull { it.second == code }?.first ?: "Key $value"
+            val keyLabel = if (code != null) describeRemoteKeyCode(code) else "Key $value"
             if (repeatCount > 1) "$keyLabel ×$repeatCount" else keyLabel
         }
         RoutineStepType.OPEN_URL -> "Open ${value.take(36)}"
@@ -42,7 +42,10 @@ internal data class RoutineStep(
             val label = value.substringAfter('|', "").ifBlank { value.substringAfterLast('/') }
             "Switch to $label"
         }
-        RoutineStepType.DELAY_MS -> "Wait ${value.toIntOrNull() ?: 500} ms"
+        RoutineStepType.DELAY_MS -> {
+            val ms = value.toIntOrNull() ?: 500
+            if (ms >= 1000 && ms % 1000 == 0) "Wait ${ms / 1000}s" else "Wait $ms ms"
+        }
     }
 }
 
@@ -58,8 +61,18 @@ internal val ROUTINE_KEY_PRESETS = listOf(
     "HDMI / TV Input" to 178,
     "Home" to 3,
     "Back" to 4,
+    "OK / Select" to 23,
+    "D-Pad Up" to 19,
+    "D-Pad Down" to 20,
+    "D-Pad Left" to 21,
+    "D-Pad Right" to 22,
+    "Menu" to 82,
     "Play / Pause" to 85,
     "Pause Media" to 127,
+    "Rewind (−10s)" to 89,
+    "Fast Forward (+10s)" to 90,
+    "CC / Subtitles" to 175,
+    "Audio Track" to 222,
     "Mute" to 164,
     "Volume Up" to 24,
     "Volume Down" to 25,
@@ -279,9 +292,15 @@ internal fun BridgeActivity.routinesPage() {
     )
     val routines = loadTvRoutines()
 
-    content.addView(button("Create New Routine", emphasis = true) {
+    val topBtns = row()
+    topBtns.addView(button("Create New Routine", emphasis = true) {
         showCreateRoutineSheet()
-    }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)).apply { bottomMargin = px(14) })
+    }, LinearLayout.LayoutParams(0, px(50), 1.25f))
+    topBtns.addView(button("Record Live") {
+        show(Panel.REMOTE)
+        report("Tap 'Rec Macro' on Remote to record live key presses.", NoticeTone.INFO)
+    }, LinearLayout.LayoutParams(0, px(50), 0.9f).apply { marginStart = px(8) })
+    content.addView(topBtns, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
     routines.forEach { routine ->
         val cardView = outlinedCard(field, radius = 18, stroke = 1)
@@ -453,12 +472,23 @@ internal fun BridgeActivity.showCreateRoutineSheet() {
                 ))
             }
         )
-        body.addView(button("+ Direct HDMI Port (HDMI 1 / 2 / 3)") {
-            showHdmiInputSwitcherSheet { picked ->
-                steps += RoutineStep(RoutineStepType.SWITCH_HDMI, "${picked.id}|${picked.label}")
-                renderSteps()
+        addStepRow(
+            "+ Direct HDMI Port" to {
+                showHdmiInputSwitcherSheet { picked ->
+                    steps += RoutineStep(RoutineStepType.SWITCH_HDMI, "${picked.id}|${picked.label}")
+                    renderSteps()
+                }
+            },
+            "+ Wait / Delay" to {
+                choose("Insert Wait Delay", listOf(
+                    "0.5 seconds (500 ms)" to { steps += RoutineStep(RoutineStepType.DELAY_MS, "500"); renderSteps() },
+                    "1 second" to { steps += RoutineStep(RoutineStepType.DELAY_MS, "1000"); renderSteps() },
+                    "2 seconds" to { steps += RoutineStep(RoutineStepType.DELAY_MS, "2000"); renderSteps() },
+                    "3 seconds" to { steps += RoutineStep(RoutineStepType.DELAY_MS, "3000"); renderSteps() },
+                    "5 seconds" to { steps += RoutineStep(RoutineStepType.DELAY_MS, "5000"); renderSteps() }
+                ))
             }
-        }.apply { textSize = 12f }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { bottomMargin = px(8) })
+        )
 
         attachSheetBody(frame, body)
 
