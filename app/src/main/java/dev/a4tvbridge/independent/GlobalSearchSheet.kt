@@ -1157,3 +1157,266 @@ internal fun BridgeActivity.showManageFavouritesSheet(onUpdated: () -> Unit = { 
     }
 }
 
+private const val PREF_QUICK_ACTION_FEATURES = "home_quick_action_feature_ids"
+
+internal val DEFAULT_QUICK_ACTION_FEATURE_IDS = listOf(
+    "tool_cleanup",
+    "tool_check",
+    "tool_install",
+    "tool_home",
+    "tool_space",
+    "tool_dns",
+    "tool_usage",
+    "tool_backup"
+)
+
+internal fun BridgeActivity.loadQuickActionFeatureIds(): List<String> {
+    if (!preferences.contains(PREF_QUICK_ACTION_FEATURES)) {
+        return DEFAULT_QUICK_ACTION_FEATURE_IDS
+    }
+    val raw = preferences.getString(PREF_QUICK_ACTION_FEATURES, "").orEmpty()
+    if (raw.isBlank()) return emptyList()
+    return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+}
+
+internal fun BridgeActivity.saveQuickActionFeatureIds(ids: List<String>) {
+    val normalized = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    preferences.edit().putString(PREF_QUICK_ACTION_FEATURES, normalized.joinToString(",")).apply()
+}
+
+internal fun BridgeActivity.isQuickActionFeature(id: String): Boolean {
+    return id in loadQuickActionFeatureIds()
+}
+
+internal fun BridgeActivity.toggleQuickActionFeature(id: String): Boolean {
+    val current = loadQuickActionFeatureIds().toMutableList()
+    val added = if (id in current) {
+        current.remove(id)
+        false
+    } else {
+        current.add(id)
+        true
+    }
+    saveQuickActionFeatureIds(current)
+    return added
+}
+
+internal fun BridgeActivity.showManageQuickActionsSheet(onUpdated: () -> Unit = { refresh() }) {
+    showSheet("Quick Actions · Add / Remove", icon = Mark.SPARK) { popup, frame ->
+        val body = column()
+        body.addView(text("Choose which features appear in your Quick Actions grid on the Home screen. \"About & Updates\" is always shown last.", 13, muted).apply {
+            setPadding(0, 0, 0, px(10))
+        })
+
+        val allFeatures = buildGlobalSearchCatalog(onDismiss = { popup.dismiss() })
+        var query = ""
+        var showOnlySelected = false
+
+        val searchBox = input("Search any feature to add or remove…").apply {
+            setSingleLine(true)
+        }
+        body.addView(searchBox, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(10)
+        })
+
+        val filterRow = row()
+        val allTab = text("All Features (${allFeatures.size})", 12, Color.WHITE, bold = true).apply {
+            gravity = Gravity.CENTER
+            minHeight = px(38)
+            minimumHeight = px(38)
+            setPadding(px(10), px(6), px(10), px(6))
+            isClickable = true
+            isFocusable = true
+        }
+        val selectedTab = text("Added (0)", 12, muted, bold = true).apply {
+            gravity = Gravity.CENTER
+            minHeight = px(38)
+            minimumHeight = px(38)
+            setPadding(px(10), px(6), px(10), px(6))
+            isClickable = true
+            isFocusable = true
+        }
+        val resetBtn = text("Reset Default", 12, accent, bold = true).apply {
+            gravity = Gravity.CENTER
+            minHeight = px(38)
+            minimumHeight = px(38)
+            background = interactiveBackground(card(surfaceElevated, 10, outlined = true), radius = 10)
+            setPadding(px(10), px(6), px(10), px(6))
+            isClickable = true
+            isFocusable = true
+        }
+        filterRow.addView(allTab, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        filterRow.addView(selectedTab, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(8) })
+        filterRow.addView(resetBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(8) })
+        body.addView(filterRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(10)
+        })
+
+        val listHost = column()
+        body.addView(listHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+
+        fun syncTabs(selectedCount: Int) {
+            selectedTab.text = "Added ($selectedCount)"
+            allTab.setTextColor(if (!showOnlySelected) Color.WHITE else muted)
+            allTab.background = interactiveBackground(
+                if (!showOnlySelected) card(accentStrong, 10, outlined = false) else card(surfaceElevated, 10, outlined = true),
+                radius = 10
+            )
+            selectedTab.setTextColor(if (showOnlySelected) Color.WHITE else muted)
+            selectedTab.background = interactiveBackground(
+                if (showOnlySelected) card(accentStrong, 10, outlined = false) else card(surfaceElevated, 10, outlined = true),
+                radius = 10
+            )
+        }
+
+        fun renderFeatures() {
+            listHost.removeAllViews()
+            val selectedIds = loadQuickActionFeatureIds()
+            val selectedSet = selectedIds.toSet()
+            syncTabs(selectedSet.size)
+
+            val q = query.trim().lowercase()
+            val filtered = allFeatures.filter { item ->
+                if (showOnlySelected && item.id !in selectedSet) return@filter false
+                if (q.isEmpty()) return@filter true
+                item.title.lowercase().contains(q) ||
+                    item.subtitle.lowercase().contains(q) ||
+                    item.keywords.lowercase().contains(q)
+            }.sortedWith(
+                compareByDescending<GlobalSearchItem> { it.id in selectedSet }
+                    .thenBy { if (it.id in selectedSet) selectedIds.indexOf(it.id) else Int.MAX_VALUE }
+            )
+
+            if (filtered.isEmpty()) {
+                val emptyMsg = if (showOnlySelected) {
+                    "No editable Quick Actions selected. Switch to \"All Features\" to add tools, or tap \"Reset Default\"."
+                } else {
+                    "No matching features found for \"$query\"."
+                }
+                listHost.addView(text(emptyMsg, 13, muted).apply {
+                    background = card(surfaceElevated, 14, outlined = true)
+                    setPadding(px(14), px(12), px(14), px(12))
+                })
+                return
+            }
+
+            filtered.forEach { item ->
+                val isSelected = item.id in selectedSet
+                val rowView = row().apply {
+                    background = interactiveBackground(
+                        card(surfaceElevated, 14, outlined = true).apply {
+                            if (isSelected) setStroke(px(1), accent)
+                        },
+                        radius = 14
+                    )
+                    minimumHeight = px(58)
+                    setPadding(px(12), px(9), px(12), px(9))
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "${item.title}, ${if (isSelected) "Added to Quick Actions" else "Tap to add to Quick Actions"}"
+                }
+
+                val badge = FrameLayout(this).apply {
+                    background = rounded(tint, 10)
+                    addView(
+                        Glyph(this@showManageQuickActionsSheet, item.icon, accent, 17),
+                        FrameLayout.LayoutParams(px(19), px(19), Gravity.CENTER)
+                    )
+                }
+                rowView.addView(badge, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(10) })
+
+                val col = column().apply {
+                    addView(text(item.title, 14, ink, bold = true).apply {
+                        isSingleLine = true
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                    addView(text(item.subtitle, 11, muted).apply {
+                        setPadding(0, px(2), 0, 0)
+                        isSingleLine = true
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                }
+                rowView.addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+
+                val toggleBtn = row().apply {
+                    gravity = Gravity.CENTER
+                    background = card(if (isSelected) dangerBg else tint, 10, outlined = true).apply {
+                        setStroke(px(1), if (isSelected) rose else accent)
+                    }
+                    minimumHeight = px(34)
+                    setPadding(px(10), px(5), px(10), px(5))
+                    addView(text(if (isSelected) "Remove" else "+ Add", 11, if (isSelected) dangerInk else accent, bold = true))
+                }
+                rowView.addView(toggleBtn)
+
+                rowView.setOnClickListener {
+                    toggleQuickActionFeature(item.id)
+                    renderFeatures()
+                    onUpdated()
+                }
+
+                listHost.addView(rowView, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                    bottomMargin = px(7)
+                })
+            }
+
+            // Locked footer card reminding that About & Updates is always visible last
+            val lockedRow = row().apply {
+                background = card(field, 14, outlined = true)
+                minimumHeight = px(54)
+                setPadding(px(12), px(9), px(12), px(9))
+                val badge = FrameLayout(this@showManageQuickActionsSheet).apply {
+                    background = rounded(tint, 10)
+                    addView(
+                        Glyph(this@showManageQuickActionsSheet, Mark.INFO, accentBright, 17),
+                        FrameLayout.LayoutParams(px(19), px(19), Gravity.CENTER)
+                    )
+                }
+                addView(badge, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(10) })
+                val col = column().apply {
+                    addView(text("About & Updates", 14, ink, bold = true))
+                    addView(text("Always visible last · Pinned system card", 11, muted).apply {
+                        setPadding(0, px(2), 0, 0)
+                    })
+                }
+                addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+                addView(text("Locked", 11, dim, bold = true).apply {
+                    background = card(surfaceElevated, 9, outlined = true)
+                    setPadding(px(9), px(4), px(9), px(4))
+                })
+            }
+            listHost.addView(lockedRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                topMargin = px(4)
+            })
+        }
+
+        allTab.setOnClickListener {
+            showOnlySelected = false
+            renderFeatures()
+        }
+        selectedTab.setOnClickListener {
+            showOnlySelected = true
+            renderFeatures()
+        }
+        resetBtn.setOnClickListener {
+            saveQuickActionFeatureIds(DEFAULT_QUICK_ACTION_FEATURE_IDS)
+            renderFeatures()
+            onUpdated()
+            report("Restored default Quick Actions.", NoticeTone.SUCCESS)
+        }
+
+        searchBox.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                query = s?.toString().orEmpty()
+                renderFeatures()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+
+        attachSheetBody(frame, body)
+        renderFeatures()
+    }
+}
+
+

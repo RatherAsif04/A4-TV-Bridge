@@ -17,12 +17,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private data class QuickCardSpec(
+    val id: String,
     val title: String,
     val subtitle: String,
     val status: String,
     val icon: Mark,
     val accentColor: Int,
     val badgeFill: Int,
+    val locked: Boolean = false,
     val action: () -> Unit
 )
 
@@ -269,16 +271,40 @@ internal fun BridgeActivity.dashboard() {
     // 2c. FAVOURITES (User-pinned individual features with Star Icon)
     addFavouritesSection()
 
-    // 3. QUICK ACTIONS (Signature 2-column feature cards)
-    content.addView(sectionLabel("Quick actions", "All Tools") { show(Panel.CARE) },
+    // 3. QUICK ACTIONS (Customizable 2-column feature cards + About & Updates always locked at last)
+    val selectedQuickActionIds = loadQuickActionFeatureIds()
+    val quickHeaderRow = row().apply {
+        setPadding(px(2), 0, px(2), 0)
+        addView(text("QUICK ACTIONS", 11, dim, bold = true).apply {
+            letterSpacing = 0.08f
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        addView(text("+ Add / Remove (${selectedQuickActionIds.size})", 12, accent, bold = true).apply {
+            background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 8))
+            setPadding(px(8), px(4), px(8), px(4))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Add or remove Quick Actions"
+            setOnClickListener { showManageQuickActionsSheet { refresh() } }
+        }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
+        addView(text("All Tools ›", 12, accent, bold = true).apply {
+            background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 8))
+            setPadding(px(6), px(4), px(6), px(4))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "All Tools"
+            setOnClickListener { show(Panel.CARE) }
+        })
+    }
+    content.addView(quickHeaderRow,
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
 
     val savedOffCount = savedChanges(tv).size
     val updateHint = availableUpdate?.let { "Update ${it.tagName} available" }
         ?: "Up to date · v${BuildConfig.VERSION_NAME}"
     val purpleFill = if (dark) 0xFF1C1436.toInt() else 0xFFF3E8FF.toInt()
-    val quickCards = listOf(
-        QuickCardSpec(
+    val defaultCardById = mapOf(
+        "tool_cleanup" to QuickCardSpec(
+            "tool_cleanup",
             "Clean Up TV",
             "518 CleanYourTV lists",
             if (savedOffCount > 0) "$savedOffCount apps cleaned" else "Auto-match & guards",
@@ -286,7 +312,8 @@ internal fun BridgeActivity.dashboard() {
             accentBright,
             tint
         ) { show(Panel.CLEAN) },
-        QuickCardSpec(
+        "tool_check" to QuickCardSpec(
+            "tool_check",
             "Check my TV",
             "Verify drift & reboot",
             if (savedOffCount > 0) "Verify $savedOffCount off" else "Run health check",
@@ -294,7 +321,8 @@ internal fun BridgeActivity.dashboard() {
             greenStroke,
             greenBg
         ) { show(Panel.CHECK) },
-        QuickCardSpec(
+        "tool_install" to QuickCardSpec(
+            "tool_install",
             "1-Click Apps",
             "Verified GitHub APKs",
             "SmartTube, Moonlight…",
@@ -302,7 +330,8 @@ internal fun BridgeActivity.dashboard() {
             purple,
             purpleFill
         ) { show(Panel.INSTALL) },
-        QuickCardSpec(
+        "tool_home" to QuickCardSpec(
+            "tool_home",
             "Home & Themes",
             "Launchers & 1080p",
             "4 clean-room themes",
@@ -310,7 +339,8 @@ internal fun BridgeActivity.dashboard() {
             orange,
             warningBg
         ) { show(Panel.HOME) },
-        QuickCardSpec(
+        "tool_space" to QuickCardSpec(
+            "tool_space",
             "Free Up Space",
             "Cache & leftover APKs",
             "Clear caches & thumbnails",
@@ -318,7 +348,8 @@ internal fun BridgeActivity.dashboard() {
             accentBright,
             tint
         ) { show(Panel.SPACE) },
-        QuickCardSpec(
+        "tool_dns" to QuickCardSpec(
+            "tool_dns",
             "Block Ads & Network",
             "Private DNS & Wi-Fi tools",
             "Ad-block, VPN & speed test",
@@ -326,7 +357,8 @@ internal fun BridgeActivity.dashboard() {
             greenStroke,
             greenBg
         ) { showDnsOptions() },
-        QuickCardSpec(
+        "tool_usage" to QuickCardSpec(
+            "tool_usage",
             "App Usage",
             "Screen time & activity",
             "Watch time & launch charts",
@@ -334,23 +366,56 @@ internal fun BridgeActivity.dashboard() {
             purple,
             purpleFill
         ) { show(Panel.USAGE) },
-        QuickCardSpec(
+        "tool_backup" to QuickCardSpec(
+            "tool_backup",
             "Backup & Switch TV",
             "Export setup to JSON",
             "Restore or switch saved TVs",
             Mark.DOCUMENT,
             orange,
             warningBg
-        ) { show(Panel.BACKUP) },
-        QuickCardSpec(
-            "About & Updates",
-            "App info & releases",
-            updateHint,
-            Mark.INFO,
-            accentBright,
-            tint
-        ) { openAbout() }
+        ) { show(Panel.BACKUP) }
     )
+    val paletteCycle = listOf(
+        accentBright to tint,
+        greenStroke to greenBg,
+        purple to purpleFill,
+        orange to warningBg
+    )
+    val catalogById = buildGlobalSearchCatalog {}.associateBy { it.id }
+    val userQuickCards = selectedQuickActionIds.mapIndexedNotNull { index, featureId ->
+        defaultCardById[featureId] ?: catalogById[featureId]?.let { item ->
+            val (accColor, bgFill) = paletteCycle[index % paletteCycle.size]
+            val statusText = when (item.kind) {
+                SearchResultKind.ROUTINE -> "1-tap macro"
+                SearchResultKind.TV_APP -> "Launch TV app"
+                SearchResultKind.TOOL -> "Open tool"
+            }
+            QuickCardSpec(
+                id = item.id,
+                title = item.title,
+                subtitle = item.subtitle,
+                status = statusText,
+                icon = item.icon,
+                accentColor = accColor,
+                badgeFill = bgFill,
+                locked = false,
+                action = item.onRun
+            )
+        }
+    }
+    val aboutCard = QuickCardSpec(
+        id = "builtin_about_updates",
+        title = "About & Updates",
+        subtitle = "App info & releases",
+        status = updateHint,
+        icon = Mark.INFO,
+        accentColor = accentBright,
+        badgeFill = tint,
+        locked = true
+    ) { openAbout() }
+
+    val quickCards = userQuickCards + aboutCard
 
     for (pair in quickCards.chunked(2)) {
         val gridRow = row()
@@ -384,6 +449,12 @@ internal fun BridgeActivity.dashboard() {
                 isFocusable = true
                 contentDescription = item.title
                 setOnClickListener { item.action() }
+                if (!item.locked) {
+                    setOnLongClickListener {
+                        showManageQuickActionsSheet { refresh() }
+                        true
+                    }
+                }
             }
             gridRow.addView(cardView, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
                 if (idx > 0) marginStart = px(10)
