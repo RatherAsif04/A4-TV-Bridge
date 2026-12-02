@@ -245,10 +245,10 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             SearchResultKind.TOOL, Mark.VIDEO, onRun = go { handleScreenRecordTap() }
         ),
         GlobalSearchItem(
-            "tool_appearance", "Appearance & Theme",
-            "Light / Dark mode & Material You dynamic colors",
-            "appearance theme dark light color settings",
-            SearchResultKind.TOOL, Mark.THEME, onRun = go(requiresTv = false) { show(Panel.APPEARANCE) }
+            "tool_appearance", "App Settings (Theme & Phone App Backup / Restore)",
+            "Light / Dark mode, Material You colors & phone app settings backup/restore",
+            "appearance theme dark light color settings phone app backup restore export import json",
+            SearchResultKind.TOOL, Mark.SETTINGS, onRun = go(requiresTv = false) { show(Panel.APPEARANCE) }
         ),
         GlobalSearchItem(
             "tool_media_cast", "Instant Local Media Caster",

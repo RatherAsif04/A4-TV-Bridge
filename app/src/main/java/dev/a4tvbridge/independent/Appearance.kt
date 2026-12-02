@@ -40,8 +40,151 @@ internal fun BridgeActivity.dynamicColorEnabled(): Boolean =
 internal fun Context.systemUsesDark() =
     resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
+internal data class PhoneAppBackupSummary(
+    val exportedAt: String,
+    val appVersion: String,
+    val themeMode: String,
+    val dynamicColor: Boolean,
+    val totalKeys: Int,
+    val savedTvCount: Int,
+    val routinesCount: Int,
+    val quickActionsCount: Int
+)
+
+private val PHONE_APP_PREF_STORES = listOf("bridge", "appearance", "remote_key_remaps")
+
+internal fun Context.exportPhoneAppBackupJson(): String {
+    val storesObj = org.json.JSONObject()
+    for (storeName in PHONE_APP_PREF_STORES) {
+        val prefs = getSharedPreferences(storeName, Context.MODE_PRIVATE)
+        val entriesArr = org.json.JSONArray()
+        for ((key, value) in prefs.all.entries.sortedBy { it.key }) {
+            if (key.isBlank() || value == null) continue
+            val entry = org.json.JSONObject().put("key", key)
+            when (value) {
+                is Boolean -> entry.put("type", "boolean").put("value", value)
+                is Int -> entry.put("type", "int").put("value", value)
+                is Long -> entry.put("type", "long").put("value", value)
+                is Float -> entry.put("type", "float").put("value", value.toDouble())
+                is String -> entry.put("type", "string").put("value", value)
+                is Set<*> -> {
+                    val setArr = org.json.JSONArray()
+                    value.filterIsInstance<String>().sorted().forEach { setArr.put(it) }
+                    entry.put("type", "string_set").put("value", setArr)
+                }
+                else -> continue
+            }
+            entriesArr.put(entry)
+        }
+        storesObj.put(storeName, entriesArr)
+    }
+
+    val timestamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
+    return org.json.JSONObject()
+        .put("schema", "a4tvbridge_phone_app_backup")
+        .put("schemaVersion", 1)
+        .put("appVersion", BuildConfig.VERSION_NAME)
+        .put("exportedAt", timestamp)
+        .put("stores", storesObj)
+        .toString(2)
+}
+
+internal fun Context.inspectPhoneAppBackupJson(rawJson: String): PhoneAppBackupSummary {
+    val root = org.json.JSONObject(rawJson)
+    val schema = root.optString("schema", "")
+    require(schema == "a4tvbridge_phone_app_backup") {
+        "Not a valid A4 TV Bridge phone app backup file."
+    }
+    val storesObj = root.optJSONObject("stores")
+        ?: throw IllegalArgumentException("Backup file is missing settings data.")
+
+    var totalKeys = 0
+    var themeMode = "System Default"
+    var dynamicColor = false
+    var savedTvCount = 0
+    var routinesCount = 0
+    var quickActionsCount = DEFAULT_QUICK_ACTION_FEATURE_IDS.size
+
+    for (storeName in PHONE_APP_PREF_STORES) {
+        val arr = storesObj.optJSONArray(storeName) ?: continue
+        totalKeys += arr.length()
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val key = item.optString("key", "")
+            when (key) {
+                "theme" -> themeMode = Appearance.read(item.optString("value", null)).label
+                "dynamic_color" -> dynamicColor = item.optBoolean("value", false)
+                "saved_tvs" -> {
+                    val lines = item.optString("value", "").lines().filter { it.isNotBlank() }
+                    savedTvCount = lines.size
+                }
+                "tv_routines_json" -> {
+                    routinesCount = runCatching { org.json.JSONArray(item.optString("value", "[]")).length() }.getOrDefault(0)
+                }
+                "home_quick_action_feature_ids" -> {
+                    val ids = item.optString("value", "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                    quickActionsCount = ids.size
+                }
+            }
+        }
+    }
+
+    return PhoneAppBackupSummary(
+        exportedAt = root.optString("exportedAt", "Unknown date"),
+        appVersion = root.optString("appVersion", BuildConfig.VERSION_NAME),
+        themeMode = themeMode,
+        dynamicColor = dynamicColor,
+        totalKeys = totalKeys,
+        savedTvCount = savedTvCount,
+        routinesCount = routinesCount,
+        quickActionsCount = quickActionsCount
+    )
+}
+
+internal fun Context.restorePhoneAppBackupJson(rawJson: String, clearExisting: Boolean = false): PhoneAppBackupSummary {
+    val summary = inspectPhoneAppBackupJson(rawJson)
+    val root = org.json.JSONObject(rawJson)
+    val storesObj = root.getJSONObject("stores")
+
+    for (storeName in PHONE_APP_PREF_STORES) {
+        val prefs = getSharedPreferences(storeName, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        if (clearExisting) editor.clear()
+        val arr = storesObj.optJSONArray(storeName)
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val key = item.optString("key", "")
+                if (key.isBlank()) continue
+                when (item.optString("type", "")) {
+                    "boolean" -> editor.putBoolean(key, item.optBoolean("value", false))
+                    "int" -> editor.putInt(key, item.optInt("value", 0))
+                    "long" -> editor.putLong(key, item.optLong("value", 0L))
+                    "float" -> editor.putFloat(key, item.optDouble("value", 0.0).toFloat())
+                    "string" -> editor.putString(key, item.optString("value", ""))
+                    "string_set" -> {
+                        val setArr = item.optJSONArray("value") ?: org.json.JSONArray()
+                        val set = linkedSetOf<String>()
+                        for (s in 0 until setArr.length()) {
+                            set += setArr.optString(s, "")
+                        }
+                        editor.putStringSet(key, set)
+                    }
+                }
+            }
+        }
+        editor.apply()
+    }
+    return summary
+}
+
 internal fun BridgeActivity.appearancePage() {
-    pageHeader("Appearance", "Choose theme mode or Material You accent")
+    pageHeader("App Settings", "Theme & appearance, phone app backup & restore, and preferences")
+
+    // 1. THEME & APPEARANCE SECTION
+    content.addView(sectionLabel("Theme & appearance"),
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
+
     val selected = appearanceChoice()
     for (choice in Appearance.entries) {
         val sampleDark = choice.usesDark(systemUsesDark())
@@ -140,10 +283,113 @@ internal fun BridgeActivity.appearancePage() {
         content.addView(dynCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
     }
 
+    // 2. PHONE APP BACKUP & RESTORE SECTION
+    content.addView(sectionLabel("Phone app backup & restore"),
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })
+
+    val savedTvsCount = TvDirectory(this).saved().size
+    val routinesCount = loadTvRoutines().size
+    val quickActionsCount = loadQuickActionFeatureIds().size
+    val totalPrefCount = PHONE_APP_PREF_STORES.sumOf { getSharedPreferences(it, Context.MODE_PRIVATE).all.size }
+
+    val backupCard = outlinedCard(field, radius = 18, stroke = 1)
+    val headerRow = row().apply {
+        val iconBox = FrameLayout(this@appearancePage).apply {
+            background = card(tint, 11, outlined = false).apply { setStroke(px(1), accent) }
+            addView(Glyph(this@appearancePage, Mark.DOCUMENT, accent, 18),
+                FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+        }
+        addView(iconBox, LinearLayout.LayoutParams(px(38), px(38)).apply { marginEnd = px(12) })
+        val titleCol = column().apply {
+            addView(text("Phone App Data & Settings Backup", 15, ink, bold = true))
+            addView(text("Back up or restore your phone app theme, Quick Actions layout, saved TVs, routines, schedules, webhooks & preferences.", 12, muted).apply {
+                setPadding(0, px(3), 0, 0)
+                setLineSpacing(px(2).toFloat(), 1f)
+            })
+        }
+        addView(titleCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+    }
+    backupCard.addView(headerRow)
+
+    val summaryStats = "Theme: ${selected.label}  ·  Saved TVs: $savedTvsCount  ·  Quick Actions: $quickActionsCount  ·  Routines: $routinesCount  ·  Settings keys: $totalPrefCount"
+    backupCard.addView(text(summaryStats, 11, accent).apply {
+        typeface = monoTypeface
+        background = card(surfaceElevated, 12, outlined = true)
+        setPadding(px(12), px(9), px(12), px(9))
+        setLineSpacing(px(2).toFloat(), 1f)
+    }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        topMargin = px(12)
+        bottomMargin = px(12)
+    })
+
+    val exportBtn = button("Backup Phone App Data (.json)", emphasis = true) {
+        backgroundTask({
+            val json = exportPhoneAppBackupJson()
+            val out = java.io.File(cacheDir, "a4-tv-bridge-phone-backup.json")
+            out.writeText(json, Charsets.UTF_8)
+            out
+        }) { file ->
+            val dateSlug = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
+            saveDocument(file, "a4-tv-bridge-app-backup-$dateSlug.json", "application/json")
+        }
+    }
+    val importBtn = button("Restore Phone App Data") {
+        chooseDocuments("application/json", multiple = false) { uris ->
+            val uri = uris.firstOrNull() ?: return@chooseDocuments
+            backgroundTask({
+                val raw = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    ?: error("Could not read the selected backup file.")
+                raw to inspectPhoneAppBackupJson(raw)
+            }) { (raw, summary) ->
+                val details = "Backup from ${summary.exportedAt} (v${summary.appVersion})\n" +
+                    "• Theme: ${summary.themeMode} (Dynamic Color: ${if (summary.dynamicColor) "On" else "Off"})\n" +
+                    "• Saved TVs: ${summary.savedTvCount}  ·  Quick Actions: ${summary.quickActionsCount}\n" +
+                    "• Routines: ${summary.routinesCount}  ·  Settings entries: ${summary.totalKeys}\n\n" +
+                    "Restore all phone app settings, theme, and saved data now?"
+                confirm("Restore Phone App Backup?", details) {
+                    runCatching {
+                        restorePhoneAppBackupJson(raw, clearExisting = true)
+                    }.onSuccess {
+                        TvRemoteWidgetProvider.refreshAll(this)
+                        refresh()
+                        report("Restored phone app settings, theme & data (${summary.totalKeys} entries).", NoticeTone.SUCCESS)
+                    }.onFailure { err ->
+                        report(err.message ?: "Could not restore backup.", NoticeTone.ERROR)
+                    }
+                }
+            }
+        }
+    }
+    val btnGrid = column()
+    adaptiveGrid(btnGrid, listOf(exportBtn, importBtn), compactCols = 1, wideCols = 2, gapDp = 10, rowGapDp = 8, compactThresholdDp = 400)
+    backupCard.addView(btnGrid, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+
+    val resetRow = row().apply {
+        gravity = Gravity.END
+        setPadding(0, px(8), 0, 0)
+    }
+    resetRow.addView(textButton("Reset Phone App Settings to Default", "Reset phone app settings") {
+        confirm(
+            "Reset phone app settings?",
+            "Reset theme, Quick Actions layout, custom routines, and local app preferences on this phone back to factory defaults?"
+        ) {
+            for (storeName in PHONE_APP_PREF_STORES) {
+                getSharedPreferences(storeName, Context.MODE_PRIVATE).edit().clear().apply()
+            }
+            TvRemoteWidgetProvider.refreshAll(this)
+            refresh()
+            report("Reset phone app settings to default.", NoticeTone.INFO)
+        }
+    }.apply { setTextColor(dangerInk) })
+    backupCard.addView(resetRow)
+
+    content.addView(backupCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
+
     content.addView(textButton("About A4 TV Bridge") { openAbout() },
         LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { topMargin = px(4) })
 }
 
 internal fun BridgeActivity.appLogoRes(): Int = R.drawable.a4_mark
+
 
 

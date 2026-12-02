@@ -73,7 +73,7 @@ class BridgeActivityTest {
             controller.setup()
             assertEquals(0xFF05070A.toInt(), app.surface)
             assertEquals(0xFF38BDF8.toInt(), app.accent)
-            flatten(app.window.decorView).first { it.contentDescription == "Appearance" }.performClick()
+            flatten(app.window.decorView).first { it.contentDescription == "App Settings" }.performClick()
             val options = flatten(app.window.decorView).toList()
             assertTrue(options.any { it.contentDescription == "Dark" && it.isSelected })
             assertTrue(options.any { it.contentDescription == "System Default" })
@@ -113,12 +113,19 @@ class BridgeActivityTest {
         val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
         controller.use {
             val app = controller.get()
-            flatten(app.window.decorView).first { it.contentDescription == "Appearance" }.performClick()
+            flatten(app.window.decorView).first { it.contentDescription == "App Settings" }.performClick()
             val options = flatten(app.window.decorView).toList()
             assertTrue(options.none { it.contentDescription == "AMOLED Black" })
             assertTrue(options.any { it.contentDescription == "Dark" })
             options.first { it.contentDescription == "Dark" }.performClick()
             assertEquals(0xFF05070A.toInt(), app.surface)
+
+            val backupJson = app.exportPhoneAppBackupJson()
+            val summary = app.inspectPhoneAppBackupJson(backupJson)
+            assertEquals("Dark", summary.themeMode)
+            app.preferences.edit().putString("theme", "LIGHT").commit()
+            app.restorePhoneAppBackupJson(backupJson, clearExisting = true)
+            assertEquals(Appearance.DARK, app.appearanceChoice())
         }
     }
 
