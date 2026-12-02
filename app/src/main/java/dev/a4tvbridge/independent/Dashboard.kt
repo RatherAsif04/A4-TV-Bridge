@@ -385,21 +385,6 @@ internal fun BridgeActivity.dashboard() {
 
     val essentialHubs = listOf(
         EssentialHub(
-            "Screensaver & Display",
-            "Aerial Views, resolution, HDR & screen calibration",
-            Mark.DISPLAY
-        ) { show(Panel.DISPLAY) },
-        EssentialHub(
-            "Bluetooth & Audio",
-            "Headphones, Late-Night mode, lip-sync & codecs",
-            Mark.HEADPHONES
-        ) { showBluetoothAudioSheet() },
-        EssentialHub(
-            "File Manager & Send Files",
-            "Browse /sdcard, USB drives & push files over Wi-Fi",
-            Mark.FOLDER
-        ) { show(Panel.FILES) },
-        EssentialHub(
             "Free Up Space & Cache Cleaner",
             "Clear app caches, media thumbnails & leftover APKs",
             Mark.STORAGE
