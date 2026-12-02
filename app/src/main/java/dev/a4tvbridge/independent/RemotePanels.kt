@@ -228,13 +228,14 @@ internal fun BridgeActivity.remote() {
     }
     val dpadModeBtn = mode("D-Pad", false).also { styleMode(it, true) }
     val touchModeBtn = mode("Touchpad", true).also { styleMode(it, false) }
-    val mouseModeBtn = textButton("Mouse & Scroll") {
-        showVirtualMouseSheet()
+    val mouseModeBtn = textButton("Air Mouse") {
+        showAirMouseSheet()
     }.apply {
         textSize = 13f
         minHeight = px(36)
         minimumHeight = px(36)
         setTextColor(accent)
+        contentDescription = "Open Air Mouse & Virtual Touchpad"
     }
     modes.addView(dpadModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
     modes.addView(touchModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
@@ -754,6 +755,7 @@ internal fun BridgeActivity.remote() {
     }
     val moreModesBtn = extraModeBtn("More ▾", "More remote modes, playback & TV tools", ink) {
         choose("Remote Modes & TV Controls", listOf(
+            "Air Mouse · Gyroscope Laser Pointer" to { showAirMouseSheet() },
             "Touchpad · Virtual Mouse & 2-Finger Scroll" to { showVirtualMouseSheet() },
             "Picture-in-Picture (PiP) Window" to {
                 sendRemoteKey(171)

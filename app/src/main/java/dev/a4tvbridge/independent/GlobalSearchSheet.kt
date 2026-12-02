@@ -359,6 +359,12 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             SearchResultKind.TOOL, Mark.VIDEO, onRun = go { show(Panel.PIP_ENABLER) }
         ),
         GlobalSearchItem(
+            "tool_air_mouse", "Air Mouse · Gyroscope Laser Pointer",
+            "Point your phone in the air using the Gyroscope IMU to move the TV cursor & click",
+            "air mouse gyroscope imu laser pointer magic remote cursor motion tilt",
+            SearchResultKind.TOOL, Mark.REMOTE, onRun = go { showAirMouseSheet() }
+        ),
+        GlobalSearchItem(
             "tool_virtual_mouse", "Touchpad · Virtual Mouse & 2-Finger Scroll",
             "On-screen cursor click, long-press & 2-finger scroll for sideloaded phone apps",
             "touchpad trackpad virtual mouse cursor airmouse pointer click tap scroll two finger browser sideloaded",

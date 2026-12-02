@@ -1,10 +1,16 @@
 package dev.a4tvbridge.independent
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
@@ -30,6 +36,26 @@ internal fun moveVirtualCursor(
     val nextX = (state.x + (dxPx * sensitivity).roundToInt()).coerceIn(0, safeW - 1)
     val nextY = (state.y + (dyPx * sensitivity).roundToInt()).coerceIn(0, safeH - 1)
     return state.copy(x = nextX, y = nextY, screenWidth = safeW, screenHeight = safeH)
+}
+
+internal fun computeGyroAirMouseDelta(
+    omegaPitchRadPerSec: Float,
+    omegaYawRadPerSec: Float,
+    dtSeconds: Float,
+    screenWidth: Int = 1920,
+    screenHeight: Int = 1080,
+    deadZoneRadPerSec: Float = 0.022f
+): Pair<Float, Float> {
+    if (dtSeconds <= 0f || dtSeconds > 0.25f) return 0f to 0f
+    val cleanYaw = if (abs(omegaYawRadPerSec) < deadZoneRadPerSec) 0f else omegaYawRadPerSec
+    val cleanPitch = if (abs(omegaPitchRadPerSec) < deadZoneRadPerSec) 0f else omegaPitchRadPerSec
+    if (cleanYaw == 0f && cleanPitch == 0f) return 0f to 0f
+    // ~55 degrees (~0.96 rad) of wrist rotation spans the full TV screen width at 1.0x
+    val baseGainX = screenWidth.coerceAtLeast(320) * 0.52f
+    val baseGainY = screenHeight.coerceAtLeast(240) * 0.58f
+    val dx = -cleanYaw * dtSeconds * baseGainX
+    val dy = -cleanPitch * dtSeconds * baseGainY
+    return dx to dy
 }
 
 internal fun buildTwoFingerScrollSwipe(
@@ -77,6 +103,20 @@ internal class VirtualTrackpadView(
             invalidate()
         }
     var sensitivity = 2.0f
+    var airMouseActive = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+    var airMouseClutched = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    // Sub-pixel accumulators so high-frequency gyroscope ticks accumulate smoothly
+    private var fracX = 0f
+    private var fracY = 0f
 
     private var lastX = 0f
     private var lastY = 0f
@@ -90,7 +130,24 @@ internal class VirtualTrackpadView(
 
     init {
         isClickable = true
-        contentDescription = "Virtual mouse trackpad and two-finger scroll surface"
+        contentDescription = "Virtual mouse trackpad, air mouse laser surface, and two-finger scroll"
+    }
+
+    fun applySubpixelMove(dxPx: Float, dyPx: Float) {
+        val scaledX = dxPx * sensitivity + fracX
+        val scaledY = dyPx * sensitivity + fracY
+        val stepX = scaledX.toInt()
+        val stepY = scaledY.toInt()
+        fracX = scaledX - stepX
+        fracY = scaledY - stepY
+        if (stepX != 0 || stepY != 0) {
+            val safeW = state.screenWidth.coerceAtLeast(320)
+            val safeH = state.screenHeight.coerceAtLeast(240)
+            val nextX = (state.x + stepX).coerceIn(0, safeW - 1)
+            val nextY = (state.y + stepY).coerceIn(0, safeH - 1)
+            state = state.copy(x = nextX, y = nextY)
+            onCursorMoved(state)
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -116,13 +173,19 @@ internal class VirtualTrackpadView(
         val r = activity.px(18).toFloat()
         canvas.drawRoundRect(0f, 0f, w, h, r, r, paint)
 
+        val borderCol = if (airMouseActive) activity.purple else activity.accent
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = activity.px(1).toFloat()
-        paint.color = activity.accent
+        paint.strokeWidth = activity.px(if (airMouseActive) 2 else 1).toFloat()
+        paint.color = borderCol
         canvas.drawRoundRect(1f, 1f, w - 1f, h - 1f, r, r, paint)
 
         // Subtle rule-of-thirds grid representing the 16:9 TV viewport
-        paint.color = if (activity.dark) 0x2238BDF8 else 0x220284C7
+        paint.strokeWidth = activity.px(1).toFloat()
+        paint.color = if (airMouseActive) {
+            if (activity.dark) 0x26A855F7 else 0x227E22CE
+        } else {
+            if (activity.dark) 0x2238BDF8 else 0x220284C7
+        }
         canvas.drawLine(w / 3f, 0f, w / 3f, h, paint)
         canvas.drawLine(w * 2f / 3f, 0f, w * 2f / 3f, h, paint)
         canvas.drawLine(0f, h / 3f, w, h / 3f, paint)
@@ -136,19 +199,19 @@ internal class VirtualTrackpadView(
 
         // Outer sonar halo around virtual cursor
         paint.style = Paint.Style.FILL
-        paint.color = if (activity.dark) 0x3338BDF8 else 0x330284C7
-        canvas.drawCircle(cx, cy, activity.px(20).toFloat(), paint)
+        paint.color = if (airMouseActive) 0x38A855F7 else (if (activity.dark) 0x3338BDF8 else 0x330284C7)
+        canvas.drawCircle(cx, cy, activity.px(if (airMouseActive) 23 else 20).toFloat(), paint)
 
         // Crosshair lines
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = activity.px(2).toFloat()
-        paint.color = activity.accentBright
-        val arm = activity.px(12).toFloat()
+        paint.color = if (airMouseActive) activity.purple else activity.accentBright
+        val arm = activity.px(13).toFloat()
         canvas.drawLine(cx - arm, cy, cx + arm, cy, paint)
         canvas.drawLine(cx, cy - arm, cx, cy + arm, paint)
         canvas.drawCircle(cx, cy, activity.px(7).toFloat(), paint)
 
-        // Center dot
+        // Center laser dot
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         canvas.drawCircle(cx, cy, activity.px(3).toFloat(), paint)
@@ -158,8 +221,13 @@ internal class VirtualTrackpadView(
         paint.textSize = activity.px(11).toFloat()
         paint.typeface = Typeface.DEFAULT_BOLD
         paint.textAlign = Paint.Align.LEFT
+        val hintText = if (airMouseActive) {
+            "Move Phone in Air: Aim Laser · Tap Pad: Left Click · 2-Finger Swipe: Scroll"
+        } else {
+            "1-Finger Drag: Move Cursor · Tap: Click · 2-Finger Swipe: Scroll"
+        }
         canvas.drawText(
-            "1-Finger Drag: Move Cursor · Tap: Click · 2-Finger Swipe: Scroll",
+            hintText,
             activity.px(12).toFloat(),
             h - activity.px(10).toFloat(),
             paint
@@ -182,6 +250,7 @@ internal class VirtualTrackpadView(
                 downTime = event.eventTime
                 maxPointers = 1
                 twoFingerDispatched = false
+                airMouseClutched = true
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (event.pointerCount >= 2) {
@@ -217,6 +286,7 @@ internal class VirtualTrackpadView(
             }
             MotionEvent.ACTION_UP -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
+                airMouseClutched = false
                 if (maxPointers == 1) {
                     val moved = hypot((event.x - downX).toDouble(), (event.y - downY).toDouble())
                     val elapsed = event.eventTime - downTime
@@ -232,47 +302,106 @@ internal class VirtualTrackpadView(
             }
             MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
+                airMouseClutched = false
             }
         }
         return true
     }
 }
 
-internal fun BridgeActivity.showVirtualMouseSheet() {
+internal fun BridgeActivity.showAirMouseSheet() {
+    showVirtualMouseSheet(initialAirMouse = true)
+}
+
+internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = false) {
     val tv = connection ?: return
-    showSheet("Touchpad · Virtual Mouse & Scroll") { popup, frame ->
+    showSheet("Air Mouse & Virtual Touchpad", icon = Mark.REMOTE) { popup, frame ->
         val body = column()
+
+        val sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val gyroSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+        val accelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val hasHardwareMotion = gyroSensor != null || accelSensor != null
+
+        var airMouseMode = initialAirMouse && hasHardwareMotion
+        var holdToMoveOnly = false
+
+        // 1. Mode Switcher Bar: Touchpad & Scroll | Air Mouse (Gyro)
+        val modeSwitchRow = row().apply {
+            setPadding(px(4), px(4), px(4), px(4))
+            background = card(field, 14, outlined = true)
+        }
+        lateinit var touchpadTabBtn: android.widget.Button
+        lateinit var airMouseTabBtn: android.widget.Button
+
+        // Hardware Status Banner for Air Mouse
+        val sensorStatusCard = row().apply {
+            background = card(if (dark) 0xFF17112B.toInt() else 0xFFF3E8FF.toInt(), 14, outlined = false).apply {
+                setStroke(px(1), purple)
+            }
+            setPadding(px(12), px(9), px(12), px(9))
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val sensorDot = View(this).apply {
+            background = rounded(if (hasHardwareMotion) green else orange, 8)
+        }
+        val sensorHardwareLabel = when {
+            gyroSensor != null -> "Gyroscope IMU Active · Point phone in air to aim laser"
+            accelSensor != null -> "Accelerometer Tilt Active · Tilt phone to aim cursor"
+            else -> "No Gyroscope/Accelerometer found on this device"
+        }
+        val sensorStatusText = text(sensorHardwareLabel, 12, ink, bold = true)
+        val clutchToggleBtn = text("Always On", 11, Color.WHITE, bold = true).apply {
+            background = card(purple, 9, outlined = false)
+            setPadding(px(9), px(5), px(9), px(5))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Toggle Always-On vs Hold-Pad-to-Move Air Mouse clutch"
+        }
+        sensorStatusCard.addView(sensorDot, LinearLayout.LayoutParams(px(8), px(8)).apply { marginEnd = px(8) })
+        sensorStatusCard.addView(sensorStatusText, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+        sensorStatusCard.addView(clutchToggleBtn)
 
         val coordBadge = text("TV Cursor: 960, 540 (1920×1080)", 12, accent, bold = true).apply {
             typeface = monoTypeface
             background = card(tint, 10, outlined = false)
             setPadding(px(10), px(5), px(10), px(5))
         }
+        val recenterBtn = textButton("Recenter Laser") {
+            // wired below
+        }.apply {
+            textSize = 12f
+            minHeight = px(38)
+            minimumHeight = px(38)
+        }
         val topRow = row().apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(coordBadge, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-            addView(textButton("Center") {
-                // resets cursor to screen center
-            }.apply {
-                textSize = 12f
-                minHeight = px(38)
-                minimumHeight = px(38)
-            })
+            addView(recenterBtn)
         }
 
         lateinit var trackpad: VirtualTrackpadView
         fun updateCoordLabel(st: VirtualCursorState) {
-            coordBadge.text = "TV Cursor: ${st.x}, ${st.y} (${st.screenWidth}×${st.screenHeight})"
+            val prefix = if (airMouseMode) "Laser" else "TV Cursor"
+            coordBadge.text = "$prefix: ${st.x}, ${st.y} (${st.screenWidth}×${st.screenHeight})"
+        }
+
+        fun fireHapticTick() {
+            runCatching {
+                window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
         }
 
         trackpad = VirtualTrackpadView(
             activity = this,
             onCursorMoved = { st -> updateCoordLabel(st) },
             onPrimaryTap = { st ->
+                fireHapticTick()
                 sendInput { gesture(st.x, st.y, st.x, st.y, 60L) }
                 report("Clicked TV at (${st.x}, ${st.y})", NoticeTone.INFO)
             },
             onLongPressTap = { st ->
+                fireHapticTick()
                 sendInput { gesture(st.x, st.y, st.x, st.y, 650L) }
                 report("Long-pressed TV at (${st.x}, ${st.y})", NoticeTone.INFO)
             },
@@ -282,9 +411,140 @@ internal fun BridgeActivity.showVirtualMouseSheet() {
             }
         )
 
-        (topRow.getChildAt(1) as android.widget.Button).setOnClickListener {
+        // IMU Sensor Listener (Gyroscope primary, Accelerometer tilt fallback)
+        var lastGyroTimestampNs = 0L
+        var accelBaselineX: Float? = null
+        var accelBaselineY: Float? = null
+        var listenerRegistered = false
+
+        val imuListener = object : SensorEventListener {
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+            override fun onSensorChanged(event: SensorEvent) {
+                if (!airMouseMode) return
+                if (holdToMoveOnly && !trackpad.airMouseClutched) {
+                    lastGyroTimestampNs = event.timestamp
+                    return
+                }
+                when (event.sensor.type) {
+                    Sensor.TYPE_GYROSCOPE -> {
+                        val prevNs = lastGyroTimestampNs
+                        lastGyroTimestampNs = event.timestamp
+                        if (prevNs == 0L) return
+                        val dtSec = (event.timestamp - prevNs) * 1e-9f
+                        val pitchRate = event.values[0] // X-axis pitch (tilt phone up/down)
+                        val yawRate = event.values[2]   // Z-axis yaw (turn phone left/right)
+                        val rollRate = event.values[1]  // Y-axis roll assist when phone is held upright
+                        val effectiveYaw = yawRate + rollRate * 0.35f
+                        val (dx, dy) = computeGyroAirMouseDelta(
+                            omegaPitchRadPerSec = pitchRate,
+                            omegaYawRadPerSec = effectiveYaw,
+                            dtSeconds = dtSec,
+                            screenWidth = trackpad.state.screenWidth,
+                            screenHeight = trackpad.state.screenHeight
+                        )
+                        if (dx != 0f || dy != 0f) {
+                            trackpad.applySubpixelMove(dx, dy)
+                        }
+                    }
+                    Sensor.TYPE_ACCELEROMETER -> {
+                        if (gyroSensor != null) return
+                        val ax = event.values[0]
+                        val ay = event.values[1]
+                        if (accelBaselineX == null || accelBaselineY == null) {
+                            accelBaselineX = ax
+                            accelBaselineY = ay
+                            return
+                        }
+                        val relX = -(ax - (accelBaselineX ?: 0f))
+                        val relY = (ay - (accelBaselineY ?: 0f))
+                        val dx = if (abs(relX) < 0.45f) 0f else relX * 2.2f
+                        val dy = if (abs(relY) < 0.45f) 0f else relY * 2.2f
+                        if (dx != 0f || dy != 0f) {
+                            trackpad.applySubpixelMove(dx, dy)
+                        }
+                    }
+                }
+            }
+        }
+
+        fun updateSensorRegistration() {
+            if (sensorManager == null) return
+            if (airMouseMode && !listenerRegistered) {
+                lastGyroTimestampNs = 0L
+                accelBaselineX = null
+                accelBaselineY = null
+                val targetSensor = gyroSensor ?: accelSensor
+                if (targetSensor != null) {
+                    sensorManager.registerListener(imuListener, targetSensor, SensorManager.SENSOR_DELAY_GAME)
+                    listenerRegistered = true
+                }
+            } else if (!airMouseMode && listenerRegistered) {
+                sensorManager.unregisterListener(imuListener)
+                listenerRegistered = false
+            }
+        }
+
+        fun syncModeUi() {
+            trackpad.airMouseActive = airMouseMode
+            touchpadTabBtn.background = if (!airMouseMode) card(accentPill, 10, outlined = false) else null
+            touchpadTabBtn.setTextColor(if (!airMouseMode) Color.WHITE else dim)
+            airMouseTabBtn.background = if (airMouseMode) card(purple, 10, outlined = false) else null
+            airMouseTabBtn.setTextColor(if (airMouseMode) Color.WHITE else dim)
+            sensorStatusCard.visibility = if (airMouseMode) View.VISIBLE else View.GONE
+            clutchToggleBtn.text = if (holdToMoveOnly) "Hold Pad" else "Always On"
+            clutchToggleBtn.background = card(if (holdToMoveOnly) accentStrong else purple, 9, outlined = false)
+            sensorStatusText.text = when {
+                !hasHardwareMotion -> "No Gyroscope/Accelerometer found on this phone"
+                holdToMoveOnly -> "Hold finger on pad & move phone in air to aim laser"
+                gyroSensor != null -> "Gyroscope Active · Move phone in air to aim laser"
+                else -> "Accelerometer Active · Tilt phone in air to aim cursor"
+            }
+            updateCoordLabel(trackpad.state)
+            updateSensorRegistration()
+        }
+
+        touchpadTabBtn = textButton("Touchpad & Scroll") {
+            airMouseMode = false
+            syncModeUi()
+        }.apply {
+            textSize = 13f
+            minHeight = px(38)
+            minimumHeight = px(38)
+        }
+        airMouseTabBtn = textButton("Air Mouse (Gyro)") {
+            if (!hasHardwareMotion) {
+                report("This device does not report a Gyroscope or Accelerometer sensor.", NoticeTone.ERROR)
+                return@textButton
+            }
+            airMouseMode = true
+            syncModeUi()
+        }.apply {
+            textSize = 13f
+            minHeight = px(38)
+            minimumHeight = px(38)
+        }
+
+        modeSwitchRow.addView(touchpadTabBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        modeSwitchRow.addView(airMouseTabBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        body.addView(modeSwitchRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(8)
+        })
+        body.addView(sensorStatusCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(8)
+        })
+
+        clutchToggleBtn.setOnClickListener {
+            holdToMoveOnly = !holdToMoveOnly
+            syncModeUi()
+        }
+
+        recenterBtn.setOnClickListener {
             val c = trackpad.state
             trackpad.state = c.copy(x = c.screenWidth / 2, y = c.screenHeight / 2)
+            accelBaselineX = null
+            accelBaselineY = null
+            fireHapticTick()
             updateCoordLabel(trackpad.state)
         }
 
@@ -323,7 +583,7 @@ internal fun BridgeActivity.showVirtualMouseSheet() {
             bottomMargin = px(10)
         })
 
-        // Interactive Trackpad Canvas (16:9 measured via VirtualTrackpadView.onMeasure)
+        // Interactive Trackpad & Air Mouse Laser Canvas (16:9 measured via VirtualTrackpadView.onMeasure)
         body.addView(trackpad, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(10)
         })
@@ -335,13 +595,16 @@ internal fun BridgeActivity.showVirtualMouseSheet() {
             views = listOf(
                 button("Left Click", emphasis = true) {
                     val st = trackpad.state
+                    fireHapticTick()
                     sendInput { gesture(st.x, st.y, st.x, st.y, 60L) }
                 },
                 button("Long Press") {
                     val st = trackpad.state
+                    fireHapticTick()
                     sendInput { gesture(st.x, st.y, st.x, st.y, 650L) }
                 },
                 button("Right / Back") {
+                    fireHapticTick()
                     sendInput { key(4) }
                 }
             ),
@@ -384,6 +647,19 @@ internal fun BridgeActivity.showVirtualMouseSheet() {
             bottomMargin = px(6)
         })
 
+        trackpad.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                updateSensorRegistration()
+            }
+            override fun onViewDetachedFromWindow(v: View) {
+                if (listenerRegistered) {
+                    sensorManager?.unregisterListener(imuListener)
+                    listenerRegistered = false
+                }
+            }
+        })
+
+        syncModeUi()
         attachSheetBody(frame, body)
         frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             topMargin = px(6)
@@ -399,3 +675,4 @@ internal fun BridgeActivity.showVirtualMouseSheet() {
         }
     }
 }
+

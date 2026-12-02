@@ -1177,6 +1177,7 @@ class BridgeActivity : Activity() {
                 Mark.REMOTE,
                 columns = 2,
                 Tile("Family Remote", Mark.REMOTE, "Big-button guest mode") { open { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } } },
+                Tile("Air Mouse", Mark.REMOTE, "Gyroscope laser pointer") { open(::showAirMouseSheet) },
                 Tile("Touchpad", Mark.REMOTE, "Cursor & 2-finger scroll") { open(::showVirtualMouseSheet) },
                 Tile("Gamepad", Mark.GAMEPAD, "A/B/X/Y & triggers") { open(::showVirtualGamepadSheet) },
                 Tile("Channels 0–9", Mark.TV, "IPTV & tuner keypad") { open(::showChannelZapperSheet) },
