@@ -13,6 +13,7 @@ import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -338,11 +339,56 @@ internal fun BridgeActivity.remote() {
     }
     content.addView(captureBar, captureBarLp)
 
-    // Sculpted Circular D-Pad / Touchpad (dynamically fitted to viewport height)
+    // Sculpted Circular D-Pad / Touchpad with Left-Handed (above Back) & Right-Handed (above Menu) Mic Buttons
+    var triggerVoiceTap: () -> Unit = {}
+    var triggerVoiceLongPress: () -> Unit = {}
+    fun createCornerMicButton(sideLabel: String): FrameLayout = FrameLayout(this).apply {
+        background = interactiveBackground(
+            card(field, 24, outlined = false).apply {
+                setStroke(px(1), if (dark) 0xFF3B2866.toInt() else edge)
+            },
+            focusFill = tint,
+            radius = 24
+        )
+        isClickable = true
+        isFocusable = true
+        isLongClickable = true
+        contentDescription = "Voice Mic ($sideLabel) — tap to voice type, long-press to search TV"
+        addView(
+            Glyph(this@remote, Mark.MIC, purple, 20),
+            FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER)
+        )
+        setOnClickListener { triggerVoiceTap() }
+        setOnLongClickListener {
+            triggerVoiceLongPress()
+            true
+        }
+    }
+
+    val leftMicBtn = createCornerMicButton("Left-Handed, above Back")
+    val rightMicBtn = createCornerMicButton("Right-Handed, above Menu")
+
+    val padStage = FrameLayout(this).apply {
+        addView(touchSurface, FrameLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.MATCH))
+        addView(
+            leftMicBtn,
+            FrameLayout.LayoutParams(px(48), px(48), Gravity.BOTTOM or Gravity.START).apply {
+                marginStart = px(6)
+                bottomMargin = px(2)
+            }
+        )
+        addView(
+            rightMicBtn,
+            FrameLayout.LayoutParams(px(48), px(48), Gravity.BOTTOM or Gravity.END).apply {
+                marginEnd = px(6)
+                bottomMargin = px(2)
+            }
+        )
+    }
     val padLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, px(currentMetrics.initialPadHeightDp)).apply {
         bottomMargin = px(currentMetrics.padGapDp)
     }
-    content.addView(touchSurface, padLp)
+    content.addView(padStage, padLp)
 
     // Nav Row: Back | Home | Menu
     val navRow = row()
@@ -513,23 +559,27 @@ internal fun BridgeActivity.remote() {
             }
         }
     }
-    val voicePill = remoteToolPill(
-        "Voice",
-        "Voice type to TV (long press for TV Search)",
-        purple,
-        onLong = {
-            startVoiceToTv(searchMode = true) { spoken ->
-                remoteDraftText = spoken
-                textField.setText(spoken)
-                textField.setSelection(spoken.length)
-            }
-        }
-    ) {
+    triggerVoiceTap = {
         startVoiceToTv(searchMode = false) { spoken ->
             remoteDraftText = spoken
             textField.setText(spoken)
             textField.setSelection(spoken.length)
         }
+    }
+    triggerVoiceLongPress = {
+        startVoiceToTv(searchMode = true) { spoken ->
+            remoteDraftText = spoken
+            textField.setText(spoken)
+            textField.setSelection(spoken.length)
+        }
+    }
+    val voicePill = remoteToolPill(
+        "Voice",
+        "Voice type to TV (long press for TV Search)",
+        purple,
+        onLong = { triggerVoiceLongPress() }
+    ) {
+        triggerVoiceTap()
     }
     val pasteClipPill = remoteToolPill("Paste", "Paste phone clipboard to TV", accent) {
         pastePhoneClipboardToTv()
@@ -662,8 +712,8 @@ internal fun BridgeActivity.remote() {
         lastFittedH = hPx
         if (padLp.height != targetPadPx) {
             padLp.height = targetPadPx
-            touchSurface.layoutParams = padLp
-            touchSurface.requestLayout()
+            padStage.layoutParams = padLp
+            padStage.requestLayout()
         }
     }
 
