@@ -152,7 +152,7 @@ internal fun BridgeActivity.remote() {
     val titleView = text("Remote Control", currentMetrics.titleSizeSp, bold = true).apply {
         setPadding(0, 0, 0, px(2))
     }
-    val subtitleView = text("${tvTitle() ?: tv.model} · Non-blocking key queue", currentMetrics.subtitleSizeSp, muted).apply {
+    val subtitleView = text("${tvTitle() ?: tv.model} · Live remote", currentMetrics.subtitleSizeSp, muted).apply {
         isSingleLine = true
         ellipsize = android.text.TextUtils.TruncateAt.END
         setPadding(0, 0, 0, px(currentMetrics.headerBottomDp))
@@ -205,6 +205,7 @@ internal fun BridgeActivity.remote() {
         background = card(field, 15, outlined = true)
     }
     val touchSurface = RemotePad(this) { code -> sendRemoteKey(code) }
+    var syncCornerMicVisibility: (() -> Unit)? = null
     fun styleMode(btn: android.widget.Button, active: Boolean) {
         btn.isSelected = active
         btn.background = if (active) {
@@ -217,6 +218,7 @@ internal fun BridgeActivity.remote() {
     fun mode(label: String, touch: Boolean) = textButton(label) {
         usingTouch = touch
         touchSurface.touchMode = touch
+        syncCornerMicVisibility?.invoke()
         for (n in 0..1) {
             val item = modes.getChildAt(n) as android.widget.Button
             styleMode(item, (n == 1) == usingTouch)
@@ -389,6 +391,12 @@ internal fun BridgeActivity.remote() {
     val padLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, px(currentMetrics.initialPadHeightDp)).apply {
         bottomMargin = px(currentMetrics.padGapDp)
     }
+    syncCornerMicVisibility = {
+        val micVis = if (usingTouch) View.GONE else View.VISIBLE
+        leftMicBtn.visibility = micVis
+        rightMicBtn.visibility = micVis
+    }
+    syncCornerMicVisibility?.invoke()
     content.addView(padStage, padLp)
 
     // Nav Row: Back | Home | Menu
@@ -663,7 +671,7 @@ internal fun BridgeActivity.remote() {
 
         val tPad = px(m.textCardPadDp)
         textCard.setPadding(px(14), tPad, px(14), tPad)
-        textCardLabel.setPadding(0, 0, 0, px(if (m.compact) 5 else 7))
+        textCardHeaderRow.setPadding(0, 0, 0, px(if (m.compact) 5 else 7))
         textHelper.visibility = if (m.showTextHelper) View.VISIBLE else View.GONE
         textCardLp.bottomMargin = px(if (m.compact) 2 else 6)
         textCard.layoutParams = textCardLp

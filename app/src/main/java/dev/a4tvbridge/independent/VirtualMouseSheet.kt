@@ -152,7 +152,7 @@ internal class VirtualTrackpadView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val availW = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(activity.px(220))
-        val targetH = (availW * 9f / 16f).roundToInt().coerceIn(activity.px(150), activity.px(260))
+        val targetH = (availW * 0.48f).roundToInt().coerceIn(activity.px(138), activity.px(200))
         val resolvedW = resolveSize(availW, widthMeasureSpec)
         val resolvedH = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
             MeasureSpec.getSize(heightMeasureSpec)
@@ -216,20 +216,27 @@ internal class VirtualTrackpadView(
         paint.color = Color.WHITE
         canvas.drawCircle(cx, cy, activity.px(3).toFloat(), paint)
 
-        // Corner hint caption
+        // Centered, auto-fitted bottom hint caption so it never clips horizontally
         paint.color = activity.muted
-        paint.textSize = activity.px(11).toFloat()
         paint.typeface = Typeface.DEFAULT_BOLD
-        paint.textAlign = Paint.Align.LEFT
+        paint.textAlign = Paint.Align.CENTER
         val hintText = if (airMouseActive) {
-            "Move Phone in Air: Aim Laser · Tap Pad: Left Click · 2-Finger Swipe: Scroll"
+            "Move Phone: Aim · Tap: Click · 2-Finger: Scroll"
         } else {
-            "1-Finger Drag: Move Cursor · Tap: Click · 2-Finger Swipe: Scroll"
+            "Drag: Move Cursor · Tap: Click · 2-Finger: Scroll"
+        }
+        val maxHintWidth = (w - activity.px(24)).coerceAtLeast(activity.px(120).toFloat())
+        var hintSize = activity.px(11).toFloat()
+        val minHintSize = activity.px(8).toFloat()
+        paint.textSize = hintSize
+        while (paint.measureText(hintText) > maxHintWidth && hintSize > minHintSize) {
+            hintSize -= 1f
+            paint.textSize = hintSize
         }
         canvas.drawText(
             hintText,
-            activity.px(12).toFloat(),
-            h - activity.px(10).toFloat(),
+            w / 2f,
+            h - activity.px(9).toFloat(),
             paint
         )
     }
@@ -528,10 +535,10 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
         modeSwitchRow.addView(touchpadTabBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
         modeSwitchRow.addView(airMouseTabBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
         body.addView(modeSwitchRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-            bottomMargin = px(8)
+            bottomMargin = px(6)
         })
         body.addView(sensorStatusCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-            bottomMargin = px(8)
+            bottomMargin = px(6)
         })
 
         clutchToggleBtn.setOnClickListener {
@@ -549,7 +556,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
         }
 
         body.addView(topRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-            bottomMargin = px(8)
+            bottomMargin = px(6)
         })
 
         // Sensitivity selector strip
@@ -572,38 +579,51 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
                 syncSens(idx)
             }.apply {
                 textSize = 12f
-                minHeight = px(36)
-                minimumHeight = px(36)
+                minHeight = px(34)
+                minimumHeight = px(34)
             }
             sensButtons.add(btn)
             sensRow.addView(btn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
         }
         syncSens(1)
         body.addView(sensRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-            bottomMargin = px(10)
+            bottomMargin = px(6)
         })
 
-        // Interactive Trackpad & Air Mouse Laser Canvas (16:9 measured via VirtualTrackpadView.onMeasure)
+        // Interactive Trackpad & Air Mouse Laser Canvas
         body.addView(trackpad, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-            bottomMargin = px(10)
+            bottomMargin = px(6)
         })
+
+        fun mouseActionButton(
+            label: String,
+            emphasis: Boolean = false,
+            action: () -> Unit
+        ): android.widget.Button = button(label, emphasis = emphasis, action = action).apply {
+            textSize = 12.5f
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            minHeight = px(44)
+            minimumHeight = px(44)
+            setPadding(px(6), px(6), px(6), px(6))
+        }
 
         // Primary Mouse Click & Scroll Bar
         val clickHost = column()
         adaptiveGrid(
             parent = clickHost,
             views = listOf(
-                button("Left Click", emphasis = true) {
+                mouseActionButton("Left Click", emphasis = true) {
                     val st = trackpad.state
                     fireHapticTick()
                     sendInput { gesture(st.x, st.y, st.x, st.y, 60L) }
                 },
-                button("Long Press") {
+                mouseActionButton("Long Press") {
                     val st = trackpad.state
                     fireHapticTick()
                     sendInput { gesture(st.x, st.y, st.x, st.y, 650L) }
                 },
-                button("Right / Back") {
+                mouseActionButton("Right / Back") {
                     fireHapticTick()
                     sendInput { key(4) }
                 }
@@ -615,7 +635,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
             compactThresholdDp = 390
         )
         body.addView(clickHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-            bottomMargin = px(8)
+            bottomMargin = px(6)
         })
 
         // Dedicated Page Scroll Strip for Sideloaded Apps & Browsers
@@ -623,17 +643,17 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
         adaptiveGrid(
             parent = scrollHost,
             views = listOf(
-                button("Scroll Up ▲") {
+                mouseActionButton("Scroll Up ▲") {
                     val st = trackpad.state
                     val (a, b) = buildTwoFingerScrollSwipe(st, scrollDyPx = 180f)
                     sendInput { gesture(a.first, a.second, b.first, b.second, 240L) }
                 },
-                button("Scroll Down ▼") {
+                mouseActionButton("Scroll Down ▼") {
                     val st = trackpad.state
                     val (a, b) = buildTwoFingerScrollSwipe(st, scrollDyPx = -180f)
                     sendInput { gesture(a.first, a.second, b.first, b.second, 240L) }
                 },
-                button("Browser Tab") {
+                mouseActionButton("Browser Tab") {
                     sendInput { key(61) } // KEYCODE_TAB
                 }
             ),
@@ -644,7 +664,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
             compactThresholdDp = 390
         )
         body.addView(scrollHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-            bottomMargin = px(6)
+            bottomMargin = px(4)
         })
 
         trackpad.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
