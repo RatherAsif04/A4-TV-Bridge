@@ -213,8 +213,8 @@ internal fun BridgeActivity.showSaveRecordedMacroSheet(
         body.addView(previewHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
         attachSheetBody(frame, body)
 
-        val footer = row()
-        footer.addView(button("Test Run") {
+        val footer = column()
+        val testRunBtn = button("Test Run") {
             val previewRoutine = TvRoutine(
                 id = "preview",
                 name = nameInput.text.toString().trim().ifBlank { "Macro Preview" },
@@ -222,8 +222,8 @@ internal fun BridgeActivity.showSaveRecordedMacroSheet(
                 steps = currentSteps()
             )
             runTvRoutine(previewRoutine)
-        }, LinearLayout.LayoutParams(0, px(50), 1f))
-        footer.addView(button("Save Macro", emphasis = true) {
+        }
+        val saveMacroBtn = button("Save Macro", emphasis = true) {
             val macroName = nameInput.text.toString().trim().take(36)
             if (macroName.isBlank()) {
                 nameInput.error = "Enter a name for this macro."
@@ -245,7 +245,8 @@ internal fun BridgeActivity.showSaveRecordedMacroSheet(
             popup.dismiss()
             report("Saved macro \"$macroName\" (${finalSteps.size} steps).", NoticeTone.SUCCESS)
             onSaved()
-        }, LinearLayout.LayoutParams(0, px(50), 1.3f).apply { marginStart = px(10) })
+        }
+        adaptiveGrid(footer, listOf(testRunBtn, saveMacroBtn), compactCols = 1, wideCols = 2, gapDp = 10, rowGapDp = 8, compactThresholdDp = 340)
         frame.addView(footer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
     }
 }
@@ -271,8 +272,8 @@ internal fun BridgeActivity.createRemoteMacroBar(
     val recLabel = text("Rec Macro", 11, rose, bold = true)
     val recBtn = row().apply {
         gravity = Gravity.CENTER
-        minimumHeight = px(40)
-        setPadding(px(11), px(5), px(11), px(5))
+        minimumHeight = px(44)
+        setPadding(px(11), px(6), px(11), px(6))
         isClickable = true
         isFocusable = true
         contentDescription = "Record a live remote macro sequence"
@@ -284,13 +285,13 @@ internal fun BridgeActivity.createRemoteMacroBar(
         show(Panel.ROUTINES)
     }.apply {
         textSize = 12f
-        minHeight = px(40)
-        minimumHeight = px(40)
-        setPadding(px(8), 0, 0, 0)
+        minHeight = px(44)
+        minimumHeight = px(44)
+        setPadding(px(8), px(6), px(4), px(6))
     }
 
-    headerRow.addView(recBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
-    headerRow.addView(manageBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)).apply { marginStart = px(4) })
+    headerRow.addView(recBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+    headerRow.addView(manageBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(4) })
     container.addView(headerRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
 
     val recordingBanner = text("", 12, dangerInk, bold = true).apply {
@@ -354,7 +355,7 @@ internal fun BridgeActivity.createRemoteMacroBar(
         val chip = row().apply {
             background = interactiveBackground(card(field, 13, outlined = true), radius = 13)
             minimumHeight = px(44)
-            setPadding(px(11), px(6), px(12), px(6))
+            setPadding(px(11), px(8), px(12), px(8))
             isClickable = true
             isFocusable = true
             contentDescription = "Run macro ${routine.name}"
@@ -366,7 +367,7 @@ internal fun BridgeActivity.createRemoteMacroBar(
             })
             setOnClickListener { runTvRoutine(routine) }
         }
-        strip.addView(chip, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(44)).apply {
+        strip.addView(chip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
             if (idx > 0) marginStart = px(7)
         })
     }

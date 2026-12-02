@@ -53,7 +53,7 @@ internal fun BridgeActivity.deviceInfo() {
         background = card(field, 14, outlined = true)
         setPadding(px(4), px(4), px(4), px(4))
     }
-    content.addView(tabs, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { bottomMargin = px(14) })
+    content.addView(tabs, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
     val reportPane = column()
     content.addView(reportPane)
@@ -174,10 +174,10 @@ internal fun BridgeActivity.deviceInfo() {
             }
         }.apply {
             textSize = 13f
-            minHeight = 0
-            minimumHeight = 0
-            setPadding(px(2), 0, px(2), 0)
-        }, LinearLayout.LayoutParams(0, BridgeActivity.MATCH, 1f))
+            minHeight = px(40)
+            minimumHeight = px(40)
+            setPadding(px(4), px(8), px(4), px(8))
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
     }
     screen()
 

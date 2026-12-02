@@ -207,12 +207,12 @@ internal fun BridgeActivity.openLinkOnTvSheet(initialUrl: String = "") {
                 report("Clipboard has no link.", NoticeTone.INFO)
             }
         }
-        body.addView(pasteBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { bottomMargin = px(8) })
+        body.addView(pasteBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
         attachSheetBody(frame, body)
 
-        val btnRow = row()
-        btnRow.addView(button(getString(R.string.action_cancel)) { popup.dismiss() }, LinearLayout.LayoutParams(0, px(50), 1f))
-        btnRow.addView(button("Open on TV", emphasis = true) {
+        val btnRow = column()
+        val cancelBtn = button(getString(R.string.action_cancel)) { popup.dismiss() }
+        val openBtn = button("Open on TV", emphasis = true) {
             val safeUrl = extractShareableUrl(urlInput.text.toString())
             if (safeUrl == null) {
                 urlInput.error = "Enter a valid http:// or https:// URL."
@@ -224,7 +224,8 @@ internal fun BridgeActivity.openLinkOnTvSheet(initialUrl: String = "") {
                 val dest = if (pkg != null) "SmartTube" else "TV"
                 report("Opened link on $dest.", NoticeTone.SUCCESS)
             }
-        }, LinearLayout.LayoutParams(0, px(50), 1.35f).apply { marginStart = px(10) })
+        }
+        adaptiveGrid(btnRow, listOf(cancelBtn, openBtn), compactCols = 1, wideCols = 2, gapDp = 10, rowGapDp = 8, compactThresholdDp = 340)
         frame.addView(btnRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4) })
 
         // Probe installed SmartTube in the background while sheet is open

@@ -63,7 +63,7 @@ internal fun parseWmDisplayResolution(raw: String): Pair<Int, Int> {
     return 1920 to 1080
 }
 
-private class VirtualTrackpadView(
+internal class VirtualTrackpadView(
     private val activity: BridgeActivity,
     private val onCursorMoved: (VirtualCursorState) -> Unit,
     private val onPrimaryTap: (VirtualCursorState) -> Unit,
@@ -91,6 +91,18 @@ private class VirtualTrackpadView(
     init {
         isClickable = true
         contentDescription = "Virtual mouse trackpad and two-finger scroll surface"
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val availW = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(activity.px(220))
+        val targetH = (availW * 9f / 16f).roundToInt().coerceIn(activity.px(150), activity.px(260))
+        val resolvedW = resolveSize(availW, widthMeasureSpec)
+        val resolvedH = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.getSize(heightMeasureSpec)
+        } else {
+            resolveSize(targetH, heightMeasureSpec)
+        }
+        setMeasuredDimension(resolvedW, resolvedH)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -304,56 +316,76 @@ internal fun BridgeActivity.showVirtualMouseSheet() {
                 minimumHeight = px(36)
             }
             sensButtons.add(btn)
-            sensRow.addView(btn, LinearLayout.LayoutParams(0, px(36), 1f))
+            sensRow.addView(btn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
         }
         syncSens(1)
         body.addView(sensRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(10)
         })
 
-        // Interactive Trackpad Canvas
-        body.addView(trackpad, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(210)).apply {
+        // Interactive Trackpad Canvas (16:9 measured via VirtualTrackpadView.onMeasure)
+        body.addView(trackpad, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(10)
         })
 
         // Primary Mouse Click & Scroll Bar
-        val clickRow = row()
-        clickRow.addView(button("Left Click", emphasis = true) {
-            val st = trackpad.state
-            sendInput { gesture(st.x, st.y, st.x, st.y, 60L) }
-        }, LinearLayout.LayoutParams(0, px(48), 1.2f).apply { marginEnd = px(6) })
-        clickRow.addView(button("Long Press") {
-            val st = trackpad.state
-            sendInput { gesture(st.x, st.y, st.x, st.y, 650L) }
-        }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(6) })
-        clickRow.addView(button("Right / Back") {
-            sendInput { key(4) }
-        }, LinearLayout.LayoutParams(0, px(48), 1f))
-        body.addView(clickRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        val clickHost = column()
+        adaptiveGrid(
+            parent = clickHost,
+            views = listOf(
+                button("Left Click", emphasis = true) {
+                    val st = trackpad.state
+                    sendInput { gesture(st.x, st.y, st.x, st.y, 60L) }
+                },
+                button("Long Press") {
+                    val st = trackpad.state
+                    sendInput { gesture(st.x, st.y, st.x, st.y, 650L) }
+                },
+                button("Right / Back") {
+                    sendInput { key(4) }
+                }
+            ),
+            compactCols = 2,
+            wideCols = 3,
+            gapDp = 6,
+            rowGapDp = 6,
+            compactThresholdDp = 390
+        )
+        body.addView(clickHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(8)
         })
 
         // Dedicated Page Scroll Strip for Sideloaded Apps & Browsers
-        val scrollRow = row()
-        scrollRow.addView(button("Scroll Up ▲") {
-            val st = trackpad.state
-            val (a, b) = buildTwoFingerScrollSwipe(st, scrollDyPx = 180f)
-            sendInput { gesture(a.first, a.second, b.first, b.second, 240L) }
-        }, LinearLayout.LayoutParams(0, px(46), 1f).apply { marginEnd = px(6) })
-        scrollRow.addView(button("Scroll Down ▼") {
-            val st = trackpad.state
-            val (a, b) = buildTwoFingerScrollSwipe(st, scrollDyPx = -180f)
-            sendInput { gesture(a.first, a.second, b.first, b.second, 240L) }
-        }, LinearLayout.LayoutParams(0, px(46), 1f).apply { marginEnd = px(6) })
-        scrollRow.addView(button("Browser Tab ⇥") {
-            sendInput { key(61) } // KEYCODE_TAB
-        }, LinearLayout.LayoutParams(0, px(46), 1f))
-        body.addView(scrollRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        val scrollHost = column()
+        adaptiveGrid(
+            parent = scrollHost,
+            views = listOf(
+                button("Scroll Up ▲") {
+                    val st = trackpad.state
+                    val (a, b) = buildTwoFingerScrollSwipe(st, scrollDyPx = 180f)
+                    sendInput { gesture(a.first, a.second, b.first, b.second, 240L) }
+                },
+                button("Scroll Down ▼") {
+                    val st = trackpad.state
+                    val (a, b) = buildTwoFingerScrollSwipe(st, scrollDyPx = -180f)
+                    sendInput { gesture(a.first, a.second, b.first, b.second, 240L) }
+                },
+                button("Browser Tab") {
+                    sendInput { key(61) } // KEYCODE_TAB
+                }
+            ),
+            compactCols = 2,
+            wideCols = 3,
+            gapDp = 6,
+            rowGapDp = 6,
+            compactThresholdDp = 390
+        )
+        body.addView(scrollHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(6)
         })
 
         attachSheetBody(frame, body)
-        frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply {
+        frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             topMargin = px(6)
         })
 

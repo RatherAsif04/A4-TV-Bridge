@@ -156,36 +156,28 @@ internal fun BridgeActivity.audioSyncAndEqPage() {
                 }
             }
 
-            // Step Controls: -25ms | 0ms Reset | +25ms | +50ms
-            val stepRow = row()
-            listOf(
+            // Step Controls: -25ms | 0ms Reset | +25ms | +50ms (wraps 2x2 on narrow screens)
+            val stepButtons = listOf(
                 "−25 ms" to (st.audioDelayMs - 25),
                 "0 ms Reset" to 0,
                 "+25 ms" to (st.audioDelayMs + 25),
                 "+50 ms" to (st.audioDelayMs + 50)
-            ).forEachIndexed { idx, (label, targetMs) ->
-                stepRow.addView(button(label, emphasis = idx == 2) {
+            ).mapIndexed { idx, (label, targetMs) ->
+                button(label, emphasis = idx == 2) {
                     setDelay(targetMs)
-                }, LinearLayout.LayoutParams(0, px(44), 1f).apply {
-                    if (idx > 0) marginStart = px(6)
-                })
+                }
             }
-            syncCard.addView(stepRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-                bottomMargin = px(8)
-            })
+            adaptiveGrid(syncCard, stepButtons, compactCols = 2, wideCols = 4, gapDp = 6, rowGapDp = 6, compactThresholdDp = 420)
+            syncCard.addView(android.view.View(this@audioSyncAndEqPage), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(8)))
 
             // Common Soundbar / Bluetooth Delay Presets
-            val presetRow = row()
-            listOf(0, 40, 80, 120, 180).forEachIndexed { idx, ms ->
-                presetRow.addView(button("${ms}ms", emphasis = st.audioDelayMs == ms && ms > 0) {
+            val presetButtons = listOf(0, 40, 80, 120, 180).map { ms ->
+                button("${ms} ms", emphasis = st.audioDelayMs == ms && ms > 0) {
                     setDelay(ms)
-                }, LinearLayout.LayoutParams(0, px(40), 1f).apply {
-                    if (idx > 0) marginStart = px(5)
-                })
+                }
             }
-            syncCard.addView(presetRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-                bottomMargin = px(8)
-            })
+            adaptiveGrid(syncCard, presetButtons, compactCols = 3, wideCols = 5, gapDp = 6, rowGapDp = 6, compactThresholdDp = 420)
+            syncCard.addView(android.view.View(this@audioSyncAndEqPage), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(8)))
 
             syncCard.addView(button("Pulse TV Audio & Visual Volume HUD (Lip-Sync Check)") {
                 tvTask({ triggerLipSyncFlashAndClickOnTv() }) {
@@ -217,7 +209,7 @@ internal fun BridgeActivity.audioSyncAndEqPage() {
                             report("Applied ${preset.title} on TV.", NoticeTone.SUCCESS)
                             loadState()
                         }
-                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
+                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                 }
                 card.addView(rowView)
                 host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {

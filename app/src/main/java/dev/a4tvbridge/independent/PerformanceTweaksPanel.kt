@@ -168,7 +168,7 @@ internal fun BridgeActivity.performanceTweaksPage() {
                     report(freedText, NoticeTone.SUCCESS)
                     loadState(freedText)
                 }
-            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)))
+            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
             host.addView(ramCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
             fun addPresetSection(
@@ -182,13 +182,13 @@ internal fun BridgeActivity.performanceTweaksPage() {
                 cardBox.addView(text(subtitle, 12, muted).apply {
                     setPadding(0, px(3), 0, px(10))
                 })
-                val chipRow = row()
-                options.forEachIndexed { idx, (label, active) ->
-                    val chip = text(label, 12, if (active) Color.WHITE else ink, bold = true).apply {
+                val chipGrid = column()
+                val chips = options.mapIndexed { idx, (label, active) ->
+                    text(label, 12, if (active) Color.WHITE else ink, bold = true).apply {
                         gravity = Gravity.CENTER
                         minHeight = px(48)
                         minimumHeight = px(48)
-                        setPadding(px(4), px(4), px(4), px(4))
+                        setPadding(px(6), px(8), px(6), px(8))
                         background = interactiveBackground(
                             if (active) card(accentStrong, 12, outlined = false).apply { if (dark) setStroke(px(1), accent) }
                             else card(surfaceElevated, 12, outlined = true),
@@ -200,11 +200,11 @@ internal fun BridgeActivity.performanceTweaksPage() {
                         contentDescription = "$title: $label"
                         setOnClickListener { onSelect(idx) }
                     }
-                    chipRow.addView(chip, LinearLayout.LayoutParams(0, px(48), 1f).apply {
-                        if (idx > 0) marginStart = px(6)
-                    })
                 }
-                cardBox.addView(chipRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+                val compactCols = if (options.size <= 4) 2 else 3
+                val wideCols = options.size.coerceIn(1, 5)
+                adaptiveGrid(chipGrid, chips, compactCols = compactCols, wideCols = wideCols, gapDp = 6, rowGapDp = 6, compactThresholdDp = 380)
+                cardBox.addView(chipGrid, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
                 host.addView(cardBox, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                     bottomMargin = px(12)
                 })

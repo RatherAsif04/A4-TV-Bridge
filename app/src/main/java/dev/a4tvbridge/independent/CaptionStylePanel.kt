@@ -169,21 +169,31 @@ internal fun BridgeActivity.captionStylePage() {
                 bottomMargin = px(10)
             })
 
-            val masterRow = row()
-            masterRow.addView(button(if (st.enabled) "Turn Captions OFF" else "Turn Captions ON", emphasis = !st.enabled) {
-                val next = !st.enabled
-                tvTask({
-                    command("settings put secure accessibility_captioning_enabled ${if (next) 1 else 0}")
-                }) {
-                    report("TV Closed Captions turned ${if (next) "ON" else "OFF"}.", NoticeTone.SUCCESS)
-                    loadStyle()
-                }
-            }, LinearLayout.LayoutParams(0, px(44), 1.2f).apply { marginEnd = px(6) })
-            masterRow.addView(button("Send CC Key") {
-                sendInput { key(175) }
-                report("Sent CAPTIONS key (175) to TV.", NoticeTone.SUCCESS)
-            }, LinearLayout.LayoutParams(0, px(44), 0.8f))
-            hero.addView(masterRow)
+            val masterHost = column()
+            adaptiveGrid(
+                parent = masterHost,
+                views = listOf(
+                    button(if (st.enabled) "Turn Captions OFF" else "Turn Captions ON", emphasis = !st.enabled) {
+                        val next = !st.enabled
+                        tvTask({
+                            command("settings put secure accessibility_captioning_enabled ${if (next) 1 else 0}")
+                        }) {
+                            report("TV Closed Captions turned ${if (next) "ON" else "OFF"}.", NoticeTone.SUCCESS)
+                            loadStyle()
+                        }
+                    },
+                    button("Send CC Key") {
+                        sendInput { key(175) }
+                        report("Sent CAPTIONS key (175) to TV.", NoticeTone.SUCCESS)
+                    }
+                ),
+                compactCols = 1,
+                wideCols = 2,
+                gapDp = 6,
+                rowGapDp = 6,
+                compactThresholdDp = 350
+            )
+            hero.addView(masterHost)
             host.addView(hero, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                 bottomMargin = px(14)
             })
@@ -191,19 +201,25 @@ internal fun BridgeActivity.captionStylePage() {
             // 2. Subtitle Font Scale Selector
             host.addView(sectionLabel("Subtitle Font Scale (${st.fontScale}×)"),
                 LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
-            val scaleRow = row()
-            listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEachIndexed { idx, sc ->
-                val active = kotlin.math.abs(st.fontScale - sc) < 0.08f
-                scaleRow.addView(button("${sc}×", emphasis = active) {
-                    tvTask({ applyTvCaptionFontScale(sc) }) {
-                        report("Subtitle font scale set to ${sc}×.", NoticeTone.SUCCESS)
-                        loadStyle()
+            val scaleHost = column()
+            adaptiveGrid(
+                parent = scaleHost,
+                views = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).map { sc ->
+                    val active = kotlin.math.abs(st.fontScale - sc) < 0.08f
+                    button("${sc}×", emphasis = active) {
+                        tvTask({ applyTvCaptionFontScale(sc) }) {
+                            report("Subtitle font scale set to ${sc}×.", NoticeTone.SUCCESS)
+                            loadStyle()
+                        }
                     }
-                }, LinearLayout.LayoutParams(0, px(44), 1f).apply {
-                    if (idx > 0) marginStart = px(5)
-                })
-            }
-            host.addView(scaleRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                },
+                compactCols = 3,
+                wideCols = 5,
+                gapDp = 5,
+                rowGapDp = 5,
+                compactThresholdDp = 380
+            )
+            host.addView(scaleHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                 bottomMargin = px(14)
             })
 
@@ -225,7 +241,7 @@ internal fun BridgeActivity.captionStylePage() {
                             report("Applied ${preset.title} subtitles on TV.", NoticeTone.SUCCESS)
                             loadStyle()
                         }
-                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
+                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                 }
                 card.addView(rowView)
                 host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {

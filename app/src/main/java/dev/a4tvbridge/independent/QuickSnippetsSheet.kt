@@ -115,8 +115,8 @@ internal fun BridgeActivity.showQuickSnippetsSheet(onFilledField: ((String) -> U
             bottomMargin = px(8)
         })
 
-        val vaultBtns = row()
-        vaultBtns.addView(button("Beam & Auto-Wipe (15s)", emphasis = true) {
+        val vaultBtns = column()
+        val beamBtn = button("Beam & Auto-Wipe (15s)", emphasis = true) {
             val secret = secretInput.text.toString()
             if (secret.isEmpty()) {
                 secretInput.error = "Enter a password or login string first."
@@ -135,9 +135,8 @@ internal fun BridgeActivity.showQuickSnippetsSheet(onFilledField: ((String) -> U
             }) {
                 report("Typed login into TV · TV clipboard will auto-clear in 15s.", NoticeTone.SUCCESS)
             }
-        }, LinearLayout.LayoutParams(0, px(46), 1.35f).apply { marginEnd = px(6) })
-
-        vaultBtns.addView(button("+ Save to Vault") {
+        }
+        val saveVaultBtn = button("+ Save to Vault") {
             val secret = secretInput.text.toString()
             if (secret.isEmpty()) {
                 secretInput.error = "Enter value to save."
@@ -155,7 +154,8 @@ internal fun BridgeActivity.showQuickSnippetsSheet(onFilledField: ((String) -> U
                 popup.dismiss()
                 showQuickSnippetsSheet(onFilledField)
             }
-        }, LinearLayout.LayoutParams(0, px(46), 1f))
+        }
+        adaptiveGrid(vaultBtns, listOf(beamBtn, saveVaultBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 380)
         vaultCard.addView(vaultBtns)
         body.addView(vaultCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(14)
@@ -171,8 +171,8 @@ internal fun BridgeActivity.showQuickSnippetsSheet(onFilledField: ((String) -> U
                 showAddQuickSnippetDialog(onFilledField)
             }.apply {
                 textSize = 12f
-                minHeight = px(38)
-                minimumHeight = px(38)
+                minHeight = px(44)
+                minimumHeight = px(44)
             })
         }
         body.addView(headerRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -215,8 +215,8 @@ internal fun BridgeActivity.showQuickSnippetsSheet(onFilledField: ((String) -> U
                     setPadding(0, px(4), 0, px(10))
                 })
 
-                val actionRow = row()
-                actionRow.addView(button("Type on TV", emphasis = true) {
+                val actionHost = column()
+                val typeBtn = button("Type on TV", emphasis = true) {
                     val tv = connection
                     if (tv == null) {
                         popup.dismiss()
@@ -236,22 +236,23 @@ internal fun BridgeActivity.showQuickSnippetsSheet(onFilledField: ((String) -> U
                         }
                         report(msg, NoticeTone.SUCCESS)
                     }
-                }, LinearLayout.LayoutParams(0, px(42), 1.3f).apply { marginEnd = px(6) })
-
-                if (onFilledField != null && !item.isSensitive) {
-                    actionRow.addView(button("Insert") {
-                        onFilledField(item.value)
-                        popup.dismiss()
-                    }, LinearLayout.LayoutParams(0, px(42), 0.9f).apply { marginEnd = px(6) })
                 }
-
-                actionRow.addView(button("Delete") {
-                    saveQuickSnippets(loadQuickSnippets().filterNot { it.id == item.id })
-                    popup.dismiss()
-                    showQuickSnippetsSheet(onFilledField)
-                }, LinearLayout.LayoutParams(0, px(42), 0.8f))
-
-                card.addView(actionRow)
+                val snippetBtns = buildList {
+                    add(typeBtn)
+                    if (onFilledField != null && !item.isSensitive) {
+                        add(button("Insert") {
+                            onFilledField(item.value)
+                            popup.dismiss()
+                        })
+                    }
+                    add(button("Delete") {
+                        saveQuickSnippets(loadQuickSnippets().filterNot { it.id == item.id })
+                        popup.dismiss()
+                        showQuickSnippetsSheet(onFilledField)
+                    })
+                }
+                adaptiveGrid(actionHost, snippetBtns, compactCols = 1, wideCols = snippetBtns.size, gapDp = 6, rowGapDp = 6, compactThresholdDp = 380)
+                card.addView(actionHost)
                 body.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                     bottomMargin = px(8)
                 })
@@ -259,7 +260,7 @@ internal fun BridgeActivity.showQuickSnippetsSheet(onFilledField: ((String) -> U
         }
 
         attachSheetBody(frame, body)
-        frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply {
+        frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             topMargin = px(6)
         })
     }
@@ -289,15 +290,15 @@ private fun BridgeActivity.showAddQuickSnippetDialog(onFilledField: ((String) ->
         body.addView(labelField, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
         body.addView(text("SNIPPET TEXT / LOGIN VALUE", 10, dim, bold = true).apply { setPadding(px(2), 0, 0, px(4)) })
         body.addView(valueField, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
-        body.addView(maskToggle, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(46)).apply { bottomMargin = px(8) })
+        body.addView(maskToggle, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
 
         attachSheetBody(frame, body)
-        val footer = row()
-        footer.addView(button("Cancel") {
+        val footer = column()
+        val cancelBtn = button("Cancel") {
             popup.dismiss()
             showQuickSnippetsSheet(onFilledField)
-        }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(8) })
-        footer.addView(button("Save Snippet", emphasis = true) {
+        }
+        val saveSnippetBtn = button("Save Snippet", emphasis = true) {
             val l = labelField.text.toString().trim()
             val v = valueField.text.toString()
             if (l.isEmpty()) {
@@ -311,7 +312,8 @@ private fun BridgeActivity.showAddQuickSnippetDialog(onFilledField: ((String) ->
             saveQuickSnippets(loadQuickSnippets() + QuickSnippet(label = l, value = v, isSensitive = maskAsSensitive))
             popup.dismiss()
             showQuickSnippetsSheet(onFilledField)
-        }, LinearLayout.LayoutParams(0, px(48), 1.25f))
+        }
+        adaptiveGrid(footer, listOf(cancelBtn, saveSnippetBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 340)
         frame.addView(footer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6) })
     }
 }

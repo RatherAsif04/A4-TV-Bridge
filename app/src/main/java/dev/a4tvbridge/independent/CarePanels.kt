@@ -148,6 +148,15 @@ internal fun BridgeActivity.care() {
         "Freeze selected TV apps with 1 tap & optional 4-digit PIN"
     }
     tiles(content, 1,
+        Tile("System OTA Firmware Blocker & Guard", Mark.SHIELD, "Freeze forced OEM/Google/Fire TV OS firmware updaters before they break launchers") { show(Panel.OTA_BLOCKER) },
+        Tile("Private Listening & BT Latency Tuner", Mark.HEADPHONES, "Tune Bluetooth A2DP offload, independent earbud volume & AudioFlinger buffer delay") { showBluetoothLowLatencySheet() },
+        Tile("Hosts File Inspector & Custom Private DNS", Mark.SHIELD, "Inspect /system/etc/hosts & configure NextDNS or ControlD DNS-over-TLS") { show(Panel.HOSTS_DOH) },
+        Tile("Multi-User & Restricted Guest Profiles", Mark.LOCK, "Create restricted Kids/Guest TV profiles & switch users over ADB") { show(Panel.MULTI_USER) },
+        Tile("RAM ZRAM & Low-Memory Optimizer", Mark.SPEED, "Inspect ZRAM swap pressure & optimize background limits for 1–2 GB RAM TVs") { show(Panel.ZRAM_OPTIMIZER) },
+        Tile("Kodi / SmartTube / Jellyfin Cache Optimizer", Mark.CLEAN, "Prune replaceable poster thumbnails & artwork caches without touching logins") { show(Panel.MEDIA_CACHE_OPT) },
+        Tile("Ethernet & Wi-Fi IP, Gateway & DNS Config", Mark.WIFI, "Inspect live IPv4/subnet/gateway/DNS config and flush TV DNS resolver cache") { show(Panel.NET_IFACE_CONFIG) },
+        Tile("Installed App Permission Matrix", Mark.SHIELD, "See which apps hold Mic, Camera, Location & Storage grants with 1-tap revoke") { show(Panel.PERMISSION_MATRIX) },
+        Tile("Hotel / Travel Wi-Fi Captive Portal Helper", Mark.WIFI, "Open hotel captive portal web sign-in on TV & toggle portal checks") { showCaptivePortalHelperSheet() },
         Tile("Accessibility Service Manager & Auto-Repair", Mark.SHIELD, "Fix Projectivy / Button Mapper turning off & snapshot active accessibility services") { show(Panel.ACCESSIBILITY_MGR) },
         Tile("TV VPN Tunnel Monitor & Kill-Switch Guard", Mark.LOCK, "Verify tun0/wg0 VPN tunnel, live exit IP & enforce Always-On VPN kill-switch") { show(Panel.VPN_MONITOR) },
         Tile("Widevine DRM (L1 / L3) & HDCP 2.2 Inspector", Mark.CHECK, "Verify Widevine L1 & HDCP 2.2 streaming certification for 4K Netflix, Prime & Disney+") { showWidevineDrmInspectorSheet() },
@@ -1258,48 +1267,53 @@ internal fun BridgeActivity.cleanup() {
             animHeader.addView(text("Undoable in Restore", 11, muted))
             animCard.addView(animHeader, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
-            val animRow = row()
-            fun animChip(label: String, active: Boolean, marginStartDp: Int, onPick: () -> Unit) {
-                val chip = button(label) { onPick() }.apply {
-                    textSize = 12f
-                    minHeight = px(48)
-                    minimumHeight = px(48)
-                    setPadding(px(4), px(8), px(4), px(8))
-                    setTextColor(if (active) Color.WHITE else muted)
-                    background = interactiveBackground(
-                        if (active) card(accentPill, 12, outlined = false).apply {
-                            if (dark) setStroke(px(1), accent)
-                        } else card(surfaceElevated, 12, outlined = true),
-                        radius = 12
-                    )
-                }
-                animRow.addView(chip, LinearLayout.LayoutParams(0, px(48), 1f).apply {
-                    if (marginStartDp > 0) marginStart = px(marginStartDp)
-                })
+            val animHost = column()
+            fun animChip(label: String, active: Boolean, onPick: () -> Unit) = button(label) { onPick() }.apply {
+                textSize = 12f
+                minHeight = px(48)
+                minimumHeight = px(48)
+                setPadding(px(6), px(8), px(6), px(8))
+                setTextColor(if (active) Color.WHITE else muted)
+                background = interactiveBackground(
+                    if (active) card(accentPill, 12, outlined = false).apply {
+                        if (dark) setStroke(px(1), accent)
+                    } else card(surfaceElevated, 12, outlined = true),
+                    radius = 12
+                )
             }
-            animChip("1.0x Normal", isNormal, 0) {
-                tvTask({
-                    writeAnimationScales(listOf("1.0", "1.0", "1.0"))
-                    preferences.edit().remove(animBackupKey).apply()
-                }) { report("TV animations reset to 1.0x.", NoticeTone.SUCCESS); scan() }
-            }
-            animChip("0.5x Snappy", isHalf, 8) {
-                tvTask({
-                    if (!preferences.contains(animBackupKey)) {
-                        preferences.edit().putString(animBackupKey, readAnimationScales().joinToString(",")).apply()
+            adaptiveGrid(
+                parent = animHost,
+                views = listOf(
+                    animChip("1.0x Normal", isNormal) {
+                        tvTask({
+                            writeAnimationScales(listOf("1.0", "1.0", "1.0"))
+                            preferences.edit().remove(animBackupKey).apply()
+                        }) { report("TV animations reset to 1.0x.", NoticeTone.SUCCESS); scan() }
+                    },
+                    animChip("0.5x Snappy", isHalf) {
+                        tvTask({
+                            if (!preferences.contains(animBackupKey)) {
+                                preferences.edit().putString(animBackupKey, readAnimationScales().joinToString(",")).apply()
+                            }
+                            writeAnimationScales(listOf("0.5", "0.5", "0.5"))
+                        }) { report("TV animations set to 0.5x.", NoticeTone.SUCCESS); scan() }
+                    },
+                    animChip("0x Instant", isZero) {
+                        tvTask({
+                            if (!preferences.contains(animBackupKey)) {
+                                preferences.edit().putString(animBackupKey, readAnimationScales().joinToString(",")).apply()
+                            }
+                            writeAnimationScales(listOf("0", "0", "0"))
+                        }) { report("TV animations turned off.", NoticeTone.SUCCESS); scan() }
                     }
-                    writeAnimationScales(listOf("0.5", "0.5", "0.5"))
-                }) { report("TV animations set to 0.5x.", NoticeTone.SUCCESS); scan() }
-            }
-            animChip("0x Instant", isZero, 8) {
-                tvTask({
-                    if (!preferences.contains(animBackupKey)) {
-                        preferences.edit().putString(animBackupKey, readAnimationScales().joinToString(",")).apply()
-                    }
-                    writeAnimationScales(listOf("0", "0", "0"))
-                }) { report("TV animations turned off.", NoticeTone.SUCCESS); scan() }
-            }
-            animCard.addView(animRow)
+                ),
+                compactCols = 2,
+                wideCols = 3,
+                gapDp = 8,
+                rowGapDp = 6,
+                compactThresholdDp = 380
+            )
+            animCard.addView(animHost)
             body.addView(animCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
             // 3. SAFETY GUARDS ACTIVE Emerald Card (matches 03-cleanup-tv.png)
@@ -1447,7 +1461,7 @@ internal fun BridgeActivity.cleanup() {
                 updateCounts()
                 renderSelectableRows()
                 body.addView(listContainer)
-                body.addView(primaryBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(54)).apply { topMargin = px(6); bottomMargin = px(12) })
+                body.addView(primaryBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(12) })
             }
 
             if (scanResult.alreadyOffItems.isNotEmpty()) {

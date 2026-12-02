@@ -163,7 +163,7 @@ internal fun BridgeActivity.clockNtpSyncPage() {
                     loadClock()
                 }
             }
-            hero.addView(syncBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)))
+            hero.addView(syncBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
             host.addView(hero, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
             host.addView(sectionLabel("1-Tap Fast NTP Server Presets"),
@@ -205,22 +205,31 @@ internal fun BridgeActivity.clockNtpSyncPage() {
             }
 
             // Custom NTP + Reset Row
-            val footerRow = row().apply {
-                addView(button("Reset Default NTP") {
-                    tvTask({ setTvNtpServer(null) }) {
-                        report("Reset TV NTP server to Android default.", NoticeTone.INFO)
-                        loadClock()
+            val footerHost = column()
+            adaptiveGrid(
+                parent = footerHost,
+                views = listOf(
+                    button("Reset Default NTP") {
+                        tvTask({ setTvNtpServer(null) }) {
+                            report("Reset TV NTP server to Android default.", NoticeTone.INFO)
+                            loadClock()
+                        }
+                    },
+                    button("TV Date Settings") {
+                        tvTask({
+                            command("am start --user 0 -a android.settings.DATE_SETTINGS 2>/dev/null || true")
+                        }) {
+                            report("Opened Date & Time Settings on TV.", NoticeTone.INFO)
+                        }
                     }
-                }, LinearLayout.LayoutParams(0, px(46), 1f))
-                addView(button("TV Date Settings") {
-                    tvTask({
-                        command("am start --user 0 -a android.settings.DATE_SETTINGS 2>/dev/null || true")
-                    }) {
-                        report("Opened Date & Time Settings on TV.", NoticeTone.INFO)
-                    }
-                }, LinearLayout.LayoutParams(0, px(46), 1f).apply { marginStart = px(8) })
-            }
-            host.addView(footerRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4) })
+                ),
+                compactCols = 1,
+                wideCols = 2,
+                gapDp = 8,
+                rowGapDp = 8,
+                compactThresholdDp = 360
+            )
+            host.addView(footerHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4) })
         }
     }
 

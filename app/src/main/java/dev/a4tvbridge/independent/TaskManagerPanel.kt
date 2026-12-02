@@ -185,41 +185,43 @@ internal fun BridgeActivity.taskManagerPage() {
                 muted
             ).apply { setPadding(0, px(4), 0, px(10)) })
 
-            val heroActions = row()
-            heroActions.addView(button("Kill Background Processes", emphasis = true) {
+            val heroActions = column()
+            val killBgBtn = button("Kill Background Processes", emphasis = true) {
                 tvTask({
                     command("am kill-all 2>/dev/null || true; pm trim-caches 512M 2>/dev/null || true")
                 }) {
                     report("Trimmed background TV processes & caches.", NoticeTone.SUCCESS)
                     loadProcesses()
                 }
-            }, LinearLayout.LayoutParams(0, px(46), 1.3f).apply { marginEnd = px(6) })
-            heroActions.addView(button("Refresh") { loadProcesses() }, LinearLayout.LayoutParams(0, px(46), 0.7f))
+            }
+            val refreshProcBtn = button("Refresh") { loadProcesses() }
+            adaptiveGrid(heroActions, listOf(killBgBtn, refreshProcBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 360)
             hero.addView(heroActions)
             host.addView(hero, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                 bottomMargin = px(12)
             })
 
             // 2. Sort & Filter Strip
-            val filterBar = row().apply {
+            val filterBar = column().apply {
                 setPadding(px(4), px(4), px(4), px(4))
                 background = card(field, 14, outlined = true)
             }
             val modes = listOf("By CPU %", "By RAM (MB)", "User Apps (${snap.processes.count { it.isUserApp }})")
-            modes.forEachIndexed { idx, label ->
+            val filterBtns = modes.mapIndexed { idx, label ->
                 val active = sortMode == idx
-                val btn = textButton(label) {
+                textButton(label) {
                     sortMode = idx
                     loadProcesses()
                 }.apply {
                     textSize = 12f
-                    minHeight = px(36)
-                    minimumHeight = px(36)
+                    minHeight = px(40)
+                    minimumHeight = px(40)
+                    setPadding(px(6), px(6), px(6), px(6))
                     background = if (active) card(accentPill, 10, outlined = false) else null
                     setTextColor(if (active) Color.WHITE else dim)
                 }
-                filterBar.addView(btn, LinearLayout.LayoutParams(0, px(36), 1f))
             }
+            adaptiveGrid(filterBar, filterBtns, compactCols = 1, wideCols = 3, gapDp = 6, rowGapDp = 6, compactThresholdDp = 360)
             host.addView(filterBar, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                 bottomMargin = px(10)
             })
@@ -263,8 +265,8 @@ internal fun BridgeActivity.taskManagerPage() {
                 })
 
                 val protectedPkg = isCoreProtectedPackage(proc.packageName)
-                val btnRow = row()
-                btnRow.addView(button(if (protectedPkg) "Protected Core" else "Force Stop", emphasis = !protectedPkg) {
+                val btnRow = column()
+                val forceBtn = button(if (protectedPkg) "Protected Core" else "Force Stop", emphasis = !protectedPkg) {
                     if (protectedPkg) {
                         report("${displayName(proc.packageName)} is a protected Android TV core process.", NoticeTone.INFO)
                         return@button
@@ -273,16 +275,16 @@ internal fun BridgeActivity.taskManagerPage() {
                         report("Force-stopped ${displayName(proc.packageName)}.", NoticeTone.SUCCESS)
                         loadProcesses()
                     }
-                }, LinearLayout.LayoutParams(0, px(42), 1f).apply { marginEnd = px(6) })
-
-                btnRow.addView(button("Clear Cache") {
+                }
+                val clearCacheBtn = button("Clear Cache") {
                     tvTask({
                         val safePkg = packageId(proc.packageName)
                         command("pm clear --cache-only $safePkg 2>/dev/null || rm -rf /sdcard/Android/data/$safePkg/cache/* 2>/dev/null || true")
                     }) {
                         report("Cleared cache for ${displayName(proc.packageName)}.", NoticeTone.SUCCESS)
                     }
-                }, LinearLayout.LayoutParams(0, px(42), 1f))
+                }
+                adaptiveGrid(btnRow, listOf(forceBtn, clearCacheBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 340)
                 itemCard.addView(btnRow)
 
                 host.addView(itemCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {

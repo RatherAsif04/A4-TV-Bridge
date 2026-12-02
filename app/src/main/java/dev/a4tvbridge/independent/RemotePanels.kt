@@ -194,7 +194,7 @@ internal fun BridgeActivity.remote() {
     val headerBox = row().apply {
         gravity = Gravity.CENTER_VERTICAL
         addView(titleCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
-        addView(hwVolChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
+        addView(hwVolChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
     }
     content.addView(headerBox, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
@@ -235,10 +235,10 @@ internal fun BridgeActivity.remote() {
         minimumHeight = px(36)
         setTextColor(accent)
     }
-    modes.addView(dpadModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.MATCH, 1f))
-    modes.addView(touchModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.MATCH, 1f))
-    modes.addView(mouseModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.MATCH, 1.1f))
-    val modesLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, px(currentMetrics.modeBarHeightDp)).apply {
+    modes.addView(dpadModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+    modes.addView(touchModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+    modes.addView(mouseModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.1f))
+    val modesLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(currentMetrics.sectionGapDp)
     }
     content.addView(modes, modesLp)
@@ -354,9 +354,11 @@ internal fun BridgeActivity.remote() {
             setTextColor(ink)
         }
         navButtons += navBtn
-        navRow.addView(navBtn, LinearLayout.LayoutParams(0, px(currentMetrics.navHeightDp), 1f).apply {
+        navRow.addView(navBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
             if (idx > 0) marginStart = px(8)
         })
+        navBtn.minHeight = px(currentMetrics.navHeightDp)
+        navBtn.minimumHeight = px(currentMetrics.navHeightDp)
     }
     val navRowLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(currentMetrics.sectionGapDp)
@@ -392,13 +394,15 @@ internal fun BridgeActivity.remote() {
                 val b = button(lbl, desc) { sendRemoteKey(code) }.apply {
                     background = interactiveBackground(keyBg, focusFill = if (hi) accentPill else tint, radius = 12)
                     setTextColor(if (hi) Color.WHITE else ink)
-                    textSize = if (lbl.length == 1) 19f else 12f
-                    setPadding(px(2), 0, px(2), 0)
+                    textSize = if (lbl.length == 1) 18f else if (resources.configuration.screenWidthDp < 360) 11f else 12f
+                    isSingleLine = true
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(px(2), px(2), px(2), px(2))
                     minHeight = px(currentMetrics.splitBtnHeightDp)
                     minimumHeight = px(currentMetrics.splitBtnHeightDp)
                 }
                 splitButtons += b
-                btnRow.addView(b, LinearLayout.LayoutParams(0, px(currentMetrics.splitBtnHeightDp), 1f).apply {
+                btnRow.addView(b, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
                     if (i > 0) marginStart = px(6)
                 })
             }
@@ -474,14 +478,17 @@ internal fun BridgeActivity.remote() {
     }.apply {
         minHeight = px(48)
         minimumHeight = px(48)
-        setPadding(px(18), 0, px(18), 0)
+        setPadding(px(18), px(8), px(18), px(8))
     }
-    inputRow.addView(textField, LinearLayout.LayoutParams(0, px(48), 1f))
-    inputRow.addView(sendBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)).apply { marginStart = px(8) })
+    inputRow.addView(textField.apply {
+        minHeight = px(48)
+        minimumHeight = px(48)
+    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+    inputRow.addView(sendBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(8) })
     textCard.addView(inputRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
-    // Compact 4-action quick strip: Paste Clip | Pull TV | Voice | HDMI
-    val remoteToolsRow = row()
+    // Adaptive quick strip: Paste Clip | Pull TV | Voice | Snippets | Scan TV | HDMI
+    val remoteToolsRow = column()
     fun remoteToolPill(
         label: String,
         desc: String,
@@ -490,11 +497,9 @@ internal fun BridgeActivity.remote() {
         onClick: () -> Unit
     ): android.widget.TextView = text(label, 11, accentTint, bold = true).apply {
         gravity = Gravity.CENTER
-        isSingleLine = true
-        ellipsize = android.text.TextUtils.TruncateAt.END
-        minHeight = px(38)
-        minimumHeight = px(38)
-        setPadding(px(4), px(4), px(4), px(4))
+        minHeight = px(44)
+        minimumHeight = px(44)
+        setPadding(px(4), px(6), px(4), px(6))
         background = interactiveBackground(card(surfaceElevated, 10, outlined = true), radius = 10)
         isClickable = true
         isFocusable = true
@@ -549,11 +554,15 @@ internal fun BridgeActivity.remote() {
     val hdmiPill = remoteToolPill("HDMI", "Switch TV HDMI input", green) {
         showHdmiInputSwitcherSheet()
     }
-    listOf(pasteClipPill, pullClipPill, voicePill, snippetsPill, scanTvPill, hdmiPill).forEachIndexed { idx, pill ->
-        remoteToolsRow.addView(pill, LinearLayout.LayoutParams(0, px(38), 1f).apply {
-            if (idx > 0) marginStart = px(5)
-        })
-    }
+    adaptiveGrid(
+        parent = remoteToolsRow,
+        views = listOf(pasteClipPill, pullClipPill, voicePill, snippetsPill, scanTvPill, hdmiPill),
+        compactCols = 3,
+        wideCols = 6,
+        gapDp = 5,
+        rowGapDp = 5,
+        compactThresholdDp = 480
+    )
     val remoteToolsLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         topMargin = px(8)
     }
@@ -575,7 +584,12 @@ internal fun BridgeActivity.remote() {
         titleView.textSize = m.titleSizeSp.toFloat()
         subtitleView.textSize = m.subtitleSizeSp.toFloat()
         subtitleView.setPadding(0, 0, 0, px(m.headerBottomDp))
-        modesLp.height = px(m.modeBarHeightDp)
+        val modeBtnMinH = px((m.modeBarHeightDp - 8).coerceAtLeast(36))
+        listOf(dpadModeBtn, touchModeBtn, mouseModeBtn).forEach {
+            it.minHeight = modeBtnMinH
+            it.minimumHeight = modeBtnMinH
+        }
+        modesLp.height = BridgeActivity.WRAP
         modesLp.bottomMargin = px(m.sectionGapDp)
         modes.layoutParams = modesLp
 
@@ -592,9 +606,8 @@ internal fun BridgeActivity.remote() {
         navRowLp.bottomMargin = px(m.sectionGapDp)
         navRow.layoutParams = navRowLp
         navButtons.forEach { btn ->
-            val lp = btn.layoutParams as LinearLayout.LayoutParams
-            lp.height = px(m.navHeightDp)
-            btn.layoutParams = lp
+            btn.minHeight = px(m.navHeightDp)
+            btn.minimumHeight = px(m.navHeightDp)
         }
 
         val sPad = px(m.splitCardPadDp)
@@ -603,9 +616,6 @@ internal fun BridgeActivity.remote() {
         splitButtons.forEach { btn ->
             btn.minHeight = px(m.splitBtnHeightDp)
             btn.minimumHeight = px(m.splitBtnHeightDp)
-            val lp = btn.layoutParams as LinearLayout.LayoutParams
-            lp.height = px(m.splitBtnHeightDp)
-            btn.layoutParams = lp
         }
         controlPairLp.bottomMargin = px(m.sectionGapDp)
         controlPair.layoutParams = controlPairLp
@@ -695,7 +705,7 @@ internal fun BridgeActivity.remote() {
             contentDescription = desc
             setOnClickListener { sendRemoteKey(keyCode) }
         }
-        trackStrip.addView(btn, LinearLayout.LayoutParams(0, px(44), 1f).apply {
+        trackStrip.addView(btn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
             if (idx > 0) marginStart = px(7)
         })
     }
@@ -705,7 +715,7 @@ internal fun BridgeActivity.remote() {
     })
 
     // Extra Modes Strip: Virtual Gamepad | Channels 0–9 | PiP Window
-    val extraModesStrip = row()
+    val extraModesStrip = column()
     fun extraModeBtn(
         label: String,
         desc: String,
@@ -753,11 +763,15 @@ internal fun BridgeActivity.remote() {
     val intercomBtn = extraModeBtn("TV Note", "Flash Clock HUD or Send Family Intercom Banner to TV Screen", rose) {
         showTvHudAndIntercomSheet()
     }
-    listOf(mouseBtn, gamepadBtn, channelsBtn, pipBtn, familyBtn, intercomBtn).forEachIndexed { idx, btn ->
-        extraModesStrip.addView(btn, LinearLayout.LayoutParams(0, px(42), 1f).apply {
-            if (idx > 0) marginStart = px(5)
-        })
-    }
+    adaptiveGrid(
+        parent = extraModesStrip,
+        views = listOf(mouseBtn, gamepadBtn, channelsBtn, pipBtn, familyBtn, intercomBtn),
+        compactCols = 3,
+        wideCols = 6,
+        gapDp = 5,
+        rowGapDp = 5,
+        compactThresholdDp = 480
+    )
     content.addView(extraModesStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(10)
     })
@@ -931,7 +945,7 @@ private fun BridgeActivity.showManageRemotePinsSheet(tv: TvConnection) {
         footer.addView(button("Done", emphasis = true) {
             popup.dismiss()
             refresh()
-        }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)))
+        }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
         frame.addView(footer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
 
         listHost.addView(text("Loading installed TV apps…", 13, muted).apply {
@@ -953,7 +967,7 @@ private fun BridgeActivity.showManageRemotePinsSheet(tv: TvConnection) {
 
 private data class RemoteKey(val mark: Mark?, val name: String, val code: Int, val label: String = "")
 
-private fun BridgeActivity.keyLayout(index: Int) = LinearLayout.LayoutParams(0, px(48), 1f).apply {
+private fun BridgeActivity.keyLayout(index: Int) = LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
     if (index > 0) marginStart = px(7)
 }
 
@@ -1028,9 +1042,109 @@ internal fun BridgeActivity.mirror() {
     }
     screen.background = card(0xFF0D1219.toInt(), 18, outlined = true)
     screen.clipToOutline = true
-    val usableWidth = (resources.configuration.screenWidthDp - 40).coerceAtMost(600)
-    content.addView(screen, LinearLayout.LayoutParams(BridgeActivity.MATCH, px((usableWidth * 9 / 16).coerceAtLeast(160))).apply {
-        bottomMargin = px(12)
+    content.addView(screen, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(8)
+    })
+
+    // Screen Mirror Magnifier (1x / 2x / 3x) & Pixel Color / (X, Y) Coordinate Inspector
+    val inspectReadout = text("Tap frame when Inspect Pixel is on to read (X, Y) & #RRGGBB", 11, muted).apply {
+        typeface = monoTypeface
+        setPadding(0, px(4), 0, 0)
+    }
+    val colorSwatch = View(this).apply {
+        background = rounded(0xFF0F172A.toInt(), 6)
+        visibility = View.GONE
+    }
+    val copyPixelBtn = textButton("Copy") {
+        val sampleText = inspectReadout.text.toString()
+        val cb = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cb.setPrimaryClip(android.content.ClipData.newPlainText("TV Pixel Sample", sampleText))
+        report("Copied pixel coordinates & color: $sampleText", NoticeTone.SUCCESS)
+    }.apply {
+        textSize = 11f
+        minHeight = px(36)
+        minimumHeight = px(36)
+        visibility = View.GONE
+    }
+    screen.onPixelSampled = { sample ->
+        colorSwatch.visibility = View.VISIBLE
+        copyPixelBtn.visibility = View.VISIBLE
+        colorSwatch.background = card(sample.argb, 6, outlined = true)
+        inspectReadout.text = "TV (${sample.x}, ${sample.y}) · ${sample.hexRgb} · Luma ${sample.lumaPct}%"
+    }
+
+    val magCard = outlinedCard(field, radius = 16, stroke = 1).apply {
+        setPadding(px(12), px(10), px(12), px(10))
+    }
+    val magTop = row().apply { gravity = Gravity.CENTER_VERTICAL }
+    val zoomPills = mutableListOf<android.widget.Button>()
+    fun syncZoomPills(activeZoom: Float) {
+        val factors = listOf(1f, 2f, 3f)
+        zoomPills.forEachIndexed { idx, btn ->
+            val on = kotlin.math.abs(factors[idx] - activeZoom) < 0.1f
+            btn.background = interactiveBackground(
+                if (on) card(accentStrong, 10, outlined = false) else card(surfaceElevated, 10, outlined = true),
+                radius = 10
+            )
+            btn.setTextColor(if (on) onAccent else ink)
+        }
+    }
+    listOf(1f to "1×", 2f to "2×", 3f to "3×").forEachIndexed { idx, (factor, lbl) ->
+        val zBtn = button(lbl, "Zoom mirror $lbl") {
+            screen.setZoomFactor(factor)
+            syncZoomPills(factor)
+        }.apply {
+            textSize = 12f
+            minHeight = px(38)
+            minimumHeight = px(38)
+            setPadding(px(8), px(4), px(8), px(4))
+        }
+        zoomPills += zBtn
+        magTop.addView(zBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.72f).apply {
+            if (idx > 0) marginStart = px(5)
+        })
+    }
+    lateinit var inspectBtn: android.widget.Button
+    fun syncInspectBtn() {
+        val on = screen.inspectMode
+        inspectBtn.text = if (on) "Inspect: ON" else "Inspect Pixel"
+        inspectBtn.background = interactiveBackground(
+            if (on) card(tint, 10, outlined = false).apply { setStroke(px(1), accent) }
+            else card(surfaceElevated, 10, outlined = true),
+            radius = 10
+        )
+        inspectBtn.setTextColor(if (on) accent else ink)
+    }
+    inspectBtn = button("Inspect Pixel", "Toggle pixel color and coordinate inspector") {
+        screen.inspectMode = !screen.inspectMode
+        syncInspectBtn()
+        report(
+            if (screen.inspectMode) "Pixel Inspector ON — tap or drag on the preview to read (X, Y) & #RRGGBB."
+            else "Touch Control mode restored.",
+            NoticeTone.INFO
+        )
+    }.apply {
+        textSize = 12f
+        minHeight = px(38)
+        minimumHeight = px(38)
+        setPadding(px(8), px(4), px(8), px(4))
+    }
+    magTop.addView(inspectBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.45f).apply {
+        marginStart = px(6)
+    })
+    syncZoomPills(1f)
+    syncInspectBtn()
+    magCard.addView(magTop)
+    val readoutRow = row().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, px(4), 0, 0)
+        addView(colorSwatch, LinearLayout.LayoutParams(px(18), px(18)).apply { marginEnd = px(8) })
+        addView(inspectReadout, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        addView(copyPixelBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+    }
+    magCard.addView(readoutRow)
+    content.addView(magCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(10)
     })
 
     // Styled Capture Action Pills (matching Remote screen)
@@ -1071,8 +1185,8 @@ internal fun BridgeActivity.mirror() {
         onHold = ::openScreenRecordSettings,
         action = ::handleScreenRecordTap
     )
-    captureRow.addView(shotPill, LinearLayout.LayoutParams(0, px(48), 1f))
-    captureRow.addView(recPill, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(10) })
+    captureRow.addView(shotPill, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+    captureRow.addView(recPill, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(10) })
     val updateMirrorRecordPill: (ScreenRecordSnapshot) -> Unit = { snap ->
         when (snap.phase) {
             ScreenRecordPhase.RECORDING -> {
@@ -1254,21 +1368,90 @@ private class RemotePad(
     }
 }
 
+internal data class MirrorPixelSample(
+    val x: Int,
+    val y: Int,
+    val argb: Int,
+    val hexRgb: String,
+    val lumaPct: Int
+)
+
+internal fun sampleBitmapPixelHexAndCoords(bitmap: Bitmap, normX: Float, normY: Float): MirrorPixelSample {
+    val pxX = (normX.coerceIn(0f, 1f) * (bitmap.width - 1).coerceAtLeast(0)).roundToInt()
+        .coerceIn(0, (bitmap.width - 1).coerceAtLeast(0))
+    val pxY = (normY.coerceIn(0f, 1f) * (bitmap.height - 1).coerceAtLeast(0)).roundToInt()
+        .coerceIn(0, (bitmap.height - 1).coerceAtLeast(0))
+    val argb = bitmap.getPixel(pxX, pxY)
+    val r = Color.red(argb)
+    val g = Color.green(argb)
+    val b = Color.blue(argb)
+    val hex = String.format(java.util.Locale.US, "#%02X%02X%02X", r, g, b)
+    val lumaPct = (((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0) * 100.0).roundToInt().coerceIn(0, 100)
+    return MirrorPixelSample(pxX, pxY, argb, hex, lumaPct)
+}
+
 private class TouchPreview(
     private val activity: BridgeActivity,
     val send: (Pair<Int, Int>, Pair<Int, Int>, Long) -> Unit
 ) : View(activity) {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val reticlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val region = RectF()
+    private val srcRect = android.graphics.Rect()
     private var start: Pair<Int, Int>? = null
     private var startTime = 0L
+    private var zoomFactor = 1f
+    private var panX = 0.5f
+    private var panY = 0.5f
+    private var lastTouchX = 0f
+    private var lastTouchY = 0f
+    private var pointerDownX = 0f
+    private var pointerDownY = 0f
+    private var lastInspectNormX: Float? = null
+    private var lastInspectNormY: Float? = null
+    var inspectMode = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+    var onPixelSampled: ((MirrorPixelSample) -> Unit)? = null
     var frame: Bitmap? = null
-        set(value) { field = value; invalidate() }
+        set(value) {
+            field = value
+            invalidate()
+        }
 
     init {
         setBackgroundColor(0xFF0D1219.toInt())
         contentDescription = "Live TV preview"
         isClickable = true
+    }
+
+    fun setZoomFactor(factor: Float) {
+        zoomFactor = factor.coerceIn(1f, 4f)
+        if (zoomFactor <= 1.01f) {
+            panX = 0.5f
+            panY = 0.5f
+        }
+        invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val availW = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(activity.px(220))
+        val img = frame
+        val aspect = if (img != null && img.width > 0 && img.height > 0) {
+            (img.height.toFloat() / img.width.toFloat()).coerceIn(0.45f, 1.25f)
+        } else {
+            9f / 16f
+        }
+        val targetH = (availW * aspect).roundToInt().coerceIn(activity.px(160), activity.px(380))
+        val w = resolveSize(availW, widthMeasureSpec)
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.getSize(heightMeasureSpec)
+        } else {
+            resolveSize(targetH, heightMeasureSpec)
+        }
+        setMeasuredDimension(w, h)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -1285,14 +1468,56 @@ private class TouchPreview(
         val left = (width - image.width * ratio) / 2f
         val top = (height - image.height * ratio) / 2f
         region.set(left, top, width - left, height - top)
-        canvas.drawBitmap(image, null, region, paint)
+
+        val cropW = (image.width / zoomFactor).roundToInt().coerceIn(1, image.width)
+        val cropH = (image.height / zoomFactor).roundToInt().coerceIn(1, image.height)
+        val minCx = cropW / 2f
+        val maxCx = (image.width - cropW / 2f).coerceAtLeast(minCx)
+        val minCy = cropH / 2f
+        val maxCy = (image.height - cropH / 2f).coerceAtLeast(minCy)
+        val cx = (panX * image.width).coerceIn(minCx, maxCx)
+        val cy = (panY * image.height).coerceIn(minCy, maxCy)
+        val sLeft = (cx - cropW / 2f).roundToInt().coerceIn(0, (image.width - cropW).coerceAtLeast(0))
+        val sTop = (cy - cropH / 2f).roundToInt().coerceIn(0, (image.height - cropH).coerceAtLeast(0))
+        srcRect.set(sLeft, sTop, sLeft + cropW, sTop + cropH)
+
+        canvas.drawBitmap(image, srcRect, region, paint)
+
+        val ix = lastInspectNormX
+        val iy = lastInspectNormY
+        if (inspectMode && ix != null && iy != null) {
+            val drawX = region.left + ((ix * image.width - srcRect.left) / srcRect.width().coerceAtLeast(1)) * region.width()
+            val drawY = region.top + ((iy * image.height - srcRect.top) / srcRect.height().coerceAtLeast(1)) * region.height()
+            if (region.contains(drawX, drawY)) {
+                reticlePaint.style = Paint.Style.STROKE
+                reticlePaint.strokeWidth = activity.px(2).toFloat()
+                reticlePaint.color = Color.WHITE
+                canvas.drawCircle(drawX, drawY, activity.px(12).toFloat(), reticlePaint)
+                reticlePaint.color = activity.accentBright
+                canvas.drawCircle(drawX, drawY, activity.px(6).toFloat(), reticlePaint)
+            }
+        }
+    }
+
+    private fun normalizedInImage(x: Float, y: Float, contained: Boolean): Pair<Float, Float>? {
+        val image = frame ?: return null
+        if (region.isEmpty || (contained && !region.contains(x, y))) return null
+        val uView = ((x - region.left) / region.width()).coerceIn(0f, 1f)
+        val vView = ((y - region.top) / region.height()).coerceIn(0f, 1f)
+        val activeSrcW = (image.width / zoomFactor).coerceIn(1f, image.width.toFloat())
+        val activeSrcH = (image.height / zoomFactor).coerceIn(1f, image.height.toFloat())
+        val cx = (panX * image.width).coerceIn(activeSrcW / 2f, image.width - activeSrcW / 2f)
+        val cy = (panY * image.height).coerceIn(activeSrcH / 2f, image.height - activeSrcH / 2f)
+        val imgX = (cx - activeSrcW / 2f + uView * activeSrcW).coerceIn(0f, (image.width - 1).coerceAtLeast(0).toFloat())
+        val imgY = (cy - activeSrcH / 2f + vView * activeSrcH).coerceIn(0f, (image.height - 1).coerceAtLeast(0).toFloat())
+        return (imgX / image.width.coerceAtLeast(1)) to (imgY / image.height.coerceAtLeast(1))
     }
 
     private fun coordinates(x: Float, y: Float, contained: Boolean): Pair<Int, Int>? {
         val image = frame ?: return null
-        if (region.isEmpty || (contained && !region.contains(x, y))) return null
-        return (image.width * (x - region.left) / region.width()).toInt().coerceIn(0, image.width - 1) to
-            (image.height * (y - region.top) / region.height()).toInt().coerceIn(0, image.height - 1)
+        val norm = normalizedInImage(x, y, contained) ?: return null
+        return (norm.first * image.width).toInt().coerceIn(0, image.width - 1) to
+            (norm.second * image.height).toInt().coerceIn(0, image.height - 1)
     }
 
     override fun performClick(): Boolean {
@@ -1301,18 +1526,55 @@ private class TouchPreview(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        val image = frame
+        if (inspectMode && image != null) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    parent.requestDisallowInterceptTouchEvent(true)
+                    val norm = normalizedInImage(event.x, event.y, contained = true) ?: return true
+                    lastInspectNormX = norm.first
+                    lastInspectNormY = norm.second
+                    onPixelSampled?.invoke(sampleBitmapPixelHexAndCoords(image, norm.first, norm.second))
+                    invalidate()
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    parent.requestDisallowInterceptTouchEvent(false)
+                    performClick()
+                }
+            }
+            return true
+        }
+
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 start = coordinates(event.x, event.y, contained = true)
                 if (start == null) return false
                 startTime = event.eventTime
+                lastTouchX = event.x
+                lastTouchY = event.y
+                pointerDownX = event.x
+                pointerDownY = event.y
                 parent.requestDisallowInterceptTouchEvent(true)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (zoomFactor > 1.05f && !region.isEmpty) {
+                    val dx = (event.x - lastTouchX) / region.width()
+                    val dy = (event.y - lastTouchY) / region.height()
+                    panX = (panX - dx / zoomFactor).coerceIn(0f, 1f)
+                    panY = (panY - dy / zoomFactor).coerceIn(0f, 1f)
+                    lastTouchX = event.x
+                    lastTouchY = event.y
+                    invalidate()
+                }
             }
             MotionEvent.ACTION_UP -> {
                 parent.requestDisallowInterceptTouchEvent(false)
+                val movedPx = kotlin.math.hypot((event.x - pointerDownX).toDouble(), (event.y - pointerDownY).toDouble())
                 val a = start ?: return false
                 val b = coordinates(event.x, event.y, contained = false) ?: return false
-                send(a, b, event.eventTime - startTime)
+                if (zoomFactor <= 1.05f || movedPx < activity.px(12)) {
+                    send(a, b, event.eventTime - startTime)
+                }
                 start = null
                 performClick()
             }

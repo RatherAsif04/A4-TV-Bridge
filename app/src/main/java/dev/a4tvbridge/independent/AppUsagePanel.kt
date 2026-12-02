@@ -56,7 +56,7 @@ internal fun BridgeActivity.appUsagePage() {
         background = card(field, 14, outlined = true)
         setPadding(px(4), px(4), px(4), px(4))
     }
-    content.addView(windowTabs, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { bottomMargin = px(10) })
+    content.addView(windowTabs, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
     // Filter chip strip: Installed Apps vs All Apps
     val filterRow = row()
@@ -78,8 +78,8 @@ internal fun BridgeActivity.appUsagePage() {
         isFocusable = true
         contentDescription = "Show all TV apps including system apps"
     }
-    filterRow.addView(installedChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)).apply { marginEnd = px(8) })
-    filterRow.addView(allChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
+    filterRow.addView(installedChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(8) })
+    filterRow.addView(allChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
     content.addView(filterRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
     val dashboardBody = column()
@@ -183,16 +183,16 @@ internal fun BridgeActivity.appUsagePage() {
                     userAppsOnly = false
                     selectedPkg = null
                     renderDashboard()
-                }, LinearLayout.LayoutParams(0, px(48), 1f))
+                }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
             } else {
                 val nextWin = if (selectedWindow == UsageWindow.MONTHLY) UsageWindow.WEEKLY else UsageWindow.MONTHLY
                 btnRow.addView(button("Try ${nextWin.label}", emphasis = true) {
                     loadUsage(nextWin)
-                }, LinearLayout.LayoutParams(0, px(48), 1f))
+                }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
             }
             btnRow.addView(button("Refresh") {
                 loadUsage(selectedWindow)
-            }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(10) })
+            }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(10) })
             emptyCard.addView(btnRow)
             dashboardBody.addView(emptyCard)
         } else {
@@ -295,9 +295,9 @@ internal fun BridgeActivity.appUsagePage() {
                         }
                     }
                 }
-                modeTabs.addView(tab, LinearLayout.LayoutParams(0, px(36), 1f))
+                modeTabs.addView(tab, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
             }
-            chartCard.addView(modeTabs, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(42)).apply { bottomMargin = px(12) })
+            chartCard.addView(modeTabs, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
             // Build Donut & Ranked Bar datasets
             val topSix = sortedForMode.take(6)
@@ -410,7 +410,7 @@ internal fun BridgeActivity.appUsagePage() {
                         }
                     }
                 }
-                box.addView(openBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
+                box.addView(openBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                 inspectorHost.addView(box, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(10) })
             }
 

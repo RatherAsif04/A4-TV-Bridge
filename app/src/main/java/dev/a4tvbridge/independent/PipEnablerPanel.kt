@@ -103,29 +103,23 @@ internal fun BridgeActivity.pipEnablerPage() {
                 setLineSpacing(px(2).toFloat(), 1f)
             })
 
-            val actionRow = row().apply {
-                addView(
-                    button("Enter PiP Mode Now", emphasis = true) {
-                        tvTask({ triggerPictureInPictureOnTv() }) {
-                            report("Sent Picture-in-Picture (KEYCODE_WINDOW) to TV.", NoticeTone.SUCCESS)
-                        }
-                    },
-                    LinearLayout.LayoutParams(0, px(48), 1.15f)
-                )
-                addView(
-                    button("Allow All Media Apps") {
-                        tvTask({
-                            for (a in apps) {
-                                runCatching { setAppPipAllowed(a.packageName, true) }
-                            }
-                        }) {
-                            report("Enabled Picture-in-Picture for ${apps.size} TV media app(s).", NoticeTone.SUCCESS)
-                            loadPipApps()
-                        }
-                    },
-                    LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(8) }
-                )
+            val actionRow = column()
+            val enterPipBtn = button("Enter PiP Mode Now", emphasis = true) {
+                tvTask({ triggerPictureInPictureOnTv() }) {
+                    report("Sent Picture-in-Picture (KEYCODE_WINDOW) to TV.", NoticeTone.SUCCESS)
+                }
             }
+            val allowAllBtn = button("Allow All Media Apps") {
+                tvTask({
+                    for (a in apps) {
+                        runCatching { setAppPipAllowed(a.packageName, true) }
+                    }
+                }) {
+                    report("Enabled Picture-in-Picture for ${apps.size} TV media app(s).", NoticeTone.SUCCESS)
+                    loadPipApps()
+                }
+            }
+            adaptiveGrid(actionRow, listOf(enterPipBtn, allowAllBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 380)
             hero.addView(actionRow)
             host.addView(hero, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
@@ -178,9 +172,9 @@ internal fun BridgeActivity.pipEnablerPage() {
                         radius = 9
                     )
                     gravity = Gravity.CENTER
-                    minHeight = px(38)
-                    minimumHeight = px(38)
-                    setPadding(px(10), px(4), px(10), px(4))
+                    minHeight = px(44)
+                    minimumHeight = px(44)
+                    setPadding(px(10), px(6), px(10), px(6))
                     isClickable = true
                     isFocusable = true
                     setOnClickListener {
@@ -195,7 +189,7 @@ internal fun BridgeActivity.pipEnablerPage() {
                         }
                     }
                 }
-                r.addView(toggleBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(38)))
+                r.addView(toggleBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                 host.addView(r, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
             }
         }

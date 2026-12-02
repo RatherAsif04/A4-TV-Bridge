@@ -47,7 +47,7 @@ internal fun BridgeActivity.dashboard() {
             contentDescription = getString(R.string.app_name)
         }, LinearLayout.LayoutParams(px(88), px(88)).apply { marginStart = px(8) })
         content.addView(welcome, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
-        content.addView(connectButton(), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(54)).apply { bottomMargin = px(14) })
+        content.addView(connectButton(), LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
         // 1-Tap Quick Reconnect for Saved TVs
         val savedTvs = TvDirectory(this).saved()
@@ -99,7 +99,7 @@ internal fun BridgeActivity.dashboard() {
                     contentDescription = "Wake ${saved.model} via Wake-on-LAN"
                     setOnClickListener { wakeSavedTv(saved) }
                 }
-                savedRow.addView(wakeBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)).apply { marginEnd = px(6) })
+                savedRow.addView(wakeBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
                 savedRow.addView(text("Connect", 12, onAccent, bold = true).apply {
                     background = card(accentStrong, 12, outlined = false).apply {
                         if (dark) setStroke(px(1), accent)
@@ -202,7 +202,7 @@ internal fun BridgeActivity.dashboard() {
         setOnClickListener { showPowerMenuSheet() }
     }
     topRow.addView(powerIconBtn, LinearLayout.LayoutParams(px(48), px(48)).apply { marginEnd = px(6) })
-    topRow.addView(renameBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)))
+    topRow.addView(renameBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
     tvCard.addView(topRow)
 
     val storageRow = row()
@@ -385,6 +385,15 @@ internal fun BridgeActivity.dashboard() {
         "Auto-pause & sleep TV with +15m notification"
     }
     val moreItems = listOf(
+        Triple("System OTA Firmware Blocker & Guard", "Stop forced Android TV / Fire TV / OEM firmware updates from removing launchers or breaking ADB") { show(Panel.OTA_BLOCKER) },
+        Triple("Private Listening & BT Latency Tuner", "Toggle A2DP hardware offload, independent Bluetooth earbud volume & check AudioFlinger buffer ms") { showBluetoothLowLatencySheet() },
+        Triple("Hosts File Inspector & Custom Private DNS", "Inspect TV /etc/hosts entries & set custom NextDNS / ControlD DNS-over-TLS hostnames") { show(Panel.HOSTS_DOH) },
+        Triple("Multi-User & Restricted Guest Profiles", "Create restricted Kids/Guest profiles, switch Android TV users & manage owner isolation") { show(Panel.MULTI_USER) },
+        Triple("RAM ZRAM & Low-Memory Optimizer", "Inspect ZRAM swap pressure, swappiness & cap background processes for 1 GB / 2 GB TVs") { show(Panel.ZRAM_OPTIMIZER) },
+        Triple("Kodi, SmartTube, Jellyfin & Plex Cache Optimizer", "Clear multi-GB poster artwork & thumbnail caches without touching libraries or logins") { show(Panel.MEDIA_CACHE_OPT) },
+        Triple("Ethernet & Wi-Fi IP, Gateway & DNS Config", "Inspect TV IPv4 subnet, gateway, MAC & DNS resolvers and flush stale DNS caches") { show(Panel.NET_IFACE_CONFIG) },
+        Triple("Installed App Permission Matrix", "Audit which apps hold Mic, Camera, Location & Storage grants and revoke in 1 tap") { show(Panel.PERMISSION_MATRIX) },
+        Triple("Hotel / Travel Wi-Fi Captive Portal Helper", "Launch hotel captive web login on TV or toggle offline portal checks") { showCaptivePortalHelperSheet() },
         Triple("Accessibility Service Manager & Auto-Repair", "Fix Projectivy, Button Mapper & tvQuickActions turning off after TV reboot") { show(Panel.ACCESSIBILITY_MGR) },
         Triple("TV VPN Tunnel Monitor & Kill-Switch Guard", "Inspect tun0/wg0 tunnel, exit IP, split-tunnel DNS & Always-On VPN lockdown") { show(Panel.VPN_MONITOR) },
         Triple("Widevine DRM (L1 / L3) & HDCP 2.2 Inspector", "Check Widevine security level, HDCP 2.2 & why Netflix/Prime drops from 4K to 480p") { showWidevineDrmInspectorSheet() },

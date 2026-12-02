@@ -132,8 +132,11 @@ internal fun BridgeActivity.showWidevineDrmInspectorSheet() {
                 fun rowSpec(label: String, value: String, valueColor: Int = ink) {
                     val r = row().apply {
                         setPadding(0, px(6), 0, px(6))
-                        addView(text(label, 13, muted), LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-                        addView(text(value, 13, valueColor, bold = true).apply { typeface = monoTypeface })
+                        addView(text(label, 13, muted), LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+                        addView(text(value, 13, valueColor, bold = true).apply {
+                            typeface = monoTypeface
+                            gravity = Gravity.END
+                        })
                     }
                     grid.addView(r)
                 }
@@ -159,9 +162,10 @@ internal fun BridgeActivity.showWidevineDrmInspectorSheet() {
         }
 
         attachSheetBody(frame, body)
-        val footer = row()
-        footer.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(8) })
-        footer.addView(button("Refresh", emphasis = true) { loadDrm() }, LinearLayout.LayoutParams(0, px(48), 1f))
+        val footer = column()
+        val closeBtn = button("Close") { popup.dismiss() }
+        val refreshBtn = button("Refresh", emphasis = true) { loadDrm() }
+        adaptiveGrid(footer, listOf(closeBtn, refreshBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 340)
         frame.addView(footer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
 
         loadDrm()

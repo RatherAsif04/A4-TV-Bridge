@@ -385,14 +385,14 @@ internal fun BridgeActivity.networkDiagnosticsPage() {
             }
             host.addView(tipsCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
-            val actionRow = row()
-            actionRow.addView(button("Run Again", emphasis = true) { runTest() },
-                LinearLayout.LayoutParams(0, px(50), 1.2f))
-            actionRow.addView(button("Share Report") {
+            val actionRow = column()
+            val runAgainBtn = button("Run Again", emphasis = true) { runTest() }
+            val shareReportBtn = button("Share Report") {
                 val reportText = buildNetworkDiagnosticsReport(tvName, tv.address.host, diag)
                 val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, reportText)
                 startActivity(Intent.createChooser(share, "Share TV Network Diagnostics"))
-            }, LinearLayout.LayoutParams(0, px(50), 1f).apply { marginStart = px(10) })
+            }
+            adaptiveGrid(actionRow, listOf(runAgainBtn, shareReportBtn), compactCols = 1, wideCols = 2, gapDp = 10, rowGapDp = 8, compactThresholdDp = 340)
             host.addView(actionRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
             tiles(host, 1,

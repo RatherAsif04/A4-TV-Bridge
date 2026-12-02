@@ -228,8 +228,8 @@ internal fun BridgeActivity.vpnMonitorPage() {
             ksCard.addView(ksTop)
 
             if (report.alwaysOnVpnPackage.isNotBlank()) {
-                val btnRow = row()
-                btnRow.addView(button(if (report.killSwitchLockdown) "Disable Kill-Switch" else "Enable Kill-Switch", emphasis = !report.killSwitchLockdown) {
+                val btnRow = column()
+                val toggleKsBtn = button(if (report.killSwitchLockdown) "Disable Kill-Switch" else "Enable Kill-Switch", emphasis = !report.killSwitchLockdown) {
                     val nextLock = !report.killSwitchLockdown
                     tvTask({ configureAlwaysOnVpn(report.alwaysOnVpnPackage, nextLock) }) {
                         report(
@@ -239,14 +239,14 @@ internal fun BridgeActivity.vpnMonitorPage() {
                         )
                         loadReport()
                     }
-                }, LinearLayout.LayoutParams(0, px(46), 1.15f).apply { marginEnd = px(8) })
-
-                btnRow.addView(button("Clear Always-On") {
+                }
+                val clearAlwaysOnBtn = button("Clear Always-On") {
                     tvTask({ configureAlwaysOnVpn(null, false) }) {
                         report("Cleared Always-On VPN & Kill-Switch settings.", NoticeTone.INFO)
                         loadReport()
                     }
-                }, LinearLayout.LayoutParams(0, px(46), 1f))
+                }
+                adaptiveGrid(btnRow, listOf(toggleKsBtn, clearAlwaysOnBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 360)
                 ksCard.addView(btnRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(10) })
             }
             host.addView(ksCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
@@ -277,17 +277,20 @@ internal fun BridgeActivity.vpnMonitorPage() {
                             setPadding(0, px(2), 0, 0)
                         })
                     }
-                    r.addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(6) })
-                    r.addView(button("Open") {
+                    r.addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+                    card.addView(r)
+                    val appBtns = column()
+                    val openBtn = button("Open") {
                         tvTask({ openApp(pkg) }) { report("Launched ${displayName(pkg)} on TV.", NoticeTone.SUCCESS) }
-                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(44)).apply { marginEnd = px(6) })
-                    r.addView(button(if (isBound) "Bound" else "Always-On", emphasis = !isBound) {
+                    }
+                    val bindBtn = button(if (isBound) "Bound" else "Always-On", emphasis = !isBound) {
                         tvTask({ configureAlwaysOnVpn(pkg, enableKillSwitch = false) }) {
                             report("Set ${displayName(pkg)} as Always-On VPN on TV.", NoticeTone.SUCCESS)
                             loadReport()
                         }
-                    })
-                    card.addView(r)
+                    }
+                    adaptiveGrid(appBtns, listOf(openBtn, bindBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 320)
+                    card.addView(appBtns, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
                     host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                         bottomMargin = px(8)
                     })

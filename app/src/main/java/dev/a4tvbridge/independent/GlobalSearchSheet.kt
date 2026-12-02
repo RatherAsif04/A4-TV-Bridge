@@ -575,6 +575,66 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             SearchResultKind.TOOL, Mark.SPARK, onRun = go(requiresTv = false) { show(Panel.SMART_HOME_WEBHOOKS) }
         ),
         GlobalSearchItem(
+            "tool_ota_blocker", "System OTA Firmware Blocker & Guard",
+            "Freeze forced Android TV / Fire TV OS firmware updaters safely",
+            "ota firmware system update blocker forced upgrade prevent",
+            SearchResultKind.TOOL, Mark.SHIELD, onRun = go { show(Panel.OTA_BLOCKER) }
+        ),
+        GlobalSearchItem(
+            "tool_bt_latency", "Private Listening & BT Latency Tuner",
+            "Toggle Bluetooth A2DP offload, independent earbud volume & AudioFlinger buffer",
+            "private listening bluetooth low latency a2dp offload earbuds buffer jitter",
+            SearchResultKind.TOOL, Mark.HEADPHONES, onRun = go { showBluetoothLowLatencySheet() }
+        ),
+        GlobalSearchItem(
+            "tool_hosts_doh", "Hosts File Inspector & Custom Private DNS",
+            "Inspect /etc/hosts entries & apply NextDNS or ControlD DNS-over-TLS",
+            "hosts file nextdns controld dot custom private dns tracker inspector",
+            SearchResultKind.TOOL, Mark.SHIELD, onRun = go { show(Panel.HOSTS_DOH) }
+        ),
+        GlobalSearchItem(
+            "tool_multi_user", "Multi-User & Restricted Guest Profiles",
+            "Create restricted Kids or Guest profiles and switch TV users",
+            "multi user guest restricted profile switch create remove account",
+            SearchResultKind.TOOL, Mark.LOCK, onRun = go { show(Panel.MULTI_USER) }
+        ),
+        GlobalSearchItem(
+            "tool_zram_opt", "RAM ZRAM & Low-Memory Optimizer",
+            "Inspect ZRAM swap, swappiness & background caps on 1–2 GB RAM TVs",
+            "zram swap low memory lmk killer swappiness ram optimizer 1gb 2gb",
+            SearchResultKind.TOOL, Mark.SPEED, onRun = go { show(Panel.ZRAM_OPTIMIZER) }
+        ),
+        GlobalSearchItem(
+            "tool_mirror_inspect", "Screen Mirror Magnifier & Pixel Color Inspector",
+            "Zoom live TV mirror 2x/3x and read pixel #RRGGBB hex & (X, Y) coordinates",
+            "magnifier zoom pixel color hex rgb coordinate crosshair screen mirror",
+            SearchResultKind.TOOL, Mark.DISPLAY, onRun = go { show(Panel.MIRROR) }
+        ),
+        GlobalSearchItem(
+            "tool_media_cache_opt", "Kodi / SmartTube / Jellyfin Cache Optimizer",
+            "Safely clean poster artwork & video thumbnail caches without data loss",
+            "kodi smarttube jellyfin plex artwork thumbnail cache cleaner optimize",
+            SearchResultKind.TOOL, Mark.CLEAN, onRun = go { show(Panel.MEDIA_CACHE_OPT) }
+        ),
+        GlobalSearchItem(
+            "tool_net_iface", "Ethernet & Wi-Fi IP, Gateway & DNS Config",
+            "Inspect IPv4 subnet, router gateway, MAC & DNS and flush resolver cache",
+            "ethernet ipv4 subnet gateway mac resolver dns flush interface network",
+            SearchResultKind.TOOL, Mark.WIFI, onRun = go { show(Panel.NET_IFACE_CONFIG) }
+        ),
+        GlobalSearchItem(
+            "tool_perm_matrix", "Installed App Permission Matrix",
+            "Audit apps holding Microphone, Camera, Location & Storage grants with 1-tap revoke",
+            "permission matrix microphone camera location storage revoke privacy matrix",
+            SearchResultKind.TOOL, Mark.SHIELD, onRun = go { show(Panel.PERMISSION_MATRIX) }
+        ),
+        GlobalSearchItem(
+            "tool_captive_portal", "Hotel / Travel Wi-Fi Captive Portal Helper",
+            "Launch hotel Wi-Fi portal login on TV or disable offline portal checks",
+            "hotel travel wifi captive portal sign in neverssl login helper",
+            SearchResultKind.TOOL, Mark.WIFI, onRun = go { showCaptivePortalHelperSheet() }
+        ),
+        GlobalSearchItem(
             "tool_guide", "ADB Debugging Setup Guide",
             "4-step guide for Google TV, Android TV, Fire TV & Xiaomi",
             "adb guide help setup debugging pair",
@@ -789,6 +849,7 @@ internal fun BridgeActivity.showGlobalSearchSheet(initialQuery: String = "") {
                 gravity = Gravity.CENTER
                 minHeight = px(38)
                 minimumHeight = px(38)
+                setPadding(px(6), px(6), px(6), px(6))
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
@@ -797,7 +858,7 @@ internal fun BridgeActivity.showGlobalSearchSheet(initialQuery: String = "") {
                 }
             }
             filterViews += chip
-            filterRow.addView(chip, LinearLayout.LayoutParams(0, px(38), 1f).apply {
+            filterRow.addView(chip, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
                 if (idx > 0) marginStart = px(6)
             })
         }

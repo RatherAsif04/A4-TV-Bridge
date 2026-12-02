@@ -176,8 +176,8 @@ internal fun BridgeActivity.lanMediaServerPage() {
                 topMargin = px(8)
                 bottomMargin = px(8)
             })
-            val customBtns = row()
-            customBtns.addView(button("Test Latency from TV", emphasis = true) {
+            val customBtns = column()
+            val latencyBtn = button("Test Latency from TV", emphasis = true) {
                 val raw = ipField.text.toString().trim()
                 val cleanHost = raw.removePrefix("smb://").removePrefix("http://").substringBefore('/').substringBefore(':')
                 if (cleanHost.isBlank()) {
@@ -187,12 +187,13 @@ internal fun BridgeActivity.lanMediaServerPage() {
                 tvTask({ measureTvToServerThroughputMbps(cleanHost, 445) }) { (_, verdict) ->
                     report("$cleanHost: $verdict", NoticeTone.SUCCESS)
                 }
-            }, LinearLayout.LayoutParams(0, px(44), 1.2f).apply { marginEnd = px(6) })
-            customBtns.addView(button("Copy smb:// to TV") {
+            }
+            val copySmbBtn = button("Copy smb:// to TV") {
                 val raw = ipField.text.toString().trim().ifBlank { "$prefix.1" }
                 val uri = if (raw.contains("://")) raw else "smb://$raw/"
                 copyShareUri(uri)
-            }, LinearLayout.LayoutParams(0, px(44), 1f))
+            }
+            adaptiveGrid(customBtns, listOf(latencyBtn, copySmbBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 360)
             customCard.addView(customBtns)
             host.addView(customCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                 bottomMargin = px(14)
@@ -240,18 +241,19 @@ internal fun BridgeActivity.lanMediaServerPage() {
                         setPadding(0, px(3), 0, px(8))
                     })
 
-                    val btns = row()
-                    btns.addView(button("Open on TV", emphasis = true) {
+                    val btns = column()
+                    val openBtn = button("Open on TV", emphasis = true) {
                         openShareOnTv(srv)
-                    }, LinearLayout.LayoutParams(0, px(42), 1f).apply { marginEnd = px(6) })
-                    btns.addView(button("Test TV Speed") {
+                    }
+                    val speedBtn = button("Test TV Speed") {
                         tvTask({ measureTvToServerThroughputMbps(srv.host, srv.protocol.port) }) { (_, verdict) ->
                             report("${srv.host}: $verdict", NoticeTone.SUCCESS)
                         }
-                    }, LinearLayout.LayoutParams(0, px(42), 1f).apply { marginEnd = px(6) })
-                    btns.addView(button("Copy Path") {
+                    }
+                    val copyBtn = button("Copy Path") {
                         copyShareUri(srv.shareUri)
-                    }, LinearLayout.LayoutParams(0, px(42), 0.9f))
+                    }
+                    adaptiveGrid(btns, listOf(openBtn, speedBtn, copyBtn), compactCols = 1, wideCols = 3, gapDp = 6, rowGapDp = 6, compactThresholdDp = 420)
                     card.addView(btns)
                     host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                         bottomMargin = px(8)

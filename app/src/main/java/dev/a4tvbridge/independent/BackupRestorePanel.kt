@@ -156,7 +156,7 @@ internal fun BridgeActivity.backupRestorePage() {
                 saveDocument(tempFile, filename, "application/json")
             }
         },
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50))
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP)
     )
     content.addView(exportCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(14)
@@ -193,7 +193,7 @@ internal fun BridgeActivity.backupRestorePage() {
             }
         }
     }
-    importCard.addView(importBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)))
+    importCard.addView(importBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
     content.addView(importCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(14)
     })
@@ -422,7 +422,7 @@ private fun BridgeActivity.showBackupPlanDetails(
                 )
             }
         }
-        host.addView(restoreBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(52)).apply {
+        host.addView(restoreBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             topMargin = px(4)
             bottomMargin = px(14)
         })
@@ -520,7 +520,7 @@ private fun BridgeActivity.showBackupPlanDetails(
                 gravity = Gravity.CENTER
                 setPadding(px(13), 0, px(13), 0)
             }
-            rowView.addView(pill, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)))
+            rowView.addView(pill, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
 
             val onTap = {
                 when (missing.installKind) {
@@ -768,7 +768,7 @@ private fun BridgeActivity.runBackupRestore(
 
         host.addView(
             button("Back to Backup Preview", emphasis = true) { onDone() },
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50))
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP)
         )
         report("TV setup restored.", NoticeTone.SUCCESS)
     }

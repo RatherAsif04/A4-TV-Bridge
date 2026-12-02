@@ -40,21 +40,38 @@ internal fun BridgeActivity.photoFrameSyncPage() {
     heroCard.addView(albumTitle)
     heroCard.addView(albumSub)
 
-    val primaryBtns = row()
+    val primaryBtns = column()
     val pickBtn = button("Pick & Sync Photos", emphasis = true) {}
     val testSaverBtn = button("Start Screensaver") {
         tvTask({ startScreensaverNow() }) { report("Started TV screensaver.", NoticeTone.SUCCESS) }
     }
-    primaryBtns.addView(pickBtn, LinearLayout.LayoutParams(0, px(48), 1.3f))
-    primaryBtns.addView(testSaverBtn, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(8) })
+    adaptiveGrid(
+        parent = primaryBtns,
+        views = listOf(pickBtn, testSaverBtn),
+        compactCols = 1,
+        wideCols = 2,
+        gapDp = 8,
+        rowGapDp = 8,
+        compactThresholdDp = 360
+    )
     heroCard.addView(primaryBtns, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(12) })
     content.addView(heroCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
-    val secondaryBtns = row()
-    secondaryBtns.addView(button("Screensaver Settings") { show(Panel.DISPLAY) }, LinearLayout.LayoutParams(0, px(44), 1f))
+    val secondaryBtns = column()
     val clearAlbumBtn = button("Clear Album") {}
     clearAlbumBtn.setTextColor(dangerInk)
-    secondaryBtns.addView(clearAlbumBtn, LinearLayout.LayoutParams(0, px(44), 0.9f).apply { marginStart = px(8) })
+    adaptiveGrid(
+        parent = secondaryBtns,
+        views = listOf(
+            button("Screensaver Settings") { show(Panel.DISPLAY) },
+            clearAlbumBtn
+        ),
+        compactCols = 1,
+        wideCols = 2,
+        gapDp = 8,
+        rowGapDp = 8,
+        compactThresholdDp = 360
+    )
     content.addView(secondaryBtns, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
     content.addView(sectionLabel("Photos currently on TV"),

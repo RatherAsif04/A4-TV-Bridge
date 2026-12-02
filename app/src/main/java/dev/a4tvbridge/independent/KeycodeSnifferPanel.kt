@@ -274,11 +274,17 @@ internal fun BridgeActivity.keycodeSnifferPage() {
 
     val toggleMonitorBtn = button("", emphasis = true) {}
     val presetBtn = button("+ Sponsored Button Preset") {}
-    val monitorBtnRow = row().apply {
-        addView(toggleMonitorBtn, LinearLayout.LayoutParams(0, px(48), 1.15f))
-        addView(presetBtn, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(8) })
-    }
-    interceptorCard.addView(monitorBtnRow)
+    val monitorBtnHost = column()
+    adaptiveGrid(
+        monitorBtnHost,
+        listOf(toggleMonitorBtn, presetBtn),
+        compactCols = 1,
+        wideCols = 2,
+        gapDp = 8,
+        rowGapDp = 8,
+        compactThresholdDp = 380
+    )
+    interceptorCard.addView(monitorBtnHost)
     content.addView(interceptorCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
     fun syncMonitorUi() {
@@ -326,10 +332,10 @@ internal fun BridgeActivity.keycodeSnifferPage() {
 
             val testBtn = text("Test", 11, accent, bold = true).apply {
                 background = interactiveBackground(card(tint, 9, outlined = false), radius = 9)
-                minHeight = px(36)
-                minimumHeight = px(36)
+                minHeight = px(40)
+                minimumHeight = px(40)
                 gravity = Gravity.CENTER
-                setPadding(px(10), px(4), px(10), px(4))
+                setPadding(px(10), px(6), px(10), px(6))
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
@@ -340,10 +346,10 @@ internal fun BridgeActivity.keycodeSnifferPage() {
             }
             val delBtn = text("Remove", 11, dangerInk, bold = true).apply {
                 background = interactiveBackground(card(dangerBg, 9, outlined = false), radius = 9)
-                minHeight = px(36)
-                minimumHeight = px(36)
+                minHeight = px(40)
+                minimumHeight = px(40)
                 gravity = Gravity.CENTER
-                setPadding(px(10), px(4), px(10), px(4))
+                setPadding(px(10), px(6), px(10), px(6))
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
@@ -352,8 +358,8 @@ internal fun BridgeActivity.keycodeSnifferPage() {
                     report("Removed ${rule.friendlyKeyLabel} remap.", NoticeTone.INFO)
                 }
             }
-            top.addView(testBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(36)).apply { marginEnd = px(6) })
-            top.addView(delBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(36)))
+            top.addView(testBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
+            top.addView(delBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
             card.addView(top)
 
             if (!rule.sponsoredPackageToFreeze.isNullOrBlank()) {
@@ -486,7 +492,7 @@ internal fun BridgeActivity.keycodeSnifferPage() {
     val listenBtn = button("Listen for Physical Remote Keys (6s)", emphasis = true) {}
     heroCard.addView(heroTitle)
     heroCard.addView(heroSub)
-    heroCard.addView(listenBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)).apply { topMargin = px(12) })
+    heroCard.addView(listenBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(12) })
     content.addView(heroCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
     // 3. Quick Keycode Tester
@@ -495,10 +501,12 @@ internal fun BridgeActivity.keycodeSnifferPage() {
     val testRow = row()
     val codeInput = input("Keycode (e.g. 171 PiP, 178 Input, 175 CC)").apply {
         setSingleLine()
+        minHeight = px(48)
+        minimumHeight = px(48)
         inputType = android.text.InputType.TYPE_CLASS_NUMBER
         setPadding(px(14), px(11), px(14), px(11))
     }
-    testRow.addView(codeInput, LinearLayout.LayoutParams(0, px(48), 1.3f))
+    testRow.addView(codeInput, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.3f))
     testRow.addView(button("Send Key") {
         val code = codeInput.text.toString().trim().toIntOrNull()
         if (code == null || code !in 1..300) {
@@ -507,7 +515,7 @@ internal fun BridgeActivity.keycodeSnifferPage() {
         }
         sendKey(code)
         report("Sent keycode $code (${describeRemoteKeyCode(code)}) to TV.", NoticeTone.SUCCESS)
-    }, LinearLayout.LayoutParams(0, px(48), 0.8f).apply { marginStart = px(8) })
+    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.8f).apply { marginStart = px(8) })
     content.addView(testRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
     content.addView(sectionLabel("Captured button presses"),
@@ -595,21 +603,21 @@ internal fun BridgeActivity.keycodeSnifferPage() {
             r.addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
             r.addView(text("Remap", 11, Color.WHITE, bold = true).apply {
                 background = interactiveBackground(card(accentStrong, 9, false), radius = 9)
-                minHeight = px(38)
-                minimumHeight = px(38)
+                minHeight = px(44)
+                minimumHeight = px(44)
                 gravity = Gravity.CENTER
-                setPadding(px(10), px(4), px(10), px(4))
+                setPadding(px(10), px(6), px(10), px(6))
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { showRemapPickerForEvent(ev) }
-            }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(38)).apply { marginEnd = px(6) })
+            }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
             if (ev.androidKeyCode != null) {
                 r.addView(text("+Macro", 11, ink, bold = true).apply {
                     background = interactiveBackground(card(surfaceElevated, 9, outlined = true), radius = 9)
-                    minHeight = px(38)
-                    minimumHeight = px(38)
+                    minHeight = px(44)
+                    minimumHeight = px(44)
                     gravity = Gravity.CENTER
-                    setPadding(px(10), px(4), px(10), px(4))
+                    setPadding(px(10), px(6), px(10), px(6))
                     isClickable = true
                     isFocusable = true
                     setOnClickListener {
@@ -623,7 +631,7 @@ internal fun BridgeActivity.keycodeSnifferPage() {
                         saveTvRoutines(loadTvRoutines() + macro)
                         report("Saved \"${ev.friendlyLabel}\" to TV Routines & Remote Macro Bar.", NoticeTone.SUCCESS)
                     }
-                }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(38)))
+                }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
             }
             listHost.addView(r, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
         }

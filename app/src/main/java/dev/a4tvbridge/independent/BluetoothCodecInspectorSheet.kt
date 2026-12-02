@@ -196,8 +196,11 @@ internal fun BridgeActivity.showBluetoothCodecInspectorSheet() {
                 fun specRow(label: String, value: String) {
                     val r = row().apply {
                         setPadding(0, px(6), 0, px(6))
-                        addView(text(label, 13, muted), LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-                        addView(text(value, 13, ink, bold = true).apply { typeface = monoTypeface })
+                        addView(text(label, 13, muted), LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+                        addView(text(value, 13, ink, bold = true).apply {
+                            typeface = monoTypeface
+                            gravity = Gravity.END
+                        }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                     }
                     grid.addView(r)
                 }
@@ -212,27 +215,36 @@ internal fun BridgeActivity.showBluetoothCodecInspectorSheet() {
                 })
 
                 // Action shortcuts to Developer Options Bluetooth Codec & Audio Lip-Sync
-                val btnRow = row()
-                btnRow.addView(button("TV Developer Options") {
-                    tvTask({
-                        command("am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null 2>&1 || true")
-                    }) {
-                        report("Opened TV Developer Options (scroll to Bluetooth Audio Codec).", NoticeTone.SUCCESS)
-                    }
-                }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(8) })
-
-                btnRow.addView(button("Audio Lip-Sync", emphasis = true) {
-                    popup.dismiss()
-                    show(Panel.AUDIO_SYNC_EQ)
-                }, LinearLayout.LayoutParams(0, px(48), 1f))
-                host.addView(btnRow)
+                val btnHost = column()
+                adaptiveGrid(
+                    parent = btnHost,
+                    views = listOf(
+                        button("TV Developer Options") {
+                            tvTask({
+                                command("am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null 2>&1 || true")
+                            }) {
+                                report("Opened TV Developer Options (scroll to Bluetooth Audio Codec).", NoticeTone.SUCCESS)
+                            }
+                        },
+                        button("Audio Lip-Sync", emphasis = true) {
+                            popup.dismiss()
+                            show(Panel.AUDIO_SYNC_EQ)
+                        }
+                    ),
+                    compactCols = 1,
+                    wideCols = 2,
+                    gapDp = 8,
+                    rowGapDp = 8,
+                    compactThresholdDp = 380
+                )
+                host.addView(btnHost)
             }
         }
 
         attachSheetBody(frame, body)
         val footer = row()
-        footer.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(8) })
-        footer.addView(button("Refresh", emphasis = true) { loadCodec() }, LinearLayout.LayoutParams(0, px(48), 1f))
+        footer.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+        footer.addView(button("Refresh", emphasis = true) { loadCodec() }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
         frame.addView(footer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
 
         loadCodec()

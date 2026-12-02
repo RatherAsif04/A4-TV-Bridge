@@ -120,7 +120,7 @@ internal fun BridgeActivity.showHiddenTvMenusSheet() {
                     tvTask({ openHiddenTvMenu(item) }) {
                         report("Opened ${item.title} on TV.", NoticeTone.SUCCESS)
                     }
-                }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
+                }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
             }
             card.addView(rowView)
             body.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -129,7 +129,7 @@ internal fun BridgeActivity.showHiddenTvMenusSheet() {
         }
 
         attachSheetBody(frame, body)
-        frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply {
+        frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             topMargin = px(6)
         })
     }

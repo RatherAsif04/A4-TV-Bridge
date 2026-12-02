@@ -235,7 +235,7 @@ internal fun BridgeActivity.codecHdrPage() {
                     putExtra(Intent.EXTRA_TEXT, shareText)
                 }, "Share 4K HDR & Codec Report"))
             }
-            hero.addView(shareBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(46)))
+            hero.addView(shareBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
             host.addView(hero, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
             // HDMI Surround Passthrough Mode Switcher
@@ -245,36 +245,42 @@ internal fun BridgeActivity.codecHdrPage() {
             surroundCard.addView(text("Choose how your TV outputs Dolby / DTS audio to your soundbar or AV receiver:", 12, muted).apply {
                 setPadding(0, 0, 0, px(8))
             })
-            val modesRow = row()
+            val modesHost = column()
             val modes = listOf(
                 0 to "Auto (EDID)",
                 2 to "Always Surround",
                 1 to "Stereo PCM"
             )
-            modes.forEachIndexed { idx, (modeVal, label) ->
-                val active = report.surroundOutputMode == modeVal
-                val pill = text(label, 12, if (active) Color.WHITE else ink, bold = true).apply {
-                    gravity = Gravity.CENTER
-                    minHeight = px(42)
-                    minimumHeight = px(42)
-                    background = interactiveBackground(
-                        if (active) card(accentStrong, 10, false) else card(surfaceElevated, 10, true),
-                        radius = 10
-                    )
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener {
-                        tvTask({ setSurroundPassthroughMode(modeVal) }) {
-                            report("Set HDMI surround output to $label.", NoticeTone.SUCCESS)
-                            loadReport()
+            adaptiveGrid(
+                parent = modesHost,
+                views = modes.map { (modeVal, label) ->
+                    val active = report.surroundOutputMode == modeVal
+                    text(label, 12, if (active) Color.WHITE else ink, bold = true).apply {
+                        gravity = Gravity.CENTER
+                        minHeight = px(42)
+                        minimumHeight = px(42)
+                        setPadding(px(6), px(6), px(6), px(6))
+                        background = interactiveBackground(
+                            if (active) card(accentStrong, 10, false) else card(surfaceElevated, 10, true),
+                            radius = 10
+                        )
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener {
+                            tvTask({ setSurroundPassthroughMode(modeVal) }) {
+                                report("Set HDMI surround output to $label.", NoticeTone.SUCCESS)
+                                loadReport()
+                            }
                         }
                     }
-                }
-                modesRow.addView(pill, LinearLayout.LayoutParams(0, px(42), 1f).apply {
-                    if (idx > 0) marginStart = px(6)
-                })
-            }
-            surroundCard.addView(modesRow)
+                },
+                compactCols = 2,
+                wideCols = 3,
+                gapDp = 6,
+                rowGapDp = 6,
+                compactThresholdDp = 390
+            )
+            surroundCard.addView(modesHost)
             host.addView(surroundCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
             fun renderMatrixSection(title: String, items: List<CodecCapabilityItem>) {

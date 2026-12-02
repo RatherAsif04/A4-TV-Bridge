@@ -180,35 +180,42 @@ internal fun BridgeActivity.showDiagnosticReportExporterSheet() {
                     bottomMargin = px(12)
                 })
 
-                val actionRow = row()
-                actionRow.addView(button("Copy Markdown", emphasis = true) {
-                    val cm = getSystemService(ClipboardManager::class.java)
-                    cm?.setPrimaryClip(ClipData.newPlainText("TV Diagnostic Health Report", markdown))
-                    report("Copied sanitized TV Health Report to clipboard.", NoticeTone.SUCCESS)
-                }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(6) })
-
-                actionRow.addView(button("Share") {
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "TV Diagnostic Report — ${report.model}")
-                        putExtra(Intent.EXTRA_TEXT, markdown)
-                    }
-                    runCatching { startActivity(Intent.createChooser(share, "Share TV Diagnostic Report")) }
-                }, LinearLayout.LayoutParams(0, px(48), 0.75f).apply { marginEnd = px(6) })
-
-                actionRow.addView(button("Save .MD") {
-                    val temp = File(cacheDir, "tv_health_report_${System.currentTimeMillis()}.md")
-                    temp.writeText(markdown, Charsets.UTF_8)
-                    saveDocument(temp, "A4_TV_Health_Report.md", "text/markdown")
-                }, LinearLayout.LayoutParams(0, px(48), 0.85f))
-
-                host.addView(actionRow)
+                val actionHost = column()
+                adaptiveGrid(
+                    parent = actionHost,
+                    views = listOf(
+                        button("Copy Markdown", emphasis = true) {
+                            val cm = getSystemService(ClipboardManager::class.java)
+                            cm?.setPrimaryClip(ClipData.newPlainText("TV Diagnostic Health Report", markdown))
+                            report("Copied sanitized TV Health Report to clipboard.", NoticeTone.SUCCESS)
+                        },
+                        button("Share") {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "TV Diagnostic Report — ${report.model}")
+                                putExtra(Intent.EXTRA_TEXT, markdown)
+                            }
+                            runCatching { startActivity(Intent.createChooser(share, "Share TV Diagnostic Report")) }
+                        },
+                        button("Save .MD") {
+                            val temp = File(cacheDir, "tv_health_report_${System.currentTimeMillis()}.md")
+                            temp.writeText(markdown, Charsets.UTF_8)
+                            saveDocument(temp, "A4_TV_Health_Report.md", "text/markdown")
+                        }
+                    ),
+                    compactCols = 2,
+                    wideCols = 3,
+                    gapDp = 6,
+                    rowGapDp = 6,
+                    compactThresholdDp = 390
+                )
+                host.addView(actionHost)
             }
         }
 
         attachSheetBody(frame, body)
         frame.addView(button("Close") { popup.dismiss() },
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { topMargin = px(8) })
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
 
         generateReport()
     }

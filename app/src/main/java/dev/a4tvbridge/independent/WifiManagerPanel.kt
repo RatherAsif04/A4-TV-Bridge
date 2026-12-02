@@ -157,14 +157,15 @@ internal fun BridgeActivity.wifiManagerPage() {
             secOptions.forEachIndexed { idx, (label, key) ->
                 val chip = text(label, 12, ink, bold = true).apply {
                     gravity = Gravity.CENTER
-                    minHeight = px(40)
-                    minimumHeight = px(40)
+                    minHeight = px(44)
+                    minimumHeight = px(44)
+                    setPadding(px(8), px(8), px(8), px(8))
                     isClickable = true
                     isFocusable = true
                     setOnClickListener { secType = key; syncSec() }
                 }
                 secViews += chip
-                secRow.addView(chip, LinearLayout.LayoutParams(0, px(40), 1f).apply {
+                secRow.addView(chip, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
                     if (idx > 0) marginStart = px(6)
                 })
             }
@@ -184,9 +185,9 @@ internal fun BridgeActivity.wifiManagerPage() {
             body.addView(text("On Android TV 11+ this connects directly. On Android TV 9/10 it opens TV Wi-Fi Settings and copies the password for quick paste.", 11, muted))
             attachSheetBody(frame, body)
 
-            val footer = row()
-            footer.addView(button("Cancel") { popup.dismiss() }, LinearLayout.LayoutParams(0, px(50), 1f))
-            footer.addView(button("Connect TV", emphasis = true) {
+            val footer = column()
+            val cancelBtn = button("Cancel") { popup.dismiss() }
+            val connectBtn = button("Connect TV", emphasis = true) {
                 val ssid = ssidInput.text.toString().trim()
                 val pass = passInput.text.toString()
                 if (ssid.isBlank()) {
@@ -207,7 +208,8 @@ internal fun BridgeActivity.wifiManagerPage() {
                         report("Opened TV Wi-Fi Settings for \"$ssid\" (password copied to TV clipboard).", NoticeTone.INFO)
                     }
                 }
-            }, LinearLayout.LayoutParams(0, px(50), 1.3f).apply { marginStart = px(10) })
+            }
+            adaptiveGrid(footer, listOf(cancelBtn, connectBtn), compactCols = 1, wideCols = 2, gapDp = 10, rowGapDp = 8, compactThresholdDp = 340)
             frame.addView(footer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
         }
     }
@@ -246,15 +248,15 @@ internal fun BridgeActivity.wifiManagerPage() {
             })
             activeCard.addView(top)
 
-            val btnRow = row()
-            btnRow.addView(button("Join Wi-Fi / Hotspot", emphasis = true) { showJoinWifiSheet() },
-                LinearLayout.LayoutParams(0, px(48), 1.35f))
-            btnRow.addView(button("Scan") {
+            val btnRow = column()
+            val joinBtn = button("Join Wi-Fi / Hotspot", emphasis = true) { showJoinWifiSheet() }
+            val scanBtn = button("Scan") {
                 tvTask({ scanTvWifiNetworks() }) {
                     report("Wi-Fi scan completed.", NoticeTone.SUCCESS)
                     loadWifi()
                 }
-            }, LinearLayout.LayoutParams(0, px(48), 0.75f).apply { marginStart = px(8) })
+            }
+            adaptiveGrid(btnRow, listOf(joinBtn, scanBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 360)
             activeCard.addView(btnRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(12) })
             host.addView(activeCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
@@ -285,10 +287,10 @@ internal fun BridgeActivity.wifiManagerPage() {
                     if (!net.active) {
                         netRow.addView(text("Forget", 11, dangerInk, bold = true).apply {
                             background = interactiveBackground(card(dangerBg, 10, false).apply { setStroke(px(1), rose) }, radius = 10)
-                            minHeight = px(38)
-                            minimumHeight = px(38)
+                            minHeight = px(44)
+                            minimumHeight = px(44)
                             gravity = Gravity.CENTER
-                            setPadding(px(10), px(4), px(10), px(4))
+                            setPadding(px(12), px(6), px(12), px(6))
                             isClickable = true
                             isFocusable = true
                             setOnClickListener {
@@ -340,7 +342,7 @@ internal fun BridgeActivity.wifiManagerPage() {
 
             host.addView(button("Open TV Wi-Fi Settings on Screen") {
                 tvTask({ openTvWifiSettings() }) { report("Opened Wi-Fi settings on TV.", NoticeTone.INFO) }
-            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { topMargin = px(8) })
+            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
         }
     }
 

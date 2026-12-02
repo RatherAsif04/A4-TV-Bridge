@@ -285,7 +285,7 @@ internal fun BridgeActivity.showCreateScheduleSheet(onSaved: () -> Unit) {
                 setOnClickListener { chosenRoutine = r; syncRoutinePills() }
             }
             routineViews += pill
-            body.addView(pill, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(44)).apply { bottomMargin = px(6) })
+            body.addView(pill, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
         }
         syncRoutinePills()
 
@@ -300,13 +300,16 @@ internal fun BridgeActivity.showCreateScheduleSheet(onSaved: () -> Unit) {
         fun refreshTime() {
             timeDisplay.text = String.format(Locale.US, "%02d:%02d", hour, minute)
         }
-        val timeRow = row()
-        timeRow.addView(button("−1h") { hour = (hour + 23) % 24; refreshTime() }, LinearLayout.LayoutParams(0, px(44), 1f))
-        timeRow.addView(button("+1h") { hour = (hour + 1) % 24; refreshTime() }, LinearLayout.LayoutParams(0, px(44), 1f).apply { marginStart = px(6) })
-        timeRow.addView(timeDisplay, LinearLayout.LayoutParams(0, px(44), 1.3f))
-        timeRow.addView(button("−15m") { minute = (minute + 45) % 60; refreshTime() }, LinearLayout.LayoutParams(0, px(44), 1f))
-        timeRow.addView(button("+15m") { minute = (minute + 15) % 60; refreshTime() }, LinearLayout.LayoutParams(0, px(44), 1f).apply { marginStart = px(6) })
-        body.addView(timeRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+        body.addView(timeDisplay, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
+        val timeControls = column()
+        val timeBtns = listOf(
+            button("-1h") { hour = (hour + 23) % 24; refreshTime() },
+            button("+1h") { hour = (hour + 1) % 24; refreshTime() },
+            button("-15m") { minute = (minute + 45) % 60; refreshTime() },
+            button("+15m") { minute = (minute + 15) % 60; refreshTime() }
+        )
+        adaptiveGrid(timeControls, timeBtns, compactCols = 2, wideCols = 4, gapDp = 6, rowGapDp = 6, compactThresholdDp = 360)
+        body.addView(timeControls, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
         body.addView(text("DAYS (LEAVE ALL OFF FOR EVERY DAY)", 10, dim, bold = true).apply {
             letterSpacing = 0.08f
@@ -331,8 +334,9 @@ internal fun BridgeActivity.showCreateScheduleSheet(onSaved: () -> Unit) {
         dayPairs.forEachIndexed { idx, (label, calDay) ->
             val chip = text(label, 12, ink, bold = true).apply {
                 gravity = Gravity.CENTER
-                minHeight = px(40)
-                minimumHeight = px(40)
+                minHeight = px(44)
+                minimumHeight = px(44)
+                setPadding(px(2), px(8), px(2), px(8))
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
@@ -341,7 +345,7 @@ internal fun BridgeActivity.showCreateScheduleSheet(onSaved: () -> Unit) {
                 }
             }
             dayViews += chip
-            dayRow.addView(chip, LinearLayout.LayoutParams(0, px(40), 1f).apply {
+            dayRow.addView(chip, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
                 if (idx > 0) marginStart = px(4)
             })
         }
@@ -370,9 +374,9 @@ internal fun BridgeActivity.showCreateScheduleSheet(onSaved: () -> Unit) {
         body.addView(wolRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
         attachSheetBody(frame, body)
 
-        val footer = row()
-        footer.addView(button("Cancel") { popup.dismiss() }, LinearLayout.LayoutParams(0, px(50), 1f))
-        footer.addView(button("Save Schedule", emphasis = true) {
+        val footer = column()
+        val cancelBtn = button("Cancel") { popup.dismiss() }
+        val saveSchedBtn = button("Save Schedule", emphasis = true) {
             val savedTv = tv?.let { it.address.toString() to (tvTitle() ?: it.model) }
                 ?: TvDirectory(this).saved().firstOrNull()?.let { it.address.toString() to it.model }
             if (savedTv == null) {
@@ -396,7 +400,8 @@ internal fun BridgeActivity.showCreateScheduleSheet(onSaved: () -> Unit) {
             popup.dismiss()
             report("Scheduled \"${created.routineName}\" at ${created.timeLabel()} (${created.daysLabel()}).", NoticeTone.SUCCESS)
             onSaved()
-        }, LinearLayout.LayoutParams(0, px(50), 1.3f).apply { marginStart = px(10) })
+        }
+        adaptiveGrid(footer, listOf(cancelBtn, saveSchedBtn), compactCols = 1, wideCols = 2, gapDp = 10, rowGapDp = 8, compactThresholdDp = 340)
         frame.addView(footer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
     }
 }

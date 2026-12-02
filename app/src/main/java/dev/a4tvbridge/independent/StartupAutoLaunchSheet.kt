@@ -108,19 +108,20 @@ internal fun BridgeActivity.showStartupAutoLaunchSheet() {
             setPadding(0, px(4), 0, px(10))
         })
 
-        val heroBtns = row()
         if (current.isActive) {
-            heroBtns.addView(button("Test Launch Now", emphasis = true) {
+            val heroBtns = column()
+            val testBtn = button("Test Launch Now", emphasis = true) {
                 tvTask({ executeStartupAutoLaunch(current) }) {
                     report("Launched startup target: ${current.targetLabel}.", NoticeTone.SUCCESS)
                 }
-            }, LinearLayout.LayoutParams(0, px(44), 1.2f).apply { marginEnd = px(6) })
-            heroBtns.addView(button("Disable") {
+            }
+            val disableBtn = button("Disable") {
                 saveStartupAutoLaunchConfig(tv.serial, StartupAutoLaunchConfig())
                 report("Disabled startup auto-launch target.", NoticeTone.INFO)
                 popup.dismiss()
                 showStartupAutoLaunchSheet()
-            }, LinearLayout.LayoutParams(0, px(44), 0.8f))
+            }
+            adaptiveGrid(heroBtns, listOf(testBtn, disableBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 340)
             hero.addView(heroBtns)
         }
         body.addView(hero, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -154,7 +155,7 @@ internal fun BridgeActivity.showStartupAutoLaunchSheet() {
                     report("Startup auto-launch set to $label.", NoticeTone.SUCCESS)
                     popup.dismiss()
                     showStartupAutoLaunchSheet()
-                }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
+                }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
             }
             card.addView(rowView)
             body.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -163,7 +164,7 @@ internal fun BridgeActivity.showStartupAutoLaunchSheet() {
         }
 
         attachSheetBody(frame, body)
-        frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply {
+        frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             topMargin = px(6)
         })
     }

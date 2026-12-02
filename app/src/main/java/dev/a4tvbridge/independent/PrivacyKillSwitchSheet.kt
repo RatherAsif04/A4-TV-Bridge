@@ -223,7 +223,7 @@ internal fun BridgeActivity.showPrivacyKillSwitchSheet() {
 
         attachSheetBody(frame, body)
         frame.addView(button("Close") { popup.dismiss() },
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { topMargin = px(8) })
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
         loadPrivacy()
     }
 }

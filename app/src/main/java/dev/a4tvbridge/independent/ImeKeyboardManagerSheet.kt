@@ -127,7 +127,7 @@ internal fun BridgeActivity.showImeKeyboardManagerSheet() {
                     tvTask({ dismissTvSoftKeyboardNow() }) {
                         report("Dismissed on-screen TV keyboard.", NoticeTone.SUCCESS)
                     }
-                }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(46)).apply { bottomMargin = px(8) })
+                }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
 
                 val hideOn = state.hideSoftKeyboardWithHardware
                 hero.addView(button(
@@ -179,7 +179,7 @@ internal fun BridgeActivity.showImeKeyboardManagerSheet() {
 
         attachSheetBody(frame, body)
         frame.addView(button("Close") { popup.dismiss() },
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { topMargin = px(8) })
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
         loadIme()
     }
 }

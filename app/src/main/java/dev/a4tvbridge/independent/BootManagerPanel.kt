@@ -81,8 +81,8 @@ internal fun BridgeActivity.bootManagerPage() {
     val quickRow = row()
     val restrictSafeBtn = button("Restrict Safe User Apps", emphasis = true) {}
     val resetBtn = button("Reset All") {}
-    quickRow.addView(restrictSafeBtn, LinearLayout.LayoutParams(0, px(48), 1.4f))
-    quickRow.addView(resetBtn, LinearLayout.LayoutParams(0, px(48), 0.8f).apply { marginStart = px(8) })
+    quickRow.addView(restrictSafeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.4f))
+    quickRow.addView(resetBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.8f).apply { marginStart = px(8) })
     content.addView(quickRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
     var entries: List<BootAppEntry> = emptyList()
@@ -102,8 +102,8 @@ internal fun BridgeActivity.bootManagerPage() {
         view.isClickable = true
         view.isFocusable = true
     }
-    filterRow.addView(bootTab, LinearLayout.LayoutParams(0, px(40), 1f))
-    filterRow.addView(allUserTab, LinearLayout.LayoutParams(0, px(40), 1f).apply { marginStart = px(8) })
+    filterRow.addView(bootTab, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+    filterRow.addView(allUserTab, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(8) })
     content.addView(filterRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
     val listHost = column()

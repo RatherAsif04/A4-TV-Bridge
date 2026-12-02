@@ -151,6 +151,7 @@ internal fun BridgeActivity.displayModeSwitcherPage() {
                     gravity = Gravity.CENTER
                     minHeight = px(42)
                     minimumHeight = px(42)
+                    setPadding(px(6), px(6), px(6), px(6))
                     background = interactiveBackground(card(surfaceElevated, 11, outlined = true), radius = 11)
                     isClickable = true
                     isFocusable = true
@@ -165,7 +166,7 @@ internal fun BridgeActivity.displayModeSwitcherPage() {
                         }
                     }
                 }
-                quickRow.addView(pill, LinearLayout.LayoutParams(0, px(42), 1f).apply {
+                quickRow.addView(pill, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
                     if (idx > 0) marginStart = px(6)
                 })
             }
@@ -190,6 +191,7 @@ internal fun BridgeActivity.displayModeSwitcherPage() {
                     gravity = Gravity.CENTER
                     minHeight = px(42)
                     minimumHeight = px(42)
+                    setPadding(px(6), px(6), px(6), px(6))
                     background = interactiveBackground(
                         if (selected) rounded(accentStrong, 10) else card(surfaceElevated, 10, outlined = true),
                         radius = 10
@@ -205,7 +207,7 @@ internal fun BridgeActivity.displayModeSwitcherPage() {
                         }
                     }
                 }
-                mfrRow.addView(btn, LinearLayout.LayoutParams(0, px(42), 1f).apply {
+                mfrRow.addView(btn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
                     if (idx > 0) marginStart = px(6)
                 })
             }

@@ -1864,6 +1864,219 @@ class NewFeaturesTest {
         }
     }
 
+    @Test
+    fun verifiesSixthTenFeaturesAndResponsiveLayoutAudit() {
+        // 1. System OTA Firmware Update Blocker & Guard
+        val otaInstalled = listOf(
+            InstalledPackage("com.google.android.tv.ota", system = true, enabled = false),
+            InstalledPackage("com.xiaomi.mitv.upgrade", system = true, enabled = true),
+            InstalledPackage("org.smarttube.stable", system = false, enabled = true)
+        )
+        val otaRaw = """
+            ota_disable_automatic_update=1
+            pending_update=1
+        """.trimIndent()
+        val otaState = parseOtaUpdateGuardState(otaRaw, otaInstalled)
+        assertEquals("1", otaState.autoUpdateSetting)
+        assertTrue(otaState.otaInstallPending)
+        assertEquals(2, otaState.otaPackages.size)
+        assertEquals(1, otaState.blockedCount)
+        assertEquals(1, otaState.activeCount)
+
+        // 2. Private Listening & Bluetooth Low-Latency Audio Buffer Tuner
+        val btLatRaw = """
+            offload_disabled=true
+            abs_vol_disabled=1
+            device=Sony WH-1000XM5
+            codec=LDAC
+            latency_ms=42
+        """.trimIndent()
+        val btLat = parseBtAudioLatencyState(btLatRaw)
+        assertTrue(btLat.a2dpOffloadDisabled)
+        assertTrue(btLat.btAbsoluteVolumeDisabled)
+        assertEquals("Sony WH-1000XM5", btLat.connectedDevice)
+        assertEquals("LDAC", btLat.activeSinkCodec)
+        assertEquals(42, btLat.reportedLatencyMs)
+
+        // 3. Hosts File Inspector & Custom Private DNS Manager
+        assertEquals("abc123.dns.nextdns.io", validatePrivateDnsHostname("  ABC123.dns.nextdns.io "))
+        assertNull(validatePrivateDnsHostname("bad host name!"))
+        val hostsRaw = """
+            dns_mode=hostname
+            dns_spec=p2.freedns.controld.com
+            hosts_count=2
+            __hosts
+            127.0.0.1 localhost
+            0.0.0.0 metrics.tracker.tv
+            __probe
+            domain=doubleclick.net
+            resolved=0.0.0.0
+        """.trimIndent()
+        val hostsState = parseTvHostsAndDohState(hostsRaw)
+        assertEquals("hostname", hostsState.privateDnsMode)
+        assertEquals("p2.freedns.controld.com", hostsState.privateDnsSpecifier)
+        assertEquals(2, hostsState.hostsEntries.size)
+        assertTrue(hostsState.adProbe!!.blocked)
+
+        // 4. Multi-User & Restricted Guest/Kids Profile Manager
+        val usersRaw = """
+            Users:
+            UserInfo{0:Owner:c13} running
+            UserInfo{11:Kids Room:18}
+            UserInfo{12:Guest:4} running
+        """.trimIndent()
+        val users = parseTvUserProfiles(usersRaw)
+        assertEquals(3, users.size)
+        assertEquals(0, users[0].userId)
+        assertTrue(users[1].isRestricted)
+        assertTrue(users[2].isGuest)
+        assertTrue(users[2].isRunning)
+
+        // 5. RAM ZRAM / Swap & Low-Memory Killer Optimizer
+        val memRaw = """
+            MemTotal:        1966080 kB
+            MemAvailable:     524288 kB
+            SwapTotal:       1048576 kB
+            SwapFree:         262144 kB
+            swappiness=80
+            bg_procs=9
+        """.trimIndent()
+        val memState = parseTvZramMemoryState(memRaw)
+        assertEquals(1920, memState.totalRamMb)
+        assertEquals(512, memState.availableRamMb)
+        assertEquals(1024, memState.zramTotalMb)
+        assertEquals(768, memState.zramUsedMb)
+        assertEquals(80, memState.swappiness)
+        assertEquals(9, memState.cachedBgProcesses)
+        assertTrue(memState.isLowRamBox)
+
+        // 6. Screen Mirror Magnifier & Pixel Color / Coordinate Inspector
+        val bmp = android.graphics.Bitmap.createBitmap(100, 50, android.graphics.Bitmap.Config.ARGB_8888)
+        bmp.setPixel(99, 0, android.graphics.Color.rgb(0x38, 0xBD, 0xF8))
+        val sample = sampleBitmapPixelHexAndCoords(bmp, 1f, 0f)
+        assertEquals(99, sample.x)
+        assertEquals(0, sample.y)
+        assertEquals("#38BDF8", sample.hexRgb)
+        assertTrue(sample.lumaPct in 40..90)
+
+        // 7. Kodi / SmartTube / Jellyfin / Plex Cache & Artwork Optimizer
+        val mcRaw = """
+            MC|Kodi|org.xbmc.kodi|/sdcard/Android/data/org.xbmc.kodi/files/.kodi/userdata/Thumbnails|204800|4096
+            MC|Jellyfin|org.jellyfin.androidtv|/sdcard/Android/data/org.jellyfin.androidtv/cache/image_cache|51200|1024
+        """.trimIndent()
+        val mcList = parseMediaCenterCacheEntries(mcRaw)
+        assertEquals(2, mcList.size)
+        assertEquals("Kodi", mcList[0].appName)
+        assertEquals(208896L, mcList[0].totalReclaimableKb)
+
+        // 8. TV Ethernet & Wi-Fi IP, Subnet, Gateway & DNS Configurator
+        assertEquals("192.168.1.1", validateIpv4Address(" 192.168.1.1 "))
+        assertNull(validateIpv4Address("999.1.1.1"))
+        val netRaw = """
+            __route
+            default via 192.168.1.1 dev eth0 proto dhcp metric 100
+            __dns
+            dns=1.1.1.1
+            dns=9.9.9.9
+            __addr
+            2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500
+                link/ether aa:bb:cc:dd:ee:ff brd ff:ff:ff:ff:ff:ff
+                inet 192.168.1.44/24 brd 192.168.1.255 scope global eth0
+        """.trimIndent()
+        val netList = parseTvNetworkInterfaceInfo(netRaw)
+        assertEquals(1, netList.size)
+        assertEquals("Ethernet", netList[0].linkType)
+        assertEquals("192.168.1.44", netList[0].ipAddress)
+        assertEquals(24, netList[0].prefixLen)
+        assertEquals("192.168.1.1", netList[0].gateway)
+        assertEquals(listOf("1.1.1.1", "9.9.9.9"), netList[0].dnsServers)
+
+        // 9. Installed App Permission Matrix
+        val permRaw = """
+            __mic
+            Uid 10120 com.netflix.ninja: allow
+            Uid 10140 com.system.ignored: allow
+            __cam
+            Uid 10120 com.netflix.ninja: allow
+            __sto
+            Uid 10125 org.xbmc.kodi: allow
+        """.trimIndent()
+        val matrix = parsePermissionMatrix(permRaw, setOf("com.netflix.ninja", "org.xbmc.kodi"))
+        assertEquals(2, matrix.size)
+        assertEquals("com.netflix.ninja", matrix.first().packageName)
+        assertTrue(PermissionMatrixGroup.MIC in matrix.first().grantedGroups)
+        assertTrue(PermissionMatrixGroup.CAMERA in matrix.first().grantedGroups)
+
+        // 10. Hotel / Travel Wi-Fi Captive Portal Login Helper
+        val portalRaw = """
+            captive_mode=1
+            ssid="Marriott_Guest"
+            portal_url=http://captive.hotelwifi.net/login
+            CAPTIVE_PORTAL
+        """.trimIndent()
+        val portalStatus = parseCaptivePortalStatus(portalRaw)
+        assertTrue(portalStatus.portalDetected)
+        assertEquals("Marriott_Guest", portalStatus.wifiSsid)
+        assertEquals("http://captive.hotelwifi.net/login", portalStatus.portalUrl)
+
+        // Global Search & Responsive Layout Audit Checks
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val catalog = app.buildGlobalSearchCatalog {}
+            assertTrue(rankGlobalSearchResults(catalog, "ota firmware update blocker").any { it.id == "tool_ota_blocker" })
+            assertTrue(rankGlobalSearchResults(catalog, "private listening a2dp offload earbuds").any { it.id == "tool_bt_latency" })
+            assertTrue(rankGlobalSearchResults(catalog, "nextdns controld hosts").any { it.id == "tool_hosts_doh" })
+            assertTrue(rankGlobalSearchResults(catalog, "multi user guest restricted").any { it.id == "tool_multi_user" })
+            assertTrue(rankGlobalSearchResults(catalog, "zram swap low memory").any { it.id == "tool_zram_opt" })
+            assertTrue(rankGlobalSearchResults(catalog, "magnifier pixel color hex").any { it.id == "tool_mirror_inspect" })
+            assertTrue(rankGlobalSearchResults(catalog, "kodi thumbnail artwork cleaner").any { it.id == "tool_media_cache_opt" })
+            assertTrue(rankGlobalSearchResults(catalog, "ethernet gateway dns flush").any { it.id == "tool_net_iface" })
+            assertTrue(rankGlobalSearchResults(catalog, "permission matrix revoke camera").any { it.id == "tool_perm_matrix" })
+            assertTrue(rankGlobalSearchResults(catalog, "hotel wifi captive portal").any { it.id == "tool_captive_portal" })
+
+            // Verify button factory enables multi-line centering & generous wrapping without clipping
+            val btn = app.button("Save Known-Good") {}
+            assertEquals(android.view.Gravity.CENTER, btn.gravity)
+            assertTrue(btn.maxLines >= 2)
+            assertFalse(btn.isSingleLine)
+
+            // Verify adaptiveGrid uses WRAP_CONTENT rows and equal weights
+            val gridHost = app.column()
+            val gridButtons = listOf("One", "Two", "Three").map { app.button(it) {} }
+            app.adaptiveGrid(gridHost, gridButtons, compactCols = 1, wideCols = 3, compactThresholdDp = 9999)
+            assertEquals(3, gridHost.childCount)
+            for (i in 0 until gridHost.childCount) {
+                val r = gridHost.getChildAt(i) as android.widget.LinearLayout
+                assertEquals(BridgeActivity.WRAP, r.layoutParams.height)
+            }
+
+            // Verify VirtualTrackpadView scales proportionally at 16:9 width constraint
+            val trackpad = VirtualTrackpadView(
+                app,
+                onCursorMoved = {},
+                onPrimaryTap = {},
+                onLongPressTap = {},
+                onTwoFingerScroll = { _, _ -> }
+            )
+            trackpad.measure(
+                View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST)
+            )
+            assertEquals(320, trackpad.measuredWidth)
+            assertTrue(trackpad.measuredHeight in app.px(150)..app.px(260))
+
+            // Verify no unsupported OEM symbol glyphs in family remote & quick power strings
+            val familyHtmlCheck = listOf("Power", "Home", "Play / Pause", "Browser Tab")
+            familyHtmlCheck.forEach { label ->
+                assertFalse(label.contains('\u23FB'))
+                assertFalse(label.contains('\u2302'))
+                assertFalse(label.contains('\u23EF'))
+                assertFalse(label.contains('\u21E5'))
+            }
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

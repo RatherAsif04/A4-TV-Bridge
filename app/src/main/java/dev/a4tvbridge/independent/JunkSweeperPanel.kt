@@ -117,8 +117,8 @@ internal fun BridgeActivity.junkSweeperPage() {
                 muted
             ).apply { setPadding(0, px(4), 0, px(10)) })
 
-            val heroBtns = row()
-            heroBtns.addView(button(
+            val heroBtns = column()
+            val sweepAllBtn = button(
                 if (report.items.isEmpty()) "Storage Is Clean" else "Sweep All (${formatBytes(report.totalBytes)})",
                 emphasis = report.items.isNotEmpty()
             ) {
@@ -133,8 +133,9 @@ internal fun BridgeActivity.junkSweeperPage() {
                         runScan()
                     }
                 }
-            }, LinearLayout.LayoutParams(0, px(46), 1.35f).apply { marginEnd = px(6) })
-            heroBtns.addView(button("Rescan") { runScan() }, LinearLayout.LayoutParams(0, px(46), 0.65f))
+            }
+            val rescanBtn = button("Rescan") { runScan() }
+            adaptiveGrid(heroBtns, listOf(sweepAllBtn, rescanBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 360)
             hero.addView(heroBtns)
             host.addView(hero, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                 bottomMargin = px(14)
@@ -158,7 +159,7 @@ internal fun BridgeActivity.junkSweeperPage() {
                             report("Cleaned $count item(s) from ${cat.title}.", NoticeTone.SUCCESS)
                             runScan()
                         }
-                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
+                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                 }
                 card.addView(hdr)
 

@@ -96,8 +96,8 @@ internal fun BridgeActivity.showPowerMenuSheet() {
                 addView(Glyph(this@showPowerMenuSheet, if (idx == 2) Mark.WAKE else Mark.POWER, color, 18),
                     LinearLayout.LayoutParams(px(20), px(20)).apply { bottomMargin = px(5) })
                 addView(text(label, 12, ink, bold = true).apply {
-                    isSingleLine = true
-                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    maxLines = 2
                 })
                 setOnClickListener { action() }
             }
@@ -232,6 +232,6 @@ internal fun BridgeActivity.showPowerMenuSheet() {
 
         attachSheetBody(frame, body)
         frame.addView(button(getString(R.string.action_close)) { popup.dismiss() },
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { topMargin = px(4) })
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4) })
     }
 }

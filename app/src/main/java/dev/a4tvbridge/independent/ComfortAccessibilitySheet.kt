@@ -114,28 +114,37 @@ internal fun BridgeActivity.showComfortAccessibilitySheet() {
             )
 
             // Warmth presets
-            val tempRow = row()
-            listOf("Warm 2800K" to 2800, "Balanced 3400K" to 3400, "Mild 4200K" to 4200).forEachIndexed { idx, (lbl, k) ->
-                val active = state.nightDisplayOn && kotlin.math.abs(state.nightDisplayTempK - k) <= 300
-                tempRow.addView(text(lbl, 11, if (active) Color.WHITE else ink, bold = true).apply {
-                    gravity = Gravity.CENTER
-                    minHeight = px(38)
-                    minimumHeight = px(38)
-                    background = interactiveBackground(
-                        if (active) card(orange, 10, false) else card(surfaceElevated, 10, outlined = true),
-                        radius = 10
-                    )
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener {
-                        tvTask({ setNightDisplay(true, k) }) {
-                            report("Set TV warm filter to ${k}K.", NoticeTone.SUCCESS)
-                            reload()
+            val tempHost = column()
+            adaptiveGrid(
+                parent = tempHost,
+                views = listOf("Warm 2800K" to 2800, "Balanced 3400K" to 3400, "Mild 4200K" to 4200).map { (lbl, k) ->
+                    val active = state.nightDisplayOn && kotlin.math.abs(state.nightDisplayTempK - k) <= 300
+                    text(lbl, 11, if (active) Color.WHITE else ink, bold = true).apply {
+                        gravity = Gravity.CENTER
+                        minHeight = px(40)
+                        minimumHeight = px(40)
+                        setPadding(px(6), px(6), px(6), px(6))
+                        background = interactiveBackground(
+                            if (active) card(orange, 10, false) else card(surfaceElevated, 10, outlined = true),
+                            radius = 10
+                        )
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener {
+                            tvTask({ setNightDisplay(true, k) }) {
+                                report("Set TV warm filter to ${k}K.", NoticeTone.SUCCESS)
+                                reload()
+                            }
                         }
                     }
-                }, LinearLayout.LayoutParams(0, px(38), 1f).apply { if (idx > 0) marginStart = px(6) })
-            }
-            host.addView(tempRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+                },
+                compactCols = 2,
+                wideCols = 3,
+                gapDp = 6,
+                rowGapDp = 6,
+                compactThresholdDp = 390
+            )
+            host.addView(tempHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
             // 2. Mono Audio & Balance
             host.addView(
@@ -162,8 +171,9 @@ internal fun BridgeActivity.showComfortAccessibilitySheet() {
                 val active = kotlin.math.abs(state.audioBalance - v) < 0.25f
                 balRow.addView(text(lbl, 12, if (active) Color.WHITE else ink, bold = true).apply {
                     gravity = Gravity.CENTER
-                    minHeight = px(38)
-                    minimumHeight = px(38)
+                    minHeight = px(40)
+                    minimumHeight = px(40)
+                    setPadding(px(6), px(6), px(6), px(6))
                     background = interactiveBackground(
                         if (active) card(accentStrong, 10, false) else card(surfaceElevated, 10, outlined = true),
                         radius = 10
@@ -176,7 +186,7 @@ internal fun BridgeActivity.showComfortAccessibilitySheet() {
                             reload()
                         }
                     }
-                }, LinearLayout.LayoutParams(0, px(38), 1f).apply { if (idx > 0) marginStart = px(6) })
+                }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { if (idx > 0) marginStart = px(6) })
             }
             host.addView(balRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
@@ -215,15 +225,16 @@ internal fun BridgeActivity.showComfortAccessibilitySheet() {
                 letterSpacing = 0.08f
                 setPadding(px(2), 0, 0, px(6))
             })
-            ColorCorrectionMode.entries.chunked(2).forEach { pair ->
-                val r = row()
-                pair.forEachIndexed { idx, mode ->
+            val colorHost = column()
+            adaptiveGrid(
+                parent = colorHost,
+                views = ColorCorrectionMode.entries.map { mode ->
                     val active = state.colorCorrection == mode
-                    r.addView(text(mode.label, 12, if (active) Color.WHITE else ink, bold = true).apply {
+                    text(mode.label, 12, if (active) Color.WHITE else ink, bold = true).apply {
                         gravity = Gravity.CENTER
-                        minHeight = px(40)
-                        minimumHeight = px(40)
-                        setPadding(px(8), px(5), px(8), px(5))
+                        minHeight = px(42)
+                        minimumHeight = px(42)
+                        setPadding(px(8), px(6), px(8), px(6))
                         background = interactiveBackground(
                             if (active) card(accentStrong, 10, false) else card(surfaceElevated, 10, outlined = true),
                             radius = 10
@@ -236,13 +247,18 @@ internal fun BridgeActivity.showComfortAccessibilitySheet() {
                                 reload()
                             }
                         }
-                    }, LinearLayout.LayoutParams(0, px(40), 1f).apply { if (idx > 0) marginStart = px(6) })
-                }
-                host.addView(r, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
-            }
+                    }
+                },
+                compactCols = 1,
+                wideCols = 2,
+                gapDp = 6,
+                rowGapDp = 6,
+                compactThresholdDp = 340
+            )
+            host.addView(colorHost)
         }
 
         tvTask({ readComfortAccessibilityState() }) { state -> render(state) }
-        frame.addView(button("Done") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { topMargin = px(6) })
+        frame.addView(button("Done") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6) })
     }
 }

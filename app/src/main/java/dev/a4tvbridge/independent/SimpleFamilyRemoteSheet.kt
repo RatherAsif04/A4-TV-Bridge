@@ -36,30 +36,37 @@ internal fun BridgeActivity.showSimpleFamilyRemoteSheet(onSendKey: ((Int) -> Uni
     showSheet("Simple Family & Guest Remote") { popup, frame ->
         val body = column()
 
-        // 1. Top Row: Big Power | Mute | Vol - | Vol +
-        val topRow = row()
-        topRow.addView(button("Power ⏻") {
-            fireKey(26)
-        }, LinearLayout.LayoutParams(0, px(54), 1.1f).apply { marginEnd = px(6) })
-        topRow.addView(button("Mute") {
-            fireKey(164)
-        }, LinearLayout.LayoutParams(0, px(54), 0.9f).apply { marginEnd = px(6) })
-        topRow.addView(button("Vol −") {
-            fireKey(25)
-        }, LinearLayout.LayoutParams(0, px(54), 1f).apply { marginEnd = px(6) })
-        topRow.addView(button("Vol +", emphasis = true) {
-            fireKey(24)
-        }, LinearLayout.LayoutParams(0, px(54), 1f))
-        body.addView(topRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        // 1. Top Row: Power | Mute | Vol - | Vol +
+        val topHost = column()
+        adaptiveGrid(
+            parent = topHost,
+            views = listOf(
+                button("Power") { fireKey(26) }.apply { minHeight = px(52); minimumHeight = px(52) },
+                button("Mute") { fireKey(164) }.apply { minHeight = px(52); minimumHeight = px(52) },
+                button("Vol −") { fireKey(25) }.apply { minHeight = px(52); minimumHeight = px(52) },
+                button("Vol +", emphasis = true) { fireKey(24) }.apply { minHeight = px(52); minimumHeight = px(52) }
+            ),
+            compactCols = 2,
+            wideCols = 4,
+            gapDp = 6,
+            rowGapDp = 6,
+            compactThresholdDp = 360
+        )
+        body.addView(topHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(12)
         })
 
         // 2. Giant Tactile 3×3 Cross D-Pad
         val dpadCard = outlinedCard(field, radius = 20, stroke = 1)
         val row1 = row().apply { gravity = Gravity.CENTER }
+        row1.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 0.9f))
         row1.addView(button("▲  UP", emphasis = true) {
             fireKey(19)
-        }, LinearLayout.LayoutParams(px(140), px(58)))
+        }.apply {
+            minHeight = px(56)
+            minimumHeight = px(56)
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.3f))
+        row1.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 0.9f))
         dpadCard.addView(row1, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(8)
         })
@@ -67,63 +74,88 @@ internal fun BridgeActivity.showSimpleFamilyRemoteSheet(onSendKey: ((Int) -> Uni
         val row2 = row()
         row2.addView(button("◄ LEFT") {
             fireKey(21)
-        }, LinearLayout.LayoutParams(0, px(62), 1f).apply { marginEnd = px(8) })
+        }.apply {
+            minHeight = px(58)
+            minimumHeight = px(58)
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
         row2.addView(button("OK / SELECT", emphasis = true) {
             fireKey(23)
-        }, LinearLayout.LayoutParams(0, px(62), 1.25f).apply { marginEnd = px(8) })
+        }.apply {
+            minHeight = px(58)
+            minimumHeight = px(58)
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.25f).apply { marginEnd = px(8) })
         row2.addView(button("RIGHT ►") {
             fireKey(22)
-        }, LinearLayout.LayoutParams(0, px(62), 1f))
+        }.apply {
+            minHeight = px(58)
+            minimumHeight = px(58)
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
         dpadCard.addView(row2, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(8)
         })
 
         val row3 = row().apply { gravity = Gravity.CENTER }
+        row3.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 0.9f))
         row3.addView(button("▼  DOWN", emphasis = true) {
             fireKey(20)
-        }, LinearLayout.LayoutParams(px(140), px(58)))
+        }.apply {
+            minHeight = px(56)
+            minimumHeight = px(56)
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.3f))
+        row3.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 0.9f))
         dpadCard.addView(row3, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
         body.addView(dpadCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(12)
         })
 
         // 3. Big Navigation & Playback Strip (Back | Home | Play/Pause)
-        val navRow = row()
-        navRow.addView(button("← Back") {
-            fireKey(4)
-        }, LinearLayout.LayoutParams(0, px(54), 1f).apply { marginEnd = px(6) })
-        navRow.addView(button("⌂ Home", emphasis = true) {
-            fireKey(3)
-        }, LinearLayout.LayoutParams(0, px(54), 1f).apply { marginEnd = px(6) })
-        navRow.addView(button("⏯ Play / Pause") {
-            fireKey(85)
-        }, LinearLayout.LayoutParams(0, px(54), 1.15f))
-        body.addView(navRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        val navHost = column()
+        adaptiveGrid(
+            parent = navHost,
+            views = listOf(
+                button("← Back") { fireKey(4) }.apply { minHeight = px(52); minimumHeight = px(52) },
+                button("Home", emphasis = true) { fireKey(3) }.apply { minHeight = px(52); minimumHeight = px(52) },
+                button("Play / Pause") { fireKey(85) }.apply { minHeight = px(52); minimumHeight = px(52) }
+            ),
+            compactCols = 2,
+            wideCols = 3,
+            gapDp = 6,
+            rowGapDp = 6,
+            compactThresholdDp = 380
+        )
+        body.addView(navHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(12)
         })
 
-        // 4. 4 Big Favorite TV App Buttons (2×2 Grid)
+        // 4. 4 Big Favorite TV App Buttons (Adaptive 2×2 / 1-Col Grid)
         body.addView(sectionLabel("Favorite TV Apps"),
             LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
         val favApps = buildFamilyFavoriteApps(pinnedPackages(tv))
-        favApps.chunked(2).forEach { pair ->
-            val appRow = row()
-            pair.forEachIndexed { idx, app ->
-                appRow.addView(button(app.label) {
+        val favGrid = column()
+        adaptiveGrid(
+            parent = favGrid,
+            views = favApps.map { app ->
+                button(app.label) {
                     tvTask({ openApp(app.packageName) }) {
                         report("Opened ${app.label} on TV.", NoticeTone.SUCCESS)
                     }
-                }, LinearLayout.LayoutParams(0, px(50), 1f).apply {
-                    if (idx > 0) marginStart = px(6)
-                })
-            }
-            body.addView(appRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-                bottomMargin = px(6)
-            })
-        }
+                }.apply {
+                    minHeight = px(50)
+                    minimumHeight = px(50)
+                }
+            },
+            compactCols = 1,
+            wideCols = 2,
+            gapDp = 6,
+            rowGapDp = 6,
+            compactThresholdDp = 330
+        )
+        body.addView(favGrid, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(6)
+        })
 
         attachSheetBody(frame, body)
-        frame.addView(button("Exit Simple Family Remote") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply {
+        frame.addView(button("Exit Simple Family Remote") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             topMargin = px(6)
         })
     }

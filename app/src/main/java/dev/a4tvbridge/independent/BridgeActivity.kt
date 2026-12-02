@@ -48,7 +48,8 @@ internal enum class Panel {
     CAPTION_STYLE, AUDIO_SYNC_EQ, TV_DOWNLOADER, JUNK_SWEEPER,
     ADOPTABLE_STORAGE, CRASH_DOCTOR, AUTO_UPDATE_GUARD, SUBTITLE_PLAYLIST_PUSHER,
     ACCESSIBILITY_MGR, VPN_MONITOR, DISPLAY_MODES, DOZE_WHITELIST,
-    STORAGE_BENCHMARK, MULTI_WINDOW, SMART_HOME_WEBHOOKS
+    STORAGE_BENCHMARK, MULTI_WINDOW, SMART_HOME_WEBHOOKS,
+    OTA_BLOCKER, HOSTS_DOH, MULTI_USER, ZRAM_OPTIMIZER, MEDIA_CACHE_OPT, NET_IFACE_CONFIG, PERMISSION_MATRIX
 }
 
 internal enum class NoticeTone { INFO, WORKING, SUCCESS, ERROR }
@@ -617,7 +618,9 @@ class BridgeActivity : Activity() {
                     Panel.CAPTION_STYLE, Panel.AUDIO_SYNC_EQ, Panel.TV_DOWNLOADER, Panel.JUNK_SWEEPER,
                     Panel.ADOPTABLE_STORAGE, Panel.CRASH_DOCTOR, Panel.AUTO_UPDATE_GUARD, Panel.SUBTITLE_PLAYLIST_PUSHER,
                     Panel.ACCESSIBILITY_MGR, Panel.VPN_MONITOR, Panel.DISPLAY_MODES, Panel.DOZE_WHITELIST,
-                    Panel.STORAGE_BENCHMARK, Panel.MULTI_WINDOW, Panel.SMART_HOME_WEBHOOKS
+                    Panel.STORAGE_BENCHMARK, Panel.MULTI_WINDOW, Panel.SMART_HOME_WEBHOOKS,
+                    Panel.OTA_BLOCKER, Panel.HOSTS_DOH, Panel.MULTI_USER, Panel.ZRAM_OPTIMIZER,
+                    Panel.MEDIA_CACHE_OPT, Panel.NET_IFACE_CONFIG, Panel.PERMISSION_MATRIX
                 )) {
                     getString(R.string.action_back)
                 } else {
@@ -630,7 +633,7 @@ class BridgeActivity : Activity() {
                         background = card(tint, 30, false)
                         setPadding(px(12), px(6), px(12), px(6))
                         isSingleLine = true
-                        maxWidth = px(180)
+                        maxWidth = px((resources.configuration.screenWidthDp * 0.42f).toInt().coerceIn(110, 220))
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                 }
@@ -672,7 +675,7 @@ class BridgeActivity : Activity() {
         })
         syncUndoToastBanner()
         if (connection != null && page in primaryPanels) {
-            shell.addView(dock(page, ::controls), LinearLayout.LayoutParams(MATCH, px(84)).apply { bottomMargin = px(14) })
+            shell.addView(dock(page, ::controls), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(14) })
         }
         if (page !in setOf(Panel.DASHBOARD, Panel.APPEARANCE, Panel.ADB_GUIDE, Panel.SCANNER, Panel.SMART_HOME_WEBHOOKS) && connection == null) {
             pageHeader("Connect a TV", "Authorize a TV connection to use this tool.")
@@ -742,6 +745,13 @@ class BridgeActivity : Activity() {
             Panel.STORAGE_BENCHMARK -> storageSpeedBenchmarkPage()
             Panel.MULTI_WINDOW -> multiWindowPage()
             Panel.SMART_HOME_WEBHOOKS -> smartHomeWebhooksPage()
+            Panel.OTA_BLOCKER -> otaUpdateBlockerPage()
+            Panel.HOSTS_DOH -> hostsAndDohPage()
+            Panel.MULTI_USER -> multiUserProfilePage()
+            Panel.ZRAM_OPTIMIZER -> zramOptimizerPage()
+            Panel.MEDIA_CACHE_OPT -> mediaCacheOptimizerPage()
+            Panel.NET_IFACE_CONFIG -> networkInterfaceConfigPage()
+            Panel.PERMISSION_MATRIX -> permissionMatrixPage()
         }
     }
 
@@ -817,7 +827,7 @@ class BridgeActivity : Activity() {
             attachSheetBody(frame, body)
 
             val btnRow = row()
-            btnRow.addView(button(getString(R.string.action_cancel)) { popup.dismiss() }, LinearLayout.LayoutParams(0, px(50), 1f))
+            btnRow.addView(button(getString(R.string.action_cancel)) { popup.dismiss() }, LinearLayout.LayoutParams(0, WRAP, 1f))
             btnRow.addView(button(if (pair) "Pair & Connect" else "Connect", emphasis = true) {
                 val inputPort = port.text.toString().trim()
                 val fallback = inputPort.toIntOrNull()
@@ -842,7 +852,7 @@ class BridgeActivity : Activity() {
                 }
                 popup.dismiss()
                 connect(address, if (pair) temporaryPort else null, code, after)
-            }, LinearLayout.LayoutParams(0, px(50), 1.35f).apply { marginStart = px(10) })
+            }, LinearLayout.LayoutParams(0, WRAP, 1.35f).apply { marginStart = px(10) })
             frame.addView(btnRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(4) })
         }
     }
@@ -1214,7 +1224,7 @@ class BridgeActivity : Activity() {
                     command.setSelection(cmd.length)
                 }
             }
-            presetStrip.addView(chip, LinearLayout.LayoutParams(WRAP, px(48)).apply {
+            presetStrip.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply {
                 if (idx > 0) marginStart = px(8)
             })
         }
@@ -1254,7 +1264,7 @@ class BridgeActivity : Activity() {
                         command.setSelection(past.length)
                     }
                 }
-                strip.addView(chip, LinearLayout.LayoutParams(WRAP, px(48)).apply {
+                strip.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply {
                     if (idx > 0) marginStart = px(8)
                 })
             }
@@ -1284,7 +1294,7 @@ class BridgeActivity : Activity() {
                 output.text = shellOutput
                 output.visibility = View.VISIBLE
             }
-        }, LinearLayout.LayoutParams(MATCH, px(52)).apply { bottomMargin = px(10) })
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(10) })
 
         renderHistory()
         content.addView(historyHost, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -1294,12 +1304,12 @@ class BridgeActivity : Activity() {
             val clipboard = getSystemService(android.content.ClipboardManager::class.java)
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("TV shell output", output.text))
             report("Output copied.", NoticeTone.SUCCESS)
-        }, LinearLayout.LayoutParams(0, px(48), 1f))
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
         links.addView(button("Clear output") {
             shellOutput = ""
             output.text = ""
             output.visibility = View.GONE
-        }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(10) })
+        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = px(10) })
         content.addView(links, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(10) })
         content.addView(output, LinearLayout.LayoutParams(MATCH, WRAP))
     }
@@ -1590,7 +1600,7 @@ class BridgeActivity : Activity() {
             contentDescription = "Batch uninstall undo toast"
             addView(timerBadge, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(10) })
             addView(msgView, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = px(10) })
-            addView(undoBtn, LinearLayout.LayoutParams(WRAP, px(48)))
+            addView(undoBtn, LinearLayout.LayoutParams(WRAP, WRAP))
         }
         undoToastBanner = banner
         undoToastMessage = msgView
@@ -1632,11 +1642,11 @@ class BridgeActivity : Activity() {
             body.addView(noteBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(12) })
             attachSheetBody(frame, body)
             val btnRow = row()
-            btnRow.addView(button(getString(R.string.action_cancel)) { popup.dismiss() }, LinearLayout.LayoutParams(0, px(50), 1f))
+            btnRow.addView(button(getString(R.string.action_cancel)) { popup.dismiss() }, LinearLayout.LayoutParams(0, WRAP, 1f))
             btnRow.addView(button(getString(R.string.action_confirm), emphasis = true) {
                 popup.dismiss()
                 action()
-            }, LinearLayout.LayoutParams(0, px(50), 1.25f).apply { marginStart = px(10) })
+            }, LinearLayout.LayoutParams(0, WRAP, 1.25f).apply { marginStart = px(10) })
             frame.addView(btnRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(4) })
         }
     }
@@ -1654,11 +1664,11 @@ class BridgeActivity : Activity() {
             body.addView(value, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(12) })
             attachSheetBody(frame, body)
             val btnRow = row()
-            btnRow.addView(button(getString(R.string.action_cancel)) { popup.dismiss() }, LinearLayout.LayoutParams(0, px(50), 1f))
+            btnRow.addView(button(getString(R.string.action_cancel)) { popup.dismiss() }, LinearLayout.LayoutParams(0, WRAP, 1f))
             btnRow.addView(button(getString(R.string.action_apply), emphasis = true) {
                 popup.dismiss()
                 action(value.text.toString())
-            }, LinearLayout.LayoutParams(0, px(50), 1.25f).apply { marginStart = px(10) })
+            }, LinearLayout.LayoutParams(0, WRAP, 1.25f).apply { marginStart = px(10) })
             frame.addView(btnRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(4) })
         }
     }
@@ -1718,10 +1728,12 @@ class BridgeActivity : Activity() {
         text = label
         contentDescription = description
         isAllCaps = false
-        textSize = 15f
+        textSize = if (resources.configuration.screenWidthDp < 360) 13.5f else 14.5f
+        gravity = Gravity.CENTER
+        maxLines = 3
+        setLineSpacing(px(2).toFloat(), 1f)
         typeface = uiBoldTypeface
         stateListAnimator = null
-        includeFontPadding = false
         minHeight = px(48)
         minimumHeight = px(48)
         minimumWidth = 0
@@ -1734,7 +1746,7 @@ class BridgeActivity : Activity() {
             card(if (dark) surfaceElevated else field, 15, outlined = true)
         }
         background = interactiveBackground(surfaceBg, focusFill = if (emphasis) accentStrong else tint, radius = 15)
-        setPadding(px(14), px(8), px(14), px(8))
+        setPadding(px(10), px(10), px(10), px(10))
         setOnClickListener { action() }
     }
     internal fun addButton(label: String, emphasis: Boolean = false, action: () -> Unit) {

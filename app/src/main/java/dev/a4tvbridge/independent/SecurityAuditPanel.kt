@@ -197,8 +197,8 @@ internal fun BridgeActivity.securityAuditPage() {
                     r.addView(c, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
                     r.addView(text("Revoke", 11, dangerInk, bold = true).apply {
                         background = interactiveBackground(card(dangerBg, 10, false).apply { setStroke(px(1), rose) }, radius = 10)
-                        minHeight = px(40)
-                        minimumHeight = px(40)
+                        minHeight = px(44)
+                        minimumHeight = px(44)
                         gravity = Gravity.CENTER
                         setPadding(px(11), px(5), px(11), px(5))
                         isClickable = true
@@ -217,7 +217,7 @@ internal fun BridgeActivity.securityAuditPage() {
             }
 
             host.addView(button("Re-Run Security Audit", emphasis = true) { runAudit() },
-                LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { topMargin = px(6) })
+                LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6) })
         }
     }
 

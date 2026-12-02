@@ -142,7 +142,7 @@ internal fun BridgeActivity.showTvScreenActivationSheet() {
                             }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
                             addView(button("Copy Code", emphasis = true) {
                                 copyToPhoneClipboard("TV Activation Code", code)
-                            }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
+                            }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                         }
                         card.addView(rowView)
                         host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -161,18 +161,19 @@ internal fun BridgeActivity.showTvScreenActivationSheet() {
                             typeface = monoTypeface
                             setPadding(0, 0, 0, px(8))
                         })
-                        val btns = row()
-                        btns.addView(button("Open on Phone", emphasis = true) {
+                        val btns = column()
+                        val openPhoneBtn = button("Open on Phone", emphasis = true) {
                             scan.detectedCodes.firstOrNull()?.let { firstCode ->
                                 copyToPhoneClipboard("TV Activation Code", firstCode)
                             }
                             runCatching {
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                             }
-                        }, LinearLayout.LayoutParams(0, px(42), 1.2f).apply { marginEnd = px(6) })
-                        btns.addView(button("Copy URL") {
+                        }
+                        val copyUrlBtn = button("Copy URL") {
                             copyToPhoneClipboard("TV Screen URL", url)
-                        }, LinearLayout.LayoutParams(0, px(42), 0.8f))
+                        }
+                        adaptiveGrid(btns, listOf(openPhoneBtn, copyUrlBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 340)
                         card.addView(btns)
                         host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                             bottomMargin = px(8)
@@ -202,7 +203,7 @@ internal fun BridgeActivity.showTvScreenActivationSheet() {
                             })
                             addView(button("Copy") {
                                 copyToPhoneClipboard("TV Screen Text", line)
-                            }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(38)))
+                            }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                         }
                         rowCard.addView(rowView)
                         host.addView(rowCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -214,7 +215,7 @@ internal fun BridgeActivity.showTvScreenActivationSheet() {
         }
 
         attachSheetBody(frame, body)
-        frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply {
+        frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             topMargin = px(6)
         })
         runScreenScan()

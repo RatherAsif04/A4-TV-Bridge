@@ -145,6 +145,38 @@ internal fun BridgeActivity.tiles(parent: LinearLayout, columns: Int = 2, vararg
     }
 }
 
+internal fun BridgeActivity.adaptiveGrid(
+    parent: LinearLayout,
+    views: List<View>,
+    compactCols: Int = 2,
+    wideCols: Int = 4,
+    gapDp: Int = 6,
+    rowGapDp: Int = 6,
+    compactThresholdDp: Int = 420
+) {
+    val useCompact = resources.configuration.screenWidthDp < compactThresholdDp ||
+        resources.configuration.fontScale > 1.12f
+    val cols = (if (useCompact) compactCols else wideCols).coerceAtLeast(1)
+    val hGap = px(gapDp)
+    val chunks = views.chunked(cols)
+    chunks.forEachIndexed { rowIdx, chunk ->
+        val line = row()
+        chunk.forEachIndexed { idx, v ->
+            line.addView(v, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+                if (idx > 0) marginStart = hGap
+            })
+        }
+        repeat(cols - chunk.size) {
+            line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
+                if (chunk.isNotEmpty()) marginStart = hGap
+            })
+        }
+        parent.addView(line, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            if (rowIdx < chunks.lastIndex) bottomMargin = px(rowGapDp)
+        })
+    }
+}
+
 private data class DockTab(
     val label: String,
     val description: String,
@@ -178,14 +210,17 @@ internal fun BridgeActivity.dock(current: Panel, control: () -> Unit): View {
         val surfaceView = View(this@dock).apply {
             background = card(dockFill, 24, outlined = true)
         }
-        addView(surfaceView, FrameLayout.LayoutParams(BridgeActivity.MATCH, px(66), Gravity.BOTTOM))
+        val surfaceH = px(if (resources.configuration.fontScale > 1.15f) 74 else 66)
+        addView(surfaceView, FrameLayout.LayoutParams(BridgeActivity.MATCH, surfaceH, Gravity.BOTTOM))
         val strip = row().apply { gravity = Gravity.BOTTOM; clipChildren = false }
-        addView(strip, FrameLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.MATCH, Gravity.BOTTOM))
+        addView(strip, FrameLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP, Gravity.BOTTOM))
         for ((label, description, icon, destination) in options) {
             val highlight = destination == selected
             val color = if (highlight) accent else muted
+            val tabMinH = px(if (destination == null) 78 else 58)
             val tab = column().apply {
                 gravity = Gravity.CENTER
+                minimumHeight = tabMinH
                 isFocusable = true
                 isClickable = true
                 contentDescription = description
@@ -218,7 +253,7 @@ internal fun BridgeActivity.dock(current: Panel, control: () -> Unit): View {
                     })
                 }
             }
-            strip.addView(tab, LinearLayout.LayoutParams(0, px(if (destination == null) 78 else 58), 1f).apply {
+            strip.addView(tab, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
                 marginStart = px(2); marginEnd = px(2); bottomMargin = px(if (destination == null) 6 else 4)
             })
         }
@@ -438,14 +473,15 @@ internal fun BridgeActivity.floatingAction(label: String, icon: Mark, action: ()
         addView(text(label, 16, Color.WHITE, true), LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
             marginStart = px(10)
         })
-        setPadding(px(20), 0, px(20), 0)
+        setPadding(px(20), px(12), px(20), px(12))
+        minimumHeight = px(54)
         elevation = px(6).toFloat()
         contentDescription = label
         isClickable = true
         isFocusable = true
         setOnClickListener { action() }
     }
-    screenBody.addView(chip, FrameLayout.LayoutParams(BridgeActivity.WRAP, px(54), Gravity.BOTTOM or Gravity.END).apply {
+    screenBody.addView(chip, FrameLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP, Gravity.BOTTOM or Gravity.END).apply {
         bottomMargin = px(24)
     })
 }

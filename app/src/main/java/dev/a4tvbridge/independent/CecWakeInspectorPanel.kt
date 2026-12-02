@@ -262,7 +262,7 @@ internal fun BridgeActivity.cecWakeInspectorPage() {
                             report("$title set to ${if (!enabled) "ON" else "OFF"}.", NoticeTone.SUCCESS)
                             loadState()
                         }
-                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
+                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                 }
                 card.addView(rowView)
                 host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {

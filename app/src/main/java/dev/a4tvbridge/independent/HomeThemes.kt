@@ -204,7 +204,8 @@ internal fun BridgeActivity.homeScreenPage() {
                 marginStart = px(12)
                 marginEnd = px(10)
             })
-            addView(projectivyBtn, LinearLayout.LayoutParams(px(96), px(48)))
+            projectivyBtn.minWidth = px(88)
+            addView(projectivyBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
         }
         addView(projectivyRow)
     }
@@ -303,7 +304,7 @@ internal fun BridgeActivity.homeScreenPage() {
     updatePushButton()
     renderThemeGrid()
 
-    content.addView(pushBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(52)).apply { bottomMargin = px(6) })
+    content.addView(pushBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
     content.addView(text("Generates PNG on-device · Zero cloud downloads", 11, dim).apply {
         gravity = Gravity.CENTER
         setPadding(0, px(2), 0, px(14))

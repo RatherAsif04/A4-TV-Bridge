@@ -72,7 +72,7 @@ internal fun BridgeActivity.showVirtualGamepadSheet(onSendKey: ((Int) -> Unit)? 
         triggers.forEachIndexed { idx, (lbl, desc, code) ->
             triggerRow.addView(
                 padBtn(lbl, desc, code, fillColor = tint, textColor = accent, strokeColor = accent, heightDp = 44, fontSizeSp = 13f),
-                LinearLayout.LayoutParams(0, px(44), 1f).apply { if (idx > 0) marginStart = px(7) }
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { if (idx > 0) marginStart = px(7) }
             )
         }
         body.addView(triggerRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
@@ -87,7 +87,7 @@ internal fun BridgeActivity.showVirtualGamepadSheet(onSendKey: ((Int) -> Unit)? 
         sysButtons.forEachIndexed { idx, (lbl, desc, code) ->
             sysRow.addView(
                 padBtn(lbl, desc, code, heightDp = 40, fontSizeSp = 12f),
-                LinearLayout.LayoutParams(0, px(40), 1f).apply { if (idx > 0) marginStart = px(8) }
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { if (idx > 0) marginStart = px(8) }
             )
         }
         body.addView(sysRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
@@ -106,22 +106,26 @@ internal fun BridgeActivity.showVirtualGamepadSheet(onSendKey: ((Int) -> Unit)? 
         })
         val dpadTop = row().apply {
             gravity = Gravity.CENTER
+            addView(android.view.View(this@showVirtualGamepadSheet), LinearLayout.LayoutParams(0, 1, 0.9f))
             addView(padBtn("▲", "D-Pad Up", 19, heightDp = 50, fontSizeSp = 17f),
-                LinearLayout.LayoutParams(px(58), px(50)))
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.1f))
+            addView(android.view.View(this@showVirtualGamepadSheet), LinearLayout.LayoutParams(0, 1, 0.9f))
         }
         val dpadMid = row().apply {
             gravity = Gravity.CENTER
             addView(padBtn("◄", "D-Pad Left", 21, heightDp = 50, fontSizeSp = 17f),
-                LinearLayout.LayoutParams(0, px(50), 1f))
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
             addView(padBtn("L3", "Left Thumbstick Click L3", 106, heightDp = 50, fontSizeSp = 12f),
-                LinearLayout.LayoutParams(0, px(50), 0.9f).apply { marginStart = px(5); marginEnd = px(5) })
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.9f).apply { marginStart = px(5); marginEnd = px(5) })
             addView(padBtn("►", "D-Pad Right", 22, heightDp = 50, fontSizeSp = 17f),
-                LinearLayout.LayoutParams(0, px(50), 1f))
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
         }
         val dpadBot = row().apply {
             gravity = Gravity.CENTER
+            addView(android.view.View(this@showVirtualGamepadSheet), LinearLayout.LayoutParams(0, 1, 0.9f))
             addView(padBtn("▼", "D-Pad Down", 20, heightDp = 50, fontSizeSp = 17f),
-                LinearLayout.LayoutParams(px(58), px(50)))
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.1f))
+            addView(android.view.View(this@showVirtualGamepadSheet), LinearLayout.LayoutParams(0, 1, 0.9f))
         }
         dpadCard.addView(dpadTop, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(5) })
         dpadCard.addView(dpadMid, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(5) })
@@ -138,22 +142,26 @@ internal fun BridgeActivity.showVirtualGamepadSheet(onSendKey: ((Int) -> Unit)? 
         })
         val abxyTop = row().apply {
             gravity = Gravity.CENTER
+            addView(android.view.View(this@showVirtualGamepadSheet), LinearLayout.LayoutParams(0, 1, 0.9f))
             addView(padBtn("Y", "Button Y", 100, fillColor = warningBg, textColor = orange, strokeColor = orange, heightDp = 50, fontSizeSp = 16f),
-                LinearLayout.LayoutParams(px(58), px(50)))
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.1f))
+            addView(android.view.View(this@showVirtualGamepadSheet), LinearLayout.LayoutParams(0, 1, 0.9f))
         }
         val abxyMid = row().apply {
             gravity = Gravity.CENTER
             addView(padBtn("X", "Button X", 99, fillColor = tint, textColor = accent, strokeColor = accent, heightDp = 50, fontSizeSp = 16f),
-                LinearLayout.LayoutParams(0, px(50), 1f))
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
             addView(padBtn("R3", "Right Thumbstick Click R3", 107, heightDp = 50, fontSizeSp = 12f),
-                LinearLayout.LayoutParams(0, px(50), 0.9f).apply { marginStart = px(5); marginEnd = px(5) })
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.9f).apply { marginStart = px(5); marginEnd = px(5) })
             addView(padBtn("B", "Button B", 97, fillColor = dangerBg, textColor = dangerInk, strokeColor = rose, heightDp = 50, fontSizeSp = 16f),
-                LinearLayout.LayoutParams(0, px(50), 1f))
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
         }
         val abxyBot = row().apply {
             gravity = Gravity.CENTER
+            addView(android.view.View(this@showVirtualGamepadSheet), LinearLayout.LayoutParams(0, 1, 0.9f))
             addView(padBtn("A", "Button A", 96, fillColor = greenBg, textColor = successInk, strokeColor = greenStroke, heightDp = 50, fontSizeSp = 16f),
-                LinearLayout.LayoutParams(px(58), px(50)))
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.1f))
+            addView(android.view.View(this@showVirtualGamepadSheet), LinearLayout.LayoutParams(0, 1, 0.9f))
         }
         abxyCard.addView(abxyTop, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(5) })
         abxyCard.addView(abxyMid, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(5) })
@@ -195,8 +203,11 @@ internal fun BridgeActivity.showChannelZapperSheet(onSendKey: ((Int) -> Unit)? =
                 report("Tuned to channel $label on TV.", NoticeTone.SUCCESS)
             }
         }
-        directRow.addView(chInput, LinearLayout.LayoutParams(0, px(48), 1f))
-        directRow.addView(tuneBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)).apply { marginStart = px(8) })
+        directRow.addView(chInput.apply {
+            minHeight = px(48)
+            minimumHeight = px(48)
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        directRow.addView(tuneBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(8) })
         body.addView(directRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
         fun zapBtn(
@@ -211,6 +222,7 @@ internal fun BridgeActivity.showChannelZapperSheet(onSendKey: ((Int) -> Unit)? =
             gravity = Gravity.CENTER
             minHeight = px(heightDp)
             minimumHeight = px(heightDp)
+            setPadding(px(6), px(6), px(6), px(6))
             background = interactiveBackground(
                 card(fill, 13, outlined = false).apply { setStroke(px(1), stroke) },
                 radius = 13
@@ -244,7 +256,7 @@ internal fun BridgeActivity.showChannelZapperSheet(onSendKey: ((Int) -> Unit)? =
                     stroke = if (highlight) accent else edge,
                     heightDp = 46
                 ),
-                LinearLayout.LayoutParams(0, px(46), 1f).apply { if (idx > 0) marginStart = px(6) }
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { if (idx > 0) marginStart = px(6) }
             )
         }
         body.addView(tunerRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
@@ -261,7 +273,7 @@ internal fun BridgeActivity.showChannelZapperSheet(onSendKey: ((Int) -> Unit)? =
             rowSpec.forEachIndexed { idx, (lbl, desc, code) ->
                 r.addView(
                     zapBtn(lbl, desc, code, heightDp = 48),
-                    LinearLayout.LayoutParams(0, px(48), 1f).apply { if (idx > 0) marginStart = px(8) }
+                    LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { if (idx > 0) marginStart = px(8) }
                 )
             }
             body.addView(r, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
@@ -278,7 +290,7 @@ internal fun BridgeActivity.showChannelZapperSheet(onSendKey: ((Int) -> Unit)? =
         colors.forEachIndexed { idx, (lbl, code, hex) ->
             colorRow.addView(
                 zapBtn(lbl, "$lbl color button", code, fill = hex, inkColor = Color.WHITE, stroke = hex, heightDp = 40),
-                LinearLayout.LayoutParams(0, px(40), 1f).apply { if (idx > 0) marginStart = px(6) }
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { if (idx > 0) marginStart = px(6) }
             )
         }
         body.addView(colorRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))

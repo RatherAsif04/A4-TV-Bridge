@@ -87,15 +87,15 @@ internal fun BridgeActivity.apkExtractorPage() {
         view.isClickable = true
         view.isFocusable = true
     }
-    filterRow.addView(userTab, LinearLayout.LayoutParams(0, px(42), 1f))
-    filterRow.addView(allTab, LinearLayout.LayoutParams(0, px(42), 1f).apply { marginStart = px(8) })
+    filterRow.addView(userTab, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+    filterRow.addView(allTab, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(8) })
     content.addView(filterRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
     val batchBar = row().apply { visibility = View.GONE }
     val batchSaveBtn = button("Save Selected ZIP", emphasis = true) {}
     val batchClearBtn = button("Clear") {}
-    batchBar.addView(batchSaveBtn, LinearLayout.LayoutParams(0, px(48), 1.5f))
-    batchBar.addView(batchClearBtn, LinearLayout.LayoutParams(0, px(48), 0.7f).apply { marginStart = px(8) })
+    batchBar.addView(batchSaveBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.5f))
+    batchBar.addView(batchClearBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.7f).apply { marginStart = px(8) })
     content.addView(batchBar, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
     val listHost = column()
@@ -255,12 +255,12 @@ internal fun BridgeActivity.apkExtractorPage() {
                 textSize = 12f
                 minHeight = px(40)
                 minimumHeight = px(40)
-            }, LinearLayout.LayoutParams(0, px(40), 1f))
+            }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
             btns.addView(button("Share APK", emphasis = true) { extractSingle(app.packageName, shareInsteadOfSave = true) }.apply {
                 textSize = 12f
                 minHeight = px(40)
                 minimumHeight = px(40)
-            }, LinearLayout.LayoutParams(0, px(40), 1f).apply { marginStart = px(8) })
+            }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(8) })
             rowCard.addView(btns, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(9) })
 
             listHost.addView(rowCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })

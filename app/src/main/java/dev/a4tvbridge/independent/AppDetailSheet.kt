@@ -210,7 +210,7 @@ internal fun BridgeActivity.packageOptions(item: InstalledPackage) {
             )
         }
     }
-    body.addView(toggleBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)).apply {
+    body.addView(toggleBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(9)
     })
 
@@ -249,7 +249,7 @@ internal fun BridgeActivity.packageOptions(item: InstalledPackage) {
             )
         }
     }
-    body.addView(uninstallBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)).apply {
+    body.addView(uninstallBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(12)
     })
 
@@ -360,7 +360,7 @@ internal fun BridgeActivity.packageOptions(item: InstalledPackage) {
     body.addView(moreCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(8)
     })
-    body.addView(gotItBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply {
+    body.addView(gotItBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         topMargin = px(4)
     })
 

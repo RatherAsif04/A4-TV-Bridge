@@ -159,33 +159,27 @@ internal fun BridgeActivity.notificationDndPage() {
                 muted
             ).apply { setPadding(0, px(4), 0, px(10)) })
 
-            val actionRow = row().apply {
-                addView(
-                    button(
-                        if (state.dndActive) "Disable Cinema DND" else "Enable Cinema DND",
-                        emphasis = !state.dndActive
-                    ) {
-                        val next = !state.dndActive
-                        tvTask({ setTvCinemaDndEnabled(next) }) {
-                            report(
-                                if (next) "Cinema Do Not Disturb enabled on TV." else "Cinema Do Not Disturb disabled.",
-                                NoticeTone.SUCCESS
-                            )
-                            loadState()
-                        }
-                    },
-                    LinearLayout.LayoutParams(0, px(46), 1.15f)
-                )
-                addView(
-                    button("Clear All Banners") {
-                        tvTask({ dismissAllTvNotifications() }) {
-                            report("Dismissed clearable TV notifications.", NoticeTone.SUCCESS)
-                            loadState()
-                        }
-                    },
-                    LinearLayout.LayoutParams(0, px(46), 1f).apply { marginStart = px(8) }
-                )
+            val actionRow = column()
+            val dndBtn = button(
+                if (state.dndActive) "Disable Cinema DND" else "Enable Cinema DND",
+                emphasis = !state.dndActive
+            ) {
+                val next = !state.dndActive
+                tvTask({ setTvCinemaDndEnabled(next) }) {
+                    report(
+                        if (next) "Cinema Do Not Disturb enabled on TV." else "Cinema Do Not Disturb disabled.",
+                        NoticeTone.SUCCESS
+                    )
+                    loadState()
+                }
             }
+            val clearBtn = button("Clear All Banners") {
+                tvTask({ dismissAllTvNotifications() }) {
+                    report("Dismissed clearable TV notifications.", NoticeTone.SUCCESS)
+                    loadState()
+                }
+            }
+            adaptiveGrid(actionRow, listOf(dndBtn, clearBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 380)
             hero.addView(actionRow)
             host.addView(hero, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
@@ -208,9 +202,9 @@ internal fun BridgeActivity.notificationDndPage() {
                     r.addView(text("Allow Toasts", 11, accent, bold = true).apply {
                         background = interactiveBackground(card(tint, 9, false), radius = 9)
                         gravity = Gravity.CENTER
-                        minHeight = px(36)
-                        minimumHeight = px(36)
-                        setPadding(px(10), px(4), px(10), px(4))
+                        minHeight = px(44)
+                        minimumHeight = px(44)
+                        setPadding(px(10), px(6), px(10), px(6))
                         isClickable = true
                         isFocusable = true
                         setOnClickListener {
@@ -219,7 +213,7 @@ internal fun BridgeActivity.notificationDndPage() {
                                 loadState()
                             }
                         }
-                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(36)))
+                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                     host.addView(r, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
                 }
             }
@@ -255,9 +249,9 @@ internal fun BridgeActivity.notificationDndPage() {
                             radius = 9
                         )
                         gravity = Gravity.CENTER
-                        minHeight = px(36)
-                        minimumHeight = px(36)
-                        setPadding(px(10), px(4), px(10), px(4))
+                        minHeight = px(44)
+                        minimumHeight = px(44)
+                        setPadding(px(10), px(6), px(10), px(6))
                         isClickable = true
                         isFocusable = true
                         setOnClickListener {
@@ -271,7 +265,7 @@ internal fun BridgeActivity.notificationDndPage() {
                             }
                         }
                     }
-                    topRow.addView(muteBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(36)))
+                    topRow.addView(muteBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                     card.addView(topRow)
                     host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
                 }

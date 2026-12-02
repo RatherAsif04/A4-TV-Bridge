@@ -221,15 +221,26 @@ internal fun BridgeActivity.dnsBenchmarkPage() {
 
             val fastestAdBlocker = res.benchmarks.firstOrNull { it.reachable && it.target.blocksAds }
                 ?: res.benchmarks.firstOrNull { it.target.blocksAds }
-            val btnRow = row().apply { setPadding(0, px(10), 0, 0) }
-            if (fastestAdBlocker != null) {
-                val msLabel = fastestAdBlocker.latencyMs?.let { "${it.roundToInt()} ms" } ?: "Recommended"
-                btnRow.addView(button("Apply Fastest Ad-Blocker (${fastestAdBlocker.target.name} · $msLabel)", emphasis = true) {
-                    applyPrivateDnsHost(fastestAdBlocker.target.tlsHostname, fastestAdBlocker.target.name)
-                }, LinearLayout.LayoutParams(0, px(46), 1.4f).apply { marginEnd = px(6) })
+            val btnHost = column().apply { setPadding(0, px(10), 0, 0) }
+            val actionButtons = buildList {
+                if (fastestAdBlocker != null) {
+                    val msLabel = fastestAdBlocker.latencyMs?.let { "${it.roundToInt()} ms" } ?: "Recommended"
+                    add(button("Apply Fastest Ad-Blocker (${fastestAdBlocker.target.name} · $msLabel)", emphasis = true) {
+                        applyPrivateDnsHost(fastestAdBlocker.target.tlsHostname, fastestAdBlocker.target.name)
+                    })
+                }
+                add(button("Re-Test") { runBenchmark() })
             }
-            btnRow.addView(button("Re-Test") { runBenchmark() }, LinearLayout.LayoutParams(0, px(46), 0.6f))
-            hero.addView(btnRow)
+            adaptiveGrid(
+                parent = btnHost,
+                views = actionButtons,
+                compactCols = 1,
+                wideCols = actionButtons.size.coerceAtLeast(1),
+                gapDp = 6,
+                rowGapDp = 6,
+                compactThresholdDp = 390
+            )
+            hero.addView(btnHost)
             host.addView(hero, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                 bottomMargin = px(14)
             })
@@ -276,7 +287,7 @@ internal fun BridgeActivity.dnsBenchmarkPage() {
 
                     addView(button(if (isCurrent) "Active" else "Apply", emphasis = !isCurrent && idx == 0) {
                         applyPrivateDnsHost(target.tlsHostname, target.name)
-                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
+                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                 }
                 card.addView(rowView)
                 host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {

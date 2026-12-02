@@ -270,9 +270,9 @@ internal fun BridgeActivity.localMediaCasterPage() {
         visibility = View.GONE
     }
     val liveControls = row().apply { visibility = View.GONE }
-    liveControls.addView(button("Play / Pause") { sendKey(85) }, LinearLayout.LayoutParams(0, px(46), 1f))
-    liveControls.addView(button("−10s") { sendKey(89) }, LinearLayout.LayoutParams(0, px(46), 0.7f).apply { marginStart = px(6) })
-    liveControls.addView(button("+10s") { sendKey(90) }, LinearLayout.LayoutParams(0, px(46), 0.7f).apply { marginStart = px(6) })
+    liveControls.addView(button("Play / Pause") { sendKey(85) }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.1f))
+    liveControls.addView(button("-10s") { sendKey(89) }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.7f).apply { marginStart = px(6) })
+    liveControls.addView(button("+10s") { sendKey(90) }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.7f).apply { marginStart = px(6) })
     val stopBtn = button("Stop Stream Server") {
         ActiveLocalCastHolder.stop()
         report("Local cast server stopped.", NoticeTone.INFO)
@@ -286,7 +286,7 @@ internal fun BridgeActivity.localMediaCasterPage() {
     statusCard.addView(statusMeta)
     statusCard.addView(urlText)
     statusCard.addView(liveControls, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(12) })
-    statusCard.addView(stopBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(46)).apply { topMargin = px(8) })
+    statusCard.addView(stopBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
     content.addView(statusCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
     // Player selector
@@ -300,34 +300,26 @@ internal fun BridgeActivity.localMediaCasterPage() {
         playersHost.removeAllViews()
         val available = PREFERRED_TV_PLAYERS.filter { (_, pkg) -> pkg == null || pkg in installedIds }
         val cardBox = outlinedCard(field, radius = 16, stroke = 1).apply { setPadding(px(10), px(8), px(10), px(8)) }
-        available.chunked(2).forEachIndexed { rIdx, pair ->
-            val r = row()
-            pair.forEachIndexed { cIdx, (label, pkg) ->
-                val active = selectedPlayerPkg == pkg
-                val chip = text(label, 12, if (active) Color.WHITE else ink, bold = true).apply {
-                    gravity = Gravity.CENTER
-                    minHeight = px(44)
-                    minimumHeight = px(44)
-                    setPadding(px(10), px(6), px(10), px(6))
-                    background = interactiveBackground(
-                        if (active) card(accentStrong, 12, false) else card(surfaceElevated, 12, outlined = true),
-                        radius = 12
-                    )
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener {
-                        selectedPlayerPkg = pkg
-                        renderPlayers(installedIds)
-                    }
+        val chips = available.map { (label, pkg) ->
+            val active = selectedPlayerPkg == pkg
+            text(label, 12, if (active) Color.WHITE else ink, bold = true).apply {
+                gravity = Gravity.CENTER
+                minHeight = px(48)
+                minimumHeight = px(48)
+                setPadding(px(10), px(8), px(10), px(8))
+                background = interactiveBackground(
+                    if (active) card(accentStrong, 12, false) else card(surfaceElevated, 12, outlined = true),
+                    radius = 12
+                )
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    selectedPlayerPkg = pkg
+                    renderPlayers(installedIds)
                 }
-                r.addView(chip, LinearLayout.LayoutParams(0, px(44), 1f).apply {
-                    if (cIdx > 0) marginStart = px(8)
-                })
             }
-            cardBox.addView(r, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-                if (rIdx > 0) topMargin = px(8)
-            })
         }
+        adaptiveGrid(cardBox, chips, compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 340)
         playersHost.addView(cardBox)
     }
     renderPlayers(emptySet())

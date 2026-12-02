@@ -235,7 +235,7 @@ internal fun BridgeActivity.fileManager() {
             contentDescription = label
             setOnClickListener { action() }
         }
-        actionChips.addView(chip, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)).apply {
+        actionChips.addView(chip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
             if (actionChips.childCount > 0) marginStart = px(8)
         })
     }
@@ -435,7 +435,7 @@ internal fun BridgeActivity.apps() {
             })
             setOnClickListener { item.onTap() }
         }
-        quickStrip.addView(chip, LinearLayout.LayoutParams(0, px(48), item.weight).apply {
+        quickStrip.addView(chip, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, item.weight).apply {
             if (idx > 0) marginStart = stripGap
         })
     }
@@ -571,7 +571,7 @@ internal fun BridgeActivity.apps() {
                     display()
                 }
             }
-            categoryRow.addView(chip, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)).apply {
+            categoryRow.addView(chip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
                 if (idx > 0) marginStart = px(7)
             })
         }
@@ -750,7 +750,7 @@ internal fun BridgeActivity.apps() {
                 list.addView(button("Show all ${matching.size} apps") {
                     showAllEntries = true
                     display()
-                }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { topMargin = px(4) })
+                }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4) })
             }
         }
     }
@@ -785,13 +785,13 @@ internal fun BridgeActivity.apps() {
             btn.setTextColor(if (active) Color.WHITE else muted)
         }
     }
-    tabButtons.forEach { tabStrip.addView(it, LinearLayout.LayoutParams(0, px(40), 1f)) }
+    tabButtons.forEach { tabStrip.addView(it, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f)) }
     styleTabs()
-    content.addView(tabStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { bottomMargin = px(10) })
+    content.addView(tabStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
     content.addView(query, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
     content.addView(categoryScroll, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(2) })
     content.addView(headerRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
-    content.addView(batchUninstallBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)).apply {
+    content.addView(batchUninstallBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(10)
     })
     content.addView(list)
@@ -1235,7 +1235,7 @@ internal fun BridgeActivity.installPage() {
             setOnClickListener { triggerSingleInstall() }
         }
         actionButtons[release] = pill
-        rowCard.addView(pill, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)))
+        rowCard.addView(pill, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
 
         rowCard.setOnClickListener {
             if (release in selectedReleases) selectedReleases.remove(release) else selectedReleases.add(release)
@@ -1245,7 +1245,7 @@ internal fun BridgeActivity.installPage() {
     }
 
     updateSelectionUi()
-    content.addView(installSelectedBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(52)).apply {
+    content.addView(installSelectedBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         topMargin = px(4)
         bottomMargin = px(12)
     })

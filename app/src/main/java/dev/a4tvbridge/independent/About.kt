@@ -74,7 +74,7 @@ internal fun BridgeActivity.openAbout() {
         body.addView(noticesCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
 
         attachSheetBody(frame, body)
-        frame.addView(button("Close", emphasis = true) { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)).apply {
+        frame.addView(button("Close", emphasis = true) { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             topMargin = px(8)
         })
     }
@@ -107,7 +107,7 @@ private fun BridgeActivity.openLicenseDocument(
         }
         attachSheetBody(area, source)
         area.addView(button(backLabel, emphasis = true) { dialog.dismiss(); onBack() },
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)).apply { topMargin = px(8) })
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
     }
 }
 
@@ -133,7 +133,7 @@ private fun BridgeActivity.openNotices() {
         body.addView(listCard)
         attachSheetBody(frame, body)
         frame.addView(button("Back to About", emphasis = true) { popup.dismiss(); openAbout() },
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)).apply { topMargin = px(8) })
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
     }
 }
 

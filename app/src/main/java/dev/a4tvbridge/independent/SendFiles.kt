@@ -51,7 +51,7 @@ internal fun BridgeActivity.sendPage() {
             textSize = 13f
             minimumHeight = px(48)
             minHeight = px(48)
-            setPadding(px(8), 0, px(8), 0)
+            setPadding(px(8), px(8), px(8), px(8))
         }
     }
     fun style() {
@@ -69,21 +69,12 @@ internal fun BridgeActivity.sendPage() {
             widget.setTextColor(if (selected) Color.WHITE else ink)
         }
     }
-    val groups = SendTarget.entries.chunked(3)
-    groups.forEachIndexed { gIdx, group ->
-        val line = row()
-        for ((index, target) in group.withIndex()) {
-            val button = buttons.getValue(target)
-            button.setOnClickListener { chosen = target; style() }
-            line.addView(button, LinearLayout.LayoutParams(0, px(48), 1f).apply { if (index > 0) marginStart = px(8) })
+    val orderedButtons = SendTarget.entries.map { target ->
+        buttons.getValue(target).apply {
+            setOnClickListener { chosen = target; style() }
         }
-        repeat(3 - group.size) {
-            line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = px(8) })
-        }
-        targetCard.addView(line, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-            if (gIdx < groups.lastIndex) bottomMargin = px(8)
-        })
     }
+    adaptiveGrid(targetCard, orderedButtons, compactCols = 2, wideCols = 3, gapDp = 8, rowGapDp = 8, compactThresholdDp = 360)
     style()
     content.addView(targetCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(16) })
 

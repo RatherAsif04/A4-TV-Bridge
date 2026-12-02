@@ -209,7 +209,7 @@ internal fun BridgeActivity.createNowPlayingVolumeCard(): NowPlayingVolumeHolder
             minHeight = px(44)
             minimumHeight = px(44)
             gravity = Gravity.CENTER
-            setPadding(px(10), 0, px(10), 0)
+            setPadding(px(10), px(8), px(10), px(8))
             isClickable = true
             isFocusable = true
             contentDescription = desc
@@ -222,8 +222,8 @@ internal fun BridgeActivity.createNowPlayingVolumeCard(): NowPlayingVolumeHolder
     val nextBtn = miniMediaBtn("⏭", "Next track or video") {
         sendInput { key(87) }
     }
-    mediaRow.addView(playPauseBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(44)).apply { marginEnd = px(6) })
-    mediaRow.addView(nextBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(44)))
+    mediaRow.addView(playPauseBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
+    mediaRow.addView(nextBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
     container.addView(mediaRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
     container.addView(rule(), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(1)).apply {
@@ -239,10 +239,10 @@ internal fun BridgeActivity.createNowPlayingVolumeCard(): NowPlayingVolumeHolder
             radius = 10
         )
         minWidth = px(48)
-        minHeight = px(38)
-        minimumHeight = px(38)
+        minHeight = px(44)
+        minimumHeight = px(44)
         gravity = Gravity.CENTER
-        setPadding(px(8), 0, px(8), 0)
+        setPadding(px(10), px(6), px(10), px(6))
         isClickable = true
         isFocusable = true
         contentDescription = "Toggle TV Mute"
@@ -277,7 +277,7 @@ internal fun BridgeActivity.createNowPlayingVolumeCard(): NowPlayingVolumeHolder
         })
     }
 
-    volRow.addView(muteBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(38)).apply { marginEnd = px(8) })
+    volRow.addView(muteBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(8) })
     volRow.addView(seekBar, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
     volRow.addView(volPct, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(6) })
     container.addView(volRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))

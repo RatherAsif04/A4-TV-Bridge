@@ -147,7 +147,7 @@ internal fun BridgeActivity.directTvDownloaderPage() {
                 autoInstallApk = !autoInstallApk
                 autoBtn.text = if (autoInstallApk) "Auto-Install .APK After Download: ON" else "Auto-Install .APK After Download: OFF"
             }
-            formCard.addView(autoBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(44)).apply {
+            formCard.addView(autoBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                 bottomMargin = px(8)
             })
 
@@ -207,14 +207,14 @@ internal fun BridgeActivity.directTvDownloaderPage() {
                                     if (ok) NoticeTone.SUCCESS else NoticeTone.INFO
                                 )
                             }
-                        }, LinearLayout.LayoutParams(0, px(42), 1.2f).apply { marginEnd = px(6) })
+                        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.2f).apply { marginEnd = px(6) })
                     }
                     btns.addView(button("Delete") {
                         tvTask({ command("rm -f ${shellText(file.fullPath)}") }) {
                             report("Deleted ${file.fileName} from TV.", NoticeTone.SUCCESS)
                             loadDownloadedFiles()
                         }
-                    }, LinearLayout.LayoutParams(0, px(42), 0.8f))
+                    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.8f))
                     card.addView(btns)
                     host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                         bottomMargin = px(8)

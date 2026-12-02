@@ -208,31 +208,31 @@ internal fun BridgeActivity.screenCalibrationPage() {
         }
 
         // Uniform Quick Presets
-        val presetRow = row()
-        listOf(
+        val presetRow = column()
+        val presetButtons = listOf(
             "0% Reset" to OverscanMargins(0, 0, 0, 0),
             "1% Inset" to OverscanMargins(19, 11, 19, 11),
             "2.5% Inset" to OverscanMargins(48, 27, 48, 27),
             "4% Inset" to OverscanMargins(76, 43, 76, 43)
-        ).forEachIndexed { idx, (label, preset) ->
-            presetRow.addView(button(label, emphasis = margins == preset && !preset.isDefault) {
+        ).map { (label, preset) ->
+            button(label, emphasis = margins == preset && !preset.isDefault) {
                 applyMargins(preset)
-            }, LinearLayout.LayoutParams(0, px(42), 1f).apply {
-                if (idx > 0) marginStart = px(6)
-            })
+            }
         }
+        adaptiveGrid(presetRow, presetButtons, compactCols = 2, wideCols = 4, gapDp = 6, rowGapDp = 6, compactThresholdDp = 380)
         overCard.addView(presetRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(8)
         })
 
         // Fine +/- 5px All-Edge & Axis Controls
-        val stepRow = row()
-        stepRow.addView(button("All Edges −5px") {
+        val stepRow = column()
+        val minusBtn = button("All Edges -5px") {
             applyMargins(OverscanMargins(margins.left - 5, margins.top - 5, margins.right - 5, margins.bottom - 5))
-        }, LinearLayout.LayoutParams(0, px(44), 1f).apply { marginEnd = px(6) })
-        stepRow.addView(button("All Edges +5px", emphasis = true) {
+        }
+        val plusBtn = button("All Edges +5px", emphasis = true) {
             applyMargins(OverscanMargins(margins.left + 5, margins.top + 5, margins.right + 5, margins.bottom + 5))
-        }, LinearLayout.LayoutParams(0, px(44), 1f))
+        }
+        adaptiveGrid(stepRow, listOf(minusBtn, plusBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 340)
         overCard.addView(stepRow)
 
         host.addView(overCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -256,7 +256,7 @@ internal fun BridgeActivity.screenCalibrationPage() {
                     tvTask({ beamCalibrationPatternToTv(cacheDir, pat) }) {
                         report("Displayed ${pat.title} on TV (press Back on Remote to exit).", NoticeTone.SUCCESS)
                     }
-                }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(42)))
+                }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
             }
             card.addView(rowView)
             host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {

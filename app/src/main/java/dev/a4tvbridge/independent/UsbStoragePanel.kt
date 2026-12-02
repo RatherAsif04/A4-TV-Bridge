@@ -205,17 +205,16 @@ internal fun BridgeActivity.usbStoragePage() {
                 muted
             ).apply { setPadding(0, px(6), 0, px(10)) })
 
-            val actionsRow = row().apply {
-                addView(button("Refresh Drives", emphasis = true) { loadVolumes() },
-                    LinearLayout.LayoutParams(0, px(46), 1f))
-                addView(button("TV Storage Settings") {
-                    tvTask({
-                        command("am start --user 0 -a android.settings.INTERNAL_STORAGE_SETTINGS 2>/dev/null || am start --user 0 -a android.settings.MEMORY_CARD_SETTINGS 2>/dev/null || true")
-                    }) {
-                        report("Opened Storage Settings on TV.", NoticeTone.INFO)
-                    }
-                }, LinearLayout.LayoutParams(0, px(46), 1f).apply { marginStart = px(8) })
+            val actionsRow = column()
+            val refreshDrivesBtn = button("Refresh Drives", emphasis = true) { loadVolumes() }
+            val tvStorageBtn = button("TV Storage Settings") {
+                tvTask({
+                    command("am start --user 0 -a android.settings.INTERNAL_STORAGE_SETTINGS 2>/dev/null || am start --user 0 -a android.settings.MEMORY_CARD_SETTINGS 2>/dev/null || true")
+                }) {
+                    report("Opened Storage Settings on TV.", NoticeTone.INFO)
+                }
             }
+            adaptiveGrid(actionsRow, listOf(refreshDrivesBtn, tvStorageBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 360)
             heroCard.addView(actionsRow)
             host.addView(heroCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
@@ -253,15 +252,15 @@ internal fun BridgeActivity.usbStoragePage() {
                     })
                 }
 
-                val btnRow = row().apply { setPadding(0, px(10), 0, 0) }
+                val rowButtons = mutableListOf<android.view.View>()
                 if (vol.isMounted && vol.mountPath != null) {
                     val path = vol.mountPath
-                    val browseBtn = text("Browse in File Manager", 12, Color.WHITE, bold = true).apply {
+                    rowButtons += text("Browse in File Manager", 12, Color.WHITE, bold = true).apply {
                         background = interactiveBackground(card(accentStrong, 10, false), radius = 10)
                         gravity = Gravity.CENTER
-                        minHeight = px(42)
-                        minimumHeight = px(42)
-                        setPadding(px(12), 0, px(12), 0)
+                        minHeight = px(44)
+                        minimumHeight = px(44)
+                        setPadding(px(12), px(8), px(12), px(8))
                         isClickable = true
                         isFocusable = true
                         setOnClickListener {
@@ -270,22 +269,21 @@ internal fun BridgeActivity.usbStoragePage() {
                             show(Panel.FILES)
                         }
                     }
-                    btnRow.addView(browseBtn, LinearLayout.LayoutParams(0, px(42), 1.2f))
                 }
 
                 if (!vol.isInternal) {
                     val toggleLabel = if (vol.isMounted) "Safely Eject" else "Mount Drive"
                     val toggleColor = if (vol.isMounted) orange else green
                     val toggleBg = if (vol.isMounted) warningBg else greenBg
-                    val ejectBtn = text(toggleLabel, 12, toggleColor, bold = true).apply {
+                    rowButtons += text(toggleLabel, 12, toggleColor, bold = true).apply {
                         background = interactiveBackground(
                             card(toggleBg, 10, outlined = false).apply { setStroke(px(1), toggleColor) },
                             radius = 10
                         )
                         gravity = Gravity.CENTER
-                        minHeight = px(42)
-                        minimumHeight = px(42)
-                        setPadding(px(12), 0, px(12), 0)
+                        minHeight = px(44)
+                        minimumHeight = px(44)
+                        setPadding(px(12), px(8), px(12), px(8))
                         isClickable = true
                         isFocusable = true
                         setOnClickListener {
@@ -300,11 +298,10 @@ internal fun BridgeActivity.usbStoragePage() {
                             }
                         }
                     }
-                    btnRow.addView(ejectBtn, LinearLayout.LayoutParams(0, px(42), 1f).apply {
-                        if (btnRow.childCount > 0) marginStart = px(8)
-                    })
                 }
-                if (btnRow.childCount > 0) {
+                if (rowButtons.isNotEmpty()) {
+                    val btnRow = column().apply { setPadding(0, px(10), 0, 0) }
+                    adaptiveGrid(btnRow, rowButtons, compactCols = 1, wideCols = rowButtons.size, gapDp = 8, rowGapDp = 8, compactThresholdDp = 360)
                     card.addView(btnRow)
                 }
                 host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })

@@ -189,29 +189,38 @@ internal fun BridgeActivity.accessibilityManagerPage() {
             }
             hero.addView(top)
 
-            val btnRow = row()
-            btnRow.addView(button("Save Known-Good") {
-                if (currentEnabled.isEmpty()) {
-                    report("Enable at least one Accessibility service first before saving a snapshot.", NoticeTone.INFO)
-                    return@button
-                }
-                saveAccessibilitySnapshot(tv.serial, currentEnabled)
-                report("Saved ${currentEnabled.size} Accessibility service(s) for 1-tap post-reboot repair.", NoticeTone.SUCCESS)
-                loadState()
-            }, LinearLayout.LayoutParams(0, px(46), 1f).apply { marginEnd = px(8) })
-
-            btnRow.addView(button("1-Tap Auto-Repair", emphasis = true) {
-                val targetList = if (savedSnapshot.isNotEmpty()) savedSnapshot.toList() else currentEnabled
-                if (targetList.isEmpty()) {
-                    report("No saved snapshot yet. Enable your launcher/remapper below, then tap Save Known-Good.", NoticeTone.INFO)
-                    return@button
-                }
-                tvTask({ writeTvEnabledAccessibilityServices(targetList) }) {
-                    report("Restored ${targetList.size} Accessibility service(s) on TV.", NoticeTone.SUCCESS)
-                    loadState()
-                }
-            }, LinearLayout.LayoutParams(0, px(46), 1.1f))
-            hero.addView(btnRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(10) })
+            val btnHost = column()
+            adaptiveGrid(
+                parent = btnHost,
+                views = listOf(
+                    button("Save Known-Good") {
+                        if (currentEnabled.isEmpty()) {
+                            report("Enable at least one Accessibility service first before saving a snapshot.", NoticeTone.INFO)
+                            return@button
+                        }
+                        saveAccessibilitySnapshot(tv.serial, currentEnabled)
+                        report("Saved ${currentEnabled.size} Accessibility service(s) for 1-tap post-reboot repair.", NoticeTone.SUCCESS)
+                        loadState()
+                    },
+                    button("1-Tap Auto-Repair", emphasis = true) {
+                        val targetList = if (savedSnapshot.isNotEmpty()) savedSnapshot.toList() else currentEnabled
+                        if (targetList.isEmpty()) {
+                            report("No saved snapshot yet. Enable your launcher/remapper below, then tap Save Known-Good.", NoticeTone.INFO)
+                            return@button
+                        }
+                        tvTask({ writeTvEnabledAccessibilityServices(targetList) }) {
+                            report("Restored ${targetList.size} Accessibility service(s) on TV.", NoticeTone.SUCCESS)
+                            loadState()
+                        }
+                    }
+                ),
+                compactCols = 1,
+                wideCols = 2,
+                gapDp = 8,
+                rowGapDp = 8,
+                compactThresholdDp = 360
+            )
+            hero.addView(btnHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(10) })
             host.addView(hero, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
             // 2. Installed Services List

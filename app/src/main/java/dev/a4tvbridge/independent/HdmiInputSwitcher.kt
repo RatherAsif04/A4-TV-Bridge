@@ -120,12 +120,12 @@ internal fun BridgeActivity.showHdmiInputSwitcherSheet(onPickForRoutine: ((TvHdm
                 popup.dismiss()
                 sendInput { key(178) }
                 report("Opened TV input selector.", NoticeTone.INFO)
-            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { bottomMargin = px(6) })
+            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
         }
 
         attachSheetBody(frame, body)
         frame.addView(button(getString(R.string.action_close)) { popup.dismiss() },
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { topMargin = px(10) })
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(10) })
 
         tvTask({ readHdmiInputs() }) { inputs ->
             listHost.removeAllViews()

@@ -187,14 +187,15 @@ internal fun BridgeActivity.smartHomeWebhooksPage() {
             listOf("POST", "GET", "PUT").forEachIndexed { idx, m ->
                 val b = text(m, 12, ink, bold = true).apply {
                     gravity = Gravity.CENTER
-                    minHeight = px(40)
-                    minimumHeight = px(40)
+                    minHeight = px(44)
+                    minimumHeight = px(44)
+                    setPadding(px(8), px(6), px(8), px(6))
                     isClickable = true
                     isFocusable = true
                     setOnClickListener { method = m; syncMethods() }
                 }
                 methodBtns += b
-                methodRow.addView(b, LinearLayout.LayoutParams(0, px(40), 1f).apply {
+                methodRow.addView(b, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
                     if (idx > 0) marginStart = px(6)
                 })
             }
@@ -221,9 +222,9 @@ internal fun BridgeActivity.smartHomeWebhooksPage() {
             body.addView(bodyBox, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
             attachSheetBody(frame, body)
-            val footer = row()
-            footer.addView(button("Cancel") { popup.dismiss() }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(8) })
-            footer.addView(button("Save Trigger", emphasis = true) {
+            val footer = column()
+            val cancelBtn = button("Cancel") { popup.dismiss() }
+            val saveBtn = button("Save Trigger", emphasis = true) {
                 val nm = nameBox.text.toString().trim()
                 val rawUrl = urlBox.text.toString().trim()
                 if (nm.isEmpty()) {
@@ -249,7 +250,8 @@ internal fun BridgeActivity.smartHomeWebhooksPage() {
                 popup.dismiss()
                 report("Saved Smart Home webhook \"$nm\".", NoticeTone.SUCCESS)
                 onSaved()
-            }, LinearLayout.LayoutParams(0, px(48), 1.3f))
+            }
+            adaptiveGrid(footer, listOf(cancelBtn, saveBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 360)
             frame.addView(footer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6) })
         }
     }
@@ -260,18 +262,19 @@ internal fun BridgeActivity.smartHomeWebhooksPage() {
         val saved = loadSmartHomeWebhooks()
 
         // 1. Add / Template Actions
-        val topRow = row()
-        topRow.addView(button("+ New Webhook", emphasis = true) {
+        val topRow = column()
+        val newBtn = button("+ New Webhook", emphasis = true) {
             showEditorSheet(null) { renderList() }
-        }, LinearLayout.LayoutParams(0, px(48), 1.15f).apply { marginEnd = px(8) })
-        topRow.addView(button("Use Template") {
+        }
+        val tplBtn = button("Use Template") {
             choose(
                 "Smart Home Webhook Templates",
                 SMART_HOME_WEBHOOK_TEMPLATES.map { tpl ->
                     tpl.name to { showEditorSheet(tpl.copy(id = UUID.randomUUID().toString())) { renderList() } }
                 }
             )
-        }, LinearLayout.LayoutParams(0, px(48), 1f))
+        }
+        adaptiveGrid(topRow, listOf(newBtn, tplBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 360)
         host.addView(topRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
         // 2. Saved Webhook Triggers

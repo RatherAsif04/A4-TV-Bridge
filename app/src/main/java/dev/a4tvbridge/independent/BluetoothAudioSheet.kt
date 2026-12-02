@@ -272,7 +272,7 @@ internal fun BridgeActivity.showBluetoothAudioSheet() {
                     show(Panel.CAPTION_STYLE)
                 }
                 listOf(batteryBtn, codecBtn, lipSyncBtn, captionStyleBtn).forEachIndexed { idx, btn ->
-                    audioToolsStrip.addView(btn, LinearLayout.LayoutParams(0, px(42), 1f).apply {
+                    audioToolsStrip.addView(btn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
                         if (idx > 0) marginStart = px(5)
                     })
                 }
@@ -390,10 +390,10 @@ internal fun BridgeActivity.showBluetoothAudioSheet() {
             tvTask({ openTvBluetoothSettings() }) {
                 report("Opened Bluetooth Settings on TV.", NoticeTone.SUCCESS)
             }
-        }, LinearLayout.LayoutParams(0, px(50), 1.3f))
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.3f))
         footer.addView(button("Refresh", emphasis = true) {
             refreshState()
-        }, LinearLayout.LayoutParams(0, px(50), 1f).apply { marginStart = px(10) })
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(10) })
         frame.addView(footer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
 
         refreshState()

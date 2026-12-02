@@ -221,7 +221,7 @@ internal fun BridgeActivity.multiWindowPage() {
                 tvTask({ launchTwoAppsSideBySide(leftPkg, rightPkg, state.screenWidth, state.screenHeight) }) {
                     report("Launched ${displayName(leftPkg)} + ${displayName(rightPkg)} side-by-side.", NoticeTone.SUCCESS)
                 }
-            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { bottomMargin = px(8) })
+            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
 
             pairCard.addView(button("Exit Split-Screen & Return Home") {
                 tvTask({ key(3) }) {

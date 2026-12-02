@@ -112,7 +112,7 @@ internal fun BridgeActivity.logcatPage() {
     var allEntries: List<LogcatEntry> = emptyList()
 
     // Severity Level Chips
-    val levelStrip = row()
+    val levelStrip = column()
     val levelButtons = mutableListOf<Pair<LogcatLevel, TextView>>()
     val summaryText = text("Loading TV logcat…", 12, muted).apply {
         typeface = monoTypeface
@@ -183,11 +183,12 @@ internal fun BridgeActivity.logcatPage() {
         }
     }
 
-    LogcatLevel.entries.forEachIndexed { idx, lvl ->
+    val levelChips = LogcatLevel.entries.map { lvl ->
         val chip = text(lvl.label, 12, ink, bold = true).apply {
             gravity = Gravity.CENTER
             minHeight = px(48)
             minimumHeight = px(48)
+            setPadding(px(8), px(8), px(8), px(8))
             isClickable = true
             isFocusable = true
             contentDescription = "Filter logcat by ${lvl.label}"
@@ -198,10 +199,9 @@ internal fun BridgeActivity.logcatPage() {
             }
         }
         levelButtons += lvl to chip
-        levelStrip.addView(chip, LinearLayout.LayoutParams(0, px(48), 1f).apply {
-            if (idx > 0) marginStart = px(6)
-        })
+        chip
     }
+    adaptiveGrid(levelStrip, levelChips, compactCols = 2, wideCols = 4, gapDp = 6, rowGapDp = 6, compactThresholdDp = 340)
     styleLevelChips()
     content.addView(levelStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
@@ -230,10 +230,10 @@ internal fun BridgeActivity.logcatPage() {
     quickFilters.forEachIndexed { idx, (lbl, token) ->
         val chip = text(lbl, 11, accent, bold = true).apply {
             background = interactiveBackground(card(tint, 12, outlined = true), radius = 12)
-            minHeight = px(42)
-            minimumHeight = px(42)
+            minHeight = px(44)
+            minimumHeight = px(44)
             gravity = Gravity.CENTER
-            setPadding(px(12), 0, px(12), 0)
+            setPadding(px(12), px(8), px(12), px(8))
             isClickable = true
             isFocusable = true
             contentDescription = "Quick filter $lbl"
@@ -244,7 +244,7 @@ internal fun BridgeActivity.logcatPage() {
                 renderLogs()
             }
         }
-        quickStrip.addView(chip, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(42)).apply {
+        quickStrip.addView(chip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
             if (idx > 0) marginStart = px(6)
         })
     }
@@ -254,17 +254,16 @@ internal fun BridgeActivity.logcatPage() {
     }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
     // Action Row: Refresh | Clear TV Log | Share
-    val actionRow = row()
-    actionRow.addView(button("Refresh", emphasis = true) { fetchLogs() }.apply { textSize = 13f },
-        LinearLayout.LayoutParams(0, px(48), 1f))
-    actionRow.addView(button("Clear TV") {
+    val actionRow = column()
+    val refreshLogBtn = button("Refresh", emphasis = true) { fetchLogs() }.apply { textSize = 13f }
+    val clearLogBtn = button("Clear TV") {
         tvTask({ clearLogcat() }) {
             allEntries = emptyList()
             renderLogs()
             report("TV logcat buffer cleared.", NoticeTone.SUCCESS)
         }
-    }.apply { textSize = 13f }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(8) })
-    actionRow.addView(button("Share") {
+    }.apply { textSize = 13f }
+    val shareLogBtn = button("Share") {
         val visible = filterLogcatEntries(allEntries, selectedLevel, filterQuery)
         val payload = visible.joinToString("\n") { it.raw }
         if (payload.isBlank()) {
@@ -278,7 +277,8 @@ internal fun BridgeActivity.logcatPage() {
         }
         runCatching { startActivity(Intent.createChooser(shareIntent, "Share TV Logcat")) }
             .onFailure { report("Could not open share sheet.", NoticeTone.ERROR) }
-    }.apply { textSize = 13f }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(8) })
+    }.apply { textSize = 13f }
+    adaptiveGrid(actionRow, listOf(refreshLogBtn, clearLogBtn, shareLogBtn), compactCols = 1, wideCols = 3, gapDp = 8, rowGapDp = 8, compactThresholdDp = 340)
     content.addView(actionRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
     content.addView(summaryText, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))

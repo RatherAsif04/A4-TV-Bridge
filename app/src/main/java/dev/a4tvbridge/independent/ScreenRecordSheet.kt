@@ -89,22 +89,22 @@ internal fun BridgeActivity.openScreenRecordSettings() {
             updateModeUi()
         }.apply {
             textSize = 13f
-            minHeight = px(42)
-            minimumHeight = px(42)
-            isSingleLine = true
+            minHeight = px(44)
+            minimumHeight = px(44)
+            setPadding(px(8), px(8), px(8), px(8))
         }
         tvBtn = textButton(getString(R.string.screen_record_mode_tv)) {
             draft = draft.copy(mode = ScreenRecordMode.SAVE_ON_TV)
             updateModeUi()
         }.apply {
             textSize = 13f
-            minHeight = px(42)
-            minimumHeight = px(42)
-            isSingleLine = true
+            minHeight = px(44)
+            minimumHeight = px(44)
+            setPadding(px(8), px(8), px(8), px(8))
         }
-        modeBar.addView(phoneBtn, LinearLayout.LayoutParams(0, px(42), 1f))
-        modeBar.addView(tvBtn, LinearLayout.LayoutParams(0, px(42), 1f).apply { marginStart = px(4) })
-        body.addView(modeBar, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(50)).apply {
+        modeBar.addView(phoneBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        modeBar.addView(tvBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(4) })
+        body.addView(modeBar, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(12)
         })
 
@@ -261,38 +261,31 @@ internal fun BridgeActivity.openScreenRecordSettings() {
             topMargin = px(4)
             bottomMargin = px(12)
         })
-        val footer = row()
-        footer.addView(
-            textButton(getString(R.string.screen_record_reset)) {
-                draft = ScreenRecordSettings()
-                oneTapToggle.checked = draft.oneTapStart
-                resValueView.text = draft.resolution.label
-                resHintView.text = draft.resolution.subtitle
-                limitValueView.text = formatTimeLimitLabel(draft.timeLimitSeconds)
-                bitrateSlider.value = draft.bitrateMbps
-                bitrateValueText.text = "${draft.bitrateMbps} Mbps"
-                updateModeUi()
-            }.apply {
-                setTextColor(muted)
-                minHeight = px(48)
-                minimumHeight = px(48)
-                setPadding(px(10), 0, px(10), 0)
-            },
-            LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48))
-        )
-        footer.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        footer.addView(
-            textButton(getString(R.string.screen_record_save)) {
-                saveScreenRecordSettings(draft)
-                popup.dismiss()
-                report("Screen record settings saved.", NoticeTone.SUCCESS)
-            }.apply {
-                minHeight = px(48)
-                minimumHeight = px(48)
-                setPadding(px(14), 0, px(14), 0)
-            },
-            LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)).apply { marginEnd = px(8) }
-        )
+        val footer = column()
+        val resetBtn = textButton(getString(R.string.screen_record_reset)) {
+            draft = ScreenRecordSettings()
+            oneTapToggle.checked = draft.oneTapStart
+            resValueView.text = draft.resolution.label
+            resHintView.text = draft.resolution.subtitle
+            limitValueView.text = formatTimeLimitLabel(draft.timeLimitSeconds)
+            bitrateSlider.value = draft.bitrateMbps
+            bitrateValueText.text = "${draft.bitrateMbps} Mbps"
+            updateModeUi()
+        }.apply {
+            setTextColor(muted)
+            minHeight = px(48)
+            minimumHeight = px(48)
+            setPadding(px(10), px(8), px(10), px(8))
+        }
+        val saveBtn = textButton(getString(R.string.screen_record_save)) {
+            saveScreenRecordSettings(draft)
+            popup.dismiss()
+            report("Screen record settings saved.", NoticeTone.SUCCESS)
+        }.apply {
+            minHeight = px(48)
+            minimumHeight = px(48)
+            setPadding(px(14), px(8), px(14), px(8))
+        }
 
         val primaryLabel = if (recordingNow) getString(R.string.screen_record_stop) else getString(R.string.screen_record_start)
         val primaryBtn = button(primaryLabel, emphasis = true) {
@@ -311,12 +304,11 @@ internal fun BridgeActivity.openScreenRecordSettings() {
                     radius = 15
                 )
             }
-            minWidth = px(98)
             minHeight = px(48)
             minimumHeight = px(48)
-            setPadding(px(22), 0, px(22), 0)
+            setPadding(px(16), px(10), px(16), px(10))
         }
-        footer.addView(primaryBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(48)))
+        adaptiveGrid(footer, listOf(resetBtn, saveBtn, primaryBtn), compactCols = 1, wideCols = 3, gapDp = 8, rowGapDp = 8, compactThresholdDp = 360)
         frame.addView(footer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
     }
 }
@@ -379,9 +371,9 @@ internal fun BridgeActivity.createScreenRecordBanner(): Pair<LinearLayout, (Scre
         background = interactiveBackground(card(rose, 12, outlined = false), focusFill = rose, radius = 12)
         setTextColor(Color.WHITE)
         textSize = 12f
-        minHeight = px(40)
-        minimumHeight = px(40)
-        setPadding(px(14), 0, px(14), 0)
+        minHeight = px(44)
+        minimumHeight = px(44)
+        setPadding(px(14), px(6), px(14), px(6))
     }
 
     val banner = row().apply {
@@ -398,7 +390,7 @@ internal fun BridgeActivity.createScreenRecordBanner(): Pair<LinearLayout, (Scre
             })
         }
         addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
-        addView(stopBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
+        addView(stopBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
         isClickable = true
         isFocusable = true
         contentDescription = getString(R.string.screen_record_notif_active_title)

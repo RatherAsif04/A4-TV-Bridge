@@ -177,7 +177,7 @@ internal fun BridgeActivity.appProfileMigratorPage() {
                                 report("Restored ${displayName(pkg)} profile to TV.", NoticeTone.SUCCESS)
                             }
                         }
-                    }, LinearLayout.LayoutParams(0, px(42), 1.25f).apply { marginEnd = px(6) })
+                    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.25f).apply { marginEnd = px(6) })
 
                     btns.addView(button("Share") {
                         runCatching {
@@ -193,12 +193,12 @@ internal fun BridgeActivity.appProfileMigratorPage() {
                             }
                             startActivity(Intent.createChooser(share, "Share ${displayName(pkg)} Profile"))
                         }
-                    }, LinearLayout.LayoutParams(0, px(42), 0.75f).apply { marginEnd = px(6) })
+                    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.75f).apply { marginEnd = px(6) })
 
                     btns.addView(button("Delete") {
                         archive.delete()
                         loadProfiles()
-                    }, LinearLayout.LayoutParams(0, px(42), 0.75f))
+                    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.75f))
                     card.addView(btns)
                     host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                         bottomMargin = px(8)

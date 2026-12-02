@@ -184,11 +184,11 @@ internal fun BridgeActivity.netTrafficPage() {
                     loadTraffic()
                 }
             }
-            hero.addView(toggleSaverBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(46)))
+            hero.addView(toggleSaverBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
             host.addView(hero, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
             // Filter Pills
-            val filterRow = row()
+            val filterRow = column()
             val restrictedCount = snap.entries.count { it.backgroundRestricted }
             val tabs = listOf(
                 0 to "All (${snap.entries.size})",
@@ -250,9 +250,9 @@ internal fun BridgeActivity.netTrafficPage() {
                             radius = 10
                         )
                         gravity = Gravity.CENTER
-                        minHeight = px(38)
-                        minimumHeight = px(38)
-                        setPadding(px(10), px(4), px(10), px(4))
+                        minHeight = px(44)
+                        minimumHeight = px(44)
+                        setPadding(px(10), px(6), px(10), px(6))
                         isClickable = true
                         isFocusable = true
                         setOnClickListener {
@@ -267,7 +267,7 @@ internal fun BridgeActivity.netTrafficPage() {
                             }
                         }
                     }
-                    r.addView(toggleBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(38)))
+                    r.addView(toggleBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                     listContainer.addView(r, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
                 }
             }
@@ -285,11 +285,12 @@ internal fun BridgeActivity.netTrafficPage() {
                 }
                 renderEntries()
             }
-            tabs.forEachIndexed { i, (mode, label) ->
+            tabs.forEach { (mode, label) ->
                 val chip = text(label, 12, muted, bold = true).apply {
                     gravity = Gravity.CENTER
-                    minHeight = px(38)
-                    minimumHeight = px(38)
+                    minHeight = px(44)
+                    minimumHeight = px(44)
+                    setPadding(px(8), px(8), px(8), px(8))
                     isClickable = true
                     isFocusable = true
                     setOnClickListener {
@@ -298,10 +299,8 @@ internal fun BridgeActivity.netTrafficPage() {
                     }
                 }
                 tabViews += chip
-                filterRow.addView(chip, LinearLayout.LayoutParams(0, px(38), 1f).apply {
-                    if (i > 0) marginStart = px(6)
-                })
             }
+            adaptiveGrid(filterRow, tabViews, compactCols = 1, wideCols = 3, gapDp = 6, rowGapDp = 6, compactThresholdDp = 360)
             host.addView(filterRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
             host.addView(listContainer)
             syncTabs()

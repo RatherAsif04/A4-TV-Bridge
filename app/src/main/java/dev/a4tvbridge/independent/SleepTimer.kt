@@ -183,10 +183,10 @@ internal fun BridgeActivity.createSleepTimerBanner(): Pair<LinearLayout, (SleepT
     }
     val extendBtn = text("+15m", 11, accent, bold = true).apply {
         background = interactiveBackground(card(tint, 10, outlined = true), radius = 10)
-        minHeight = px(40)
-        minimumHeight = px(40)
+        minHeight = px(44)
+        minimumHeight = px(44)
         gravity = Gravity.CENTER
-        setPadding(px(10), 0, px(10), 0)
+        setPadding(px(10), px(6), px(10), px(6))
         isClickable = true
         isFocusable = true
         contentDescription = "Extend sleep timer by 15 minutes"
@@ -201,10 +201,10 @@ internal fun BridgeActivity.createSleepTimerBanner(): Pair<LinearLayout, (SleepT
             focusFill = dangerBg,
             radius = 10
         )
-        minHeight = px(40)
-        minimumHeight = px(40)
+        minHeight = px(44)
+        minimumHeight = px(44)
         gravity = Gravity.CENTER
-        setPadding(px(10), 0, px(10), 0)
+        setPadding(px(10), px(6), px(10), px(6))
         isClickable = true
         isFocusable = true
         contentDescription = "Cancel sleep timer"
@@ -225,8 +225,8 @@ internal fun BridgeActivity.createSleepTimerBanner(): Pair<LinearLayout, (SleepT
         setOnClickListener { showSleepTimerSheet() }
         addView(badge, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(8) })
         addView(label, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(6) })
-        addView(extendBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)).apply { marginEnd = px(6) })
-        addView(cancelBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(40)))
+        addView(extendBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
+        addView(cancelBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
     }
     val render: (SleepTimerSnapshot) -> Unit = { snap ->
         if (!snap.active) {
@@ -263,17 +263,18 @@ internal fun BridgeActivity.showSleepTimerSheet() {
                 addView(text("${current.action.label} on ${current.tvName}", 13, ink, bold = true).apply {
                     setPadding(0, px(4), 0, px(10))
                 })
-                val actRow = row()
-                actRow.addView(button("+15 min") {
+                val actRow = column()
+                val extend15Btn = button("+15 min") {
                     SleepTimerSession.extendMinutes(15)
                     popup.dismiss()
                     report("Sleep timer extended by 15 minutes.", NoticeTone.SUCCESS)
-                }, LinearLayout.LayoutParams(0, px(48), 1f))
-                actRow.addView(button("Cancel timer") {
+                }
+                val cancelTimerBtn = button("Cancel timer") {
                     SleepTimerSession.cancel(this@showSleepTimerSheet)
                     popup.dismiss()
                     report("Sleep timer cancelled.", NoticeTone.INFO)
-                }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginStart = px(8) })
+                }
+                adaptiveGrid(actRow, listOf(extend15Btn, cancelTimerBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 340)
                 addView(actRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
             }
             body.addView(activeCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
@@ -309,29 +310,27 @@ internal fun BridgeActivity.showSleepTimerSheet() {
             }
         }
 
-        for (chunk in presets.chunked(3)) {
-            val gridRow = row()
-            chunk.forEachIndexed { i, mins ->
-                val chip = text("${mins}m", 13, ink, bold = true).apply {
-                    gravity = Gravity.CENTER
-                    minHeight = px(48)
-                    minimumHeight = px(48)
-                    isClickable = true
-                    isFocusable = true
-                    contentDescription = "Set sleep timer to $mins minutes"
-                    setOnClickListener {
-                        selectedMinutes = mins
-                        customInput.setText(mins.toString())
-                        stylePresets()
-                    }
+        val presetGridHost = column()
+        val presetChips = presets.map { mins ->
+            val chip = text("${mins}m", 13, ink, bold = true).apply {
+                gravity = Gravity.CENTER
+                minHeight = px(48)
+                minimumHeight = px(48)
+                setPadding(px(6), px(8), px(6), px(8))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Set sleep timer to $mins minutes"
+                setOnClickListener {
+                    selectedMinutes = mins
+                    customInput.setText(mins.toString())
+                    stylePresets()
                 }
-                presetViews += mins to chip
-                gridRow.addView(chip, LinearLayout.LayoutParams(0, px(48), 1f).apply {
-                    if (i > 0) marginStart = px(8)
-                })
             }
-            body.addView(gridRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
+            presetViews += mins to chip
+            chip
         }
+        adaptiveGrid(presetGridHost, presetChips, compactCols = 2, wideCols = 3, gapDp = 8, rowGapDp = 8, compactThresholdDp = 320)
+        body.addView(presetGridHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
         stylePresets()
 
         body.addView(customInput, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
@@ -375,9 +374,9 @@ internal fun BridgeActivity.showSleepTimerSheet() {
 
         attachSheetBody(frame, body)
 
-        val btnRow = row()
-        btnRow.addView(button(getString(R.string.action_cancel)) { popup.dismiss() }, LinearLayout.LayoutParams(0, px(50), 1f))
-        btnRow.addView(button(if (current.active) "Update timer" else "Start timer", emphasis = true) {
+        val btnRow = column()
+        val dismissBtn = button(getString(R.string.action_cancel)) { popup.dismiss() }
+        val startBtn = button(if (current.active) "Update timer" else "Start timer", emphasis = true) {
             val entered = customInput.text.toString().trim().toIntOrNull()
             if (entered == null || entered !in 1..360) {
                 customInput.error = "Enter between 1 and 360 minutes."
@@ -390,7 +389,8 @@ internal fun BridgeActivity.showSleepTimerSheet() {
             SleepTimerSession.start(this@showSleepTimerSheet, entered, selectedAction, name, tv.address)
             popup.dismiss()
             report("Sleep timer set for $entered min (${selectedAction.label}).", NoticeTone.SUCCESS)
-        }, LinearLayout.LayoutParams(0, px(50), 1.35f).apply { marginStart = px(10) })
+        }
+        adaptiveGrid(btnRow, listOf(dismissBtn, startBtn), compactCols = 1, wideCols = 2, gapDp = 10, rowGapDp = 8, compactThresholdDp = 340)
         frame.addView(btnRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4) })
     }
 }

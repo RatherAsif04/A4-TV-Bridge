@@ -171,7 +171,7 @@ internal fun BridgeActivity.showAdbAutoHealSheet() {
                     addView(button("Auto-Heal & Connect", emphasis = true) {
                         popup.dismiss()
                         connect(item.address)
-                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, px(42)))
+                    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
                 }
                 rowCard.addView(top)
                 body.addView(rowCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -181,7 +181,7 @@ internal fun BridgeActivity.showAdbAutoHealSheet() {
         }
 
         attachSheetBody(frame, body)
-        frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply {
+        frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             topMargin = px(6)
         })
     }

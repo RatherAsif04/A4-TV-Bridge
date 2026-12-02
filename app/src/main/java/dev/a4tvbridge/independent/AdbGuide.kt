@@ -294,7 +294,7 @@ internal fun BridgeActivity.adbGuidePage() {
 
     content.addView(button("Find & Connect My TV", emphasis = true) {
         connectionPicker()
-    }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(52)).apply { bottomMargin = px(6) })
+    }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
 
     content.addView(textButton("Having trouble? Enter TV IP manually") {
         connectDialog(pair = false)

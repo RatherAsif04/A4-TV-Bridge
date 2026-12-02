@@ -140,9 +140,9 @@ internal fun BridgeActivity.kidsModePage() {
             body.addView(pinInput, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
             attachSheetBody(frame, body)
 
-            val footer = row()
-            footer.addView(button(getString(R.string.action_cancel)) { popup.dismiss() }, LinearLayout.LayoutParams(0, px(50), 1f))
-            footer.addView(button(buttonLabel, emphasis = true) {
+            val footer = column()
+            val cancelBtn = button(getString(R.string.action_cancel)) { popup.dismiss() }
+            val submitBtn = button(buttonLabel, emphasis = true) {
                 val entered = pinInput.text.toString().trim()
                 if (!entered.matches(Regex("\\d{4}"))) {
                     pinInput.error = "Enter exactly 4 digits."
@@ -154,7 +154,8 @@ internal fun BridgeActivity.kidsModePage() {
                     pinInput.error = "Incorrect PIN. Try again."
                     pinInput.setText("")
                 }
-            }, LinearLayout.LayoutParams(0, px(50), 1.3f).apply { marginStart = px(10) })
+            }
+            adaptiveGrid(footer, listOf(cancelBtn, submitBtn), compactCols = 1, wideCols = 2, gapDp = 10, rowGapDp = 8, compactThresholdDp = 340)
             frame.addView(footer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6) })
         }
     }
@@ -257,9 +258,9 @@ internal fun BridgeActivity.kidsModePage() {
                     }
                 }
 
-                val btnRow = row()
+                val btnHost = column()
                 val primaryLabel = if (locked) "Unlock ${selected.size} App(s)" else "Freeze ${selected.size} App(s)"
-                btnRow.addView(button(primaryLabel, emphasis = true) {
+                val primaryBtn = button(primaryLabel, emphasis = true) {
                     if (locked && pinEnabled) {
                         showPinEntrySheet(
                             title = "Unlock Kids Mode",
@@ -274,10 +275,10 @@ internal fun BridgeActivity.kidsModePage() {
                     } else {
                         executeToggle(freeze = !locked)
                     }
-                }, LinearLayout.LayoutParams(0, px(48), 1.35f))
+                }
 
                 val pinBtnLabel = if (pinEnabled) "PIN: On" else "Set PIN"
-                btnRow.addView(button(pinBtnLabel) {
+                val pinBtn = button(pinBtnLabel) {
                     if (pinEnabled) {
                         choose("Kids Mode PIN", listOf(
                             "Change 4-digit PIN" to {
@@ -310,15 +311,16 @@ internal fun BridgeActivity.kidsModePage() {
                             true
                         }
                     }
-                }, LinearLayout.LayoutParams(0, px(48), 0.9f).apply { marginStart = px(8) })
-                hero.addView(btnRow)
+                }
+                adaptiveGrid(btnHost, listOf(primaryBtn, pinBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 360)
+                hero.addView(btnHost)
                 host.addView(hero, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
                 // 2. Quick Presets Strip
                 host.addView(sectionLabel("Quick selection presets"),
                     LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
 
-                val presetRow = row()
+                val presetGrid = column()
                 val presets = listOf(
                     "+ Video" to {
                         val matches = eligibleApps.filter { it.id in KIDS_VIDEO_PACKAGES }.map { it.id }
@@ -351,22 +353,21 @@ internal fun BridgeActivity.kidsModePage() {
                         }
                     }
                 )
-                presets.forEachIndexed { idx, (lbl, act) ->
-                    val chip = text(lbl, 12, if (idx == 3) muted else accent, bold = true).apply {
+                val presetChips = presets.mapIndexed { idx, (lbl, act) ->
+                    text(lbl, 12, if (idx == 3) muted else accent, bold = true).apply {
                         gravity = Gravity.CENTER
-                        minHeight = px(44)
-                        minimumHeight = px(44)
+                        minHeight = px(48)
+                        minimumHeight = px(48)
+                        setPadding(px(8), px(8), px(8), px(8))
                         background = interactiveBackground(card(field, 12, outlined = true), radius = 12)
                         isClickable = true
                         isFocusable = true
                         contentDescription = lbl
                         setOnClickListener { act() }
                     }
-                    presetRow.addView(chip, LinearLayout.LayoutParams(0, px(44), 1f).apply {
-                        if (idx > 0) marginStart = px(6)
-                    })
                 }
-                host.addView(presetRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+                adaptiveGrid(presetGrid, presetChips, compactCols = 2, wideCols = 4, gapDp = 6, rowGapDp = 6, compactThresholdDp = 380)
+                host.addView(presetGrid, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
                 // 3. Search Box + Checklist
                 val listHost = column()

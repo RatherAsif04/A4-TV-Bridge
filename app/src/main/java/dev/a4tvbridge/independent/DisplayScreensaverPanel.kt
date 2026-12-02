@@ -296,6 +296,7 @@ internal fun BridgeActivity.displayScreensaverPage() {
                     gravity = Gravity.CENTER
                     minHeight = px(48)
                     minimumHeight = px(48)
+                    setPadding(px(6), px(6), px(6), px(6))
                     background = interactiveBackground(
                         if (active) card(accentStrong, 12, outlined = false).apply { if (dark) setStroke(px(1), accent) }
                         else card(field, 12, outlined = true),
@@ -312,7 +313,7 @@ internal fun BridgeActivity.displayScreensaverPage() {
                         }
                     }
                 }
-                timeoutRow.addView(chip, LinearLayout.LayoutParams(0, px(48), 1f).apply {
+                timeoutRow.addView(chip, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
                     if (idx > 0) marginStart = px(6)
                 })
             }

@@ -222,22 +222,26 @@ internal fun BridgeActivity.showMultiTvSwitcherSheet() {
                             )
                         }
                     }
-                }, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(48)).apply { bottomMargin = px(8) })
+                }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
             }
         }
 
         // Fixed footer: Scan / Add TV + Disconnect (if connected)
-        val footer = row()
-        footer.addView(button("Scan / Add TV", emphasis = activeTv == null) {
+        val footer = column()
+        val scanBtn = button("Scan / Add TV", emphasis = activeTv == null) {
             popup.dismiss()
             connectionPicker()
-        }, LinearLayout.LayoutParams(0, px(50), 1.2f))
-        if (activeTv != null) {
-            footer.addView(button("Disconnect") {
-                popup.dismiss()
-                disconnect()
-            }, LinearLayout.LayoutParams(0, px(50), 1f).apply { marginStart = px(10) })
         }
+        val footerButtons = buildList {
+            add(scanBtn)
+            if (activeTv != null) {
+                add(button("Disconnect") {
+                    popup.dismiss()
+                    disconnect()
+                })
+            }
+        }
+        adaptiveGrid(footer, footerButtons, compactCols = 1, wideCols = footerButtons.size, gapDp = 10, rowGapDp = 8, compactThresholdDp = 340)
         frame.addView(footer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6) })
 
         renderEntries()
