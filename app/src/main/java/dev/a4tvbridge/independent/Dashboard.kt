@@ -392,9 +392,6 @@ internal fun BridgeActivity.dashboard() {
         content.addView(gridRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
     }
 
-    // 3b. ONE-TAP TV ROUTINES STRIP
-    addDashboardRoutinesStrip()
-
     // Live 1s TV polling loop (Now Playing & Volume refreshed every 2 ticks)
     var previous: DeviceReading? = null
     var previousAt = 0L

@@ -169,7 +169,7 @@ internal fun parseTvRoutines(raw: String?): List<TvRoutine> {
                 list += TvRoutine(id, name, subtitle.ifBlank { steps.joinToString(" → ") { it.describe() } }, steps, builtIn)
             }
         }
-        if (list.isEmpty()) defaultTvRoutines() else list
+        list
     }.getOrDefault(defaultTvRoutines())
 }
 
@@ -306,6 +306,20 @@ internal fun BridgeActivity.routinesPage() {
     adaptiveGrid(topBtns, listOf(newRoutineBtn, recordLiveBtn, scheduleBtn), compactCols = 1, wideCols = 3, gapDp = 8, rowGapDp = 8, compactThresholdDp = 420)
     content.addView(topBtns, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
+    if (routines.isEmpty()) {
+        val emptyCard = outlinedCard(field, radius = 18, stroke = 1)
+        emptyCard.addView(text("No routines saved.", 14, ink, bold = true))
+        emptyCard.addView(text("Tap \"New Routine\" above to create a custom macro, or restore the default starter routines.", 12, muted).apply {
+            setPadding(0, px(4), 0, px(10))
+        })
+        emptyCard.addView(button("Restore Default Routines") {
+            saveTvRoutines(defaultTvRoutines())
+            report("Restored default routines.", NoticeTone.SUCCESS)
+            refresh()
+        })
+        content.addView(emptyCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+    }
+
     routines.forEach { routine ->
         val cardView = outlinedCard(field, radius = 18, stroke = 1)
         val topRow = row()
@@ -341,16 +355,19 @@ internal fun BridgeActivity.routinesPage() {
             gravity = Gravity.END
             setPadding(0, px(8), 0, 0)
         }
-        if (!routine.builtIn) {
-            footerRow.addView(textButton("Delete", "Delete ${routine.name}") {
-                confirm("Delete routine?", "Remove \"${routine.name}\" from your saved TV routines?") {
-                    saveTvRoutines(loadTvRoutines().filterNot { it.id == routine.id })
-                    report("Deleted routine \"${routine.name}\".", NoticeTone.INFO)
-                    refresh()
-                }
-            }.apply { setTextColor(dangerInk) })
-            cardView.addView(footerRow)
-        }
+        footerRow.addView(textButton("Edit", "Edit ${routine.name}") {
+            showCreateRoutineSheet(existing = routine)
+        }.apply {
+            setTextColor(accent)
+        }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(8) })
+        footerRow.addView(textButton("Delete", "Delete ${routine.name}") {
+            confirm("Delete routine?", "Remove \"${routine.name}\" from your saved TV routines?") {
+                saveTvRoutines(loadTvRoutines().filterNot { it.id == routine.id })
+                report("Deleted routine \"${routine.name}\".", NoticeTone.INFO)
+                refresh()
+            }
+        }.apply { setTextColor(dangerInk) })
+        cardView.addView(footerRow)
         content.addView(cardView, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
     }
 
@@ -416,8 +433,9 @@ internal fun BridgeActivity.routinesPage() {
     }
 }
 
-internal fun BridgeActivity.showCreateRoutineSheet() {
-    showSheet("Create TV Routine") { popup, frame ->
+internal fun BridgeActivity.showCreateRoutineSheet(existing: TvRoutine? = null) {
+    val isEditing = existing != null
+    showSheet(if (isEditing) "Edit TV Routine" else "Create TV Routine") { popup, frame ->
         val body = column()
         val nameInput = input("e.g. Sports HDMI, Bedtime").apply {
             setSingleLine()
@@ -425,14 +443,31 @@ internal fun BridgeActivity.showCreateRoutineSheet() {
             background = inputBackground(surfaceElevated, 14)
             setPadding(px(14), px(12), px(14), px(12))
             contentDescription = "Routine name"
+            if (existing != null) setText(existing.name)
         }
         body.addView(text("ROUTINE NAME", 10, dim, bold = true).apply {
             letterSpacing = 0.08f
             setPadding(px(2), 0, 0, px(5))
         })
-        body.addView(nameInput, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+        body.addView(nameInput, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
-        val steps = mutableListOf<RoutineStep>()
+        val subtitleInput = input("Optional description (auto-generated if blank)").apply {
+            setSingleLine()
+            textSize = 13f
+            background = inputBackground(surfaceElevated, 14)
+            setPadding(px(14), px(11), px(14), px(11))
+            contentDescription = "Routine description"
+            if (existing != null) setText(existing.subtitle)
+        }
+        body.addView(text("DESCRIPTION", 10, dim, bold = true).apply {
+            letterSpacing = 0.08f
+            setPadding(px(2), 0, 0, px(5))
+        })
+        body.addView(subtitleInput, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+
+        val steps = mutableListOf<RoutineStep>().apply {
+            if (existing != null) addAll(existing.steps)
+        }
         val stepsList = column()
 
         fun renderSteps() {
@@ -451,9 +486,39 @@ internal fun BridgeActivity.showCreateRoutineSheet() {
                     addView(text("${idx + 1}. ${step.describe()}", 12, ink, bold = true).apply {
                         typeface = monoTypeface
                     }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+                    if (idx > 0) {
+                        addView(text("↑", 13, accent, bold = true).apply {
+                            minWidth = px(34)
+                            minHeight = px(38)
+                            gravity = Gravity.CENTER
+                            isClickable = true
+                            isFocusable = true
+                            contentDescription = "Move step ${idx + 1} up"
+                            setOnClickListener {
+                                val item = steps.removeAt(idx)
+                                steps.add(idx - 1, item)
+                                renderSteps()
+                            }
+                        })
+                    }
+                    if (idx < steps.lastIndex) {
+                        addView(text("↓", 13, accent, bold = true).apply {
+                            minWidth = px(34)
+                            minHeight = px(38)
+                            gravity = Gravity.CENTER
+                            isClickable = true
+                            isFocusable = true
+                            contentDescription = "Move step ${idx + 1} down"
+                            setOnClickListener {
+                                val item = steps.removeAt(idx)
+                                steps.add(idx + 1, item)
+                                renderSteps()
+                            }
+                        })
+                    }
                     addView(text("✕", 13, dangerInk, bold = true).apply {
-                        minWidth = px(40)
-                        minHeight = px(40)
+                        minWidth = px(38)
+                        minHeight = px(38)
                         gravity = Gravity.CENTER
                         isClickable = true
                         isFocusable = true
@@ -560,7 +625,7 @@ internal fun BridgeActivity.showCreateRoutineSheet() {
 
         val btnRow = column()
         val cancelBtn = button(getString(R.string.action_cancel)) { popup.dismiss() }
-        val saveBtn = button("Save Routine", emphasis = true) {
+        val saveBtn = button(if (isEditing) "Save Changes" else "Save Routine", emphasis = true) {
             val routineName = nameInput.text.toString().trim().take(36)
             if (routineName.isBlank()) {
                 nameInput.error = "Enter a name for this routine."
@@ -570,17 +635,33 @@ internal fun BridgeActivity.showCreateRoutineSheet() {
                 report("Add at least one step before saving.", NoticeTone.ERROR)
                 return@button
             }
-            val created = TvRoutine(
-                id = "custom_${UUID.randomUUID().toString().take(8)}",
-                name = routineName,
-                subtitle = steps.joinToString(" → ") { it.describe() },
-                steps = steps.toList(),
-                builtIn = false
-            )
-            saveTvRoutines(loadTvRoutines() + created)
-            popup.dismiss()
-            report("Saved routine \"$routineName\".", NoticeTone.SUCCESS)
-            refresh()
+            val enteredSubtitle = subtitleInput.text.toString().trim().take(80)
+            val resolvedSubtitle = enteredSubtitle.ifBlank { steps.joinToString(" → ") { it.describe() } }
+            val currentList = loadTvRoutines()
+            if (existing != null) {
+                val updated = existing.copy(
+                    name = routineName,
+                    subtitle = resolvedSubtitle,
+                    steps = steps.toList()
+                )
+                val nextList = currentList.map { if (it.id == existing.id) updated else it }
+                saveTvRoutines(nextList)
+                popup.dismiss()
+                report("Updated routine \"$routineName\".", NoticeTone.SUCCESS)
+                refresh()
+            } else {
+                val created = TvRoutine(
+                    id = "custom_${UUID.randomUUID().toString().take(8)}",
+                    name = routineName,
+                    subtitle = resolvedSubtitle,
+                    steps = steps.toList(),
+                    builtIn = false
+                )
+                saveTvRoutines(currentList + created)
+                popup.dismiss()
+                report("Saved routine \"$routineName\".", NoticeTone.SUCCESS)
+                refresh()
+            }
         }
         adaptiveGrid(btnRow, listOf(cancelBtn, saveBtn), compactCols = 1, wideCols = 2, gapDp = 10, rowGapDp = 8, compactThresholdDp = 340)
         frame.addView(btnRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(10) })
