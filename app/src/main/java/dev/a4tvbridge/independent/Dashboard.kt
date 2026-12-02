@@ -268,9 +268,6 @@ internal fun BridgeActivity.dashboard() {
         bottomMargin = px(18)
     })
 
-    // 2c. FAVOURITES (User-pinned individual features with Star Icon)
-    addFavouritesSection()
-
     // 3. QUICK ACTIONS (Customizable 2-column feature cards + About & Updates always locked at last)
     val selectedQuickActionIds = loadQuickActionFeatureIds()
     val quickHeaderRow = row().apply {
