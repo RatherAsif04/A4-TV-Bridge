@@ -269,6 +269,7 @@ internal fun BridgeActivity.tvScannerPage() {
         }
         val activeStep = activeConnectionStep(effective.phase)
 
+        val hasLan = tvLocalLink() != null
         when (effective.phase) {
             ConnectionPhase.SCANNING -> {
                 radar.updateStyle(accent, tint, animate = true)
@@ -276,12 +277,18 @@ internal fun BridgeActivity.tvScannerPage() {
                 heroSubtitle.text = "Searching for Android TV, Google TV & Fire TV"
             }
             ConnectionPhase.IDLE -> {
-                radar.updateStyle(accent, tint, animate = false)
-                heroTitle.text = if (discovered.isEmpty()) "Scan complete" else "${discovered.size} TV(s) ready"
-                heroSubtitle.text = if (discovered.isEmpty()) {
-                    "No TVs responded yet · Tap Rescan or check ADB Debugging Guide"
+                if (!hasLan && discovered.isEmpty()) {
+                    radar.updateStyle(orange, warningBg, animate = false)
+                    heroTitle.text = "Wi-Fi not connected"
+                    heroSubtitle.text = "Connect your phone to the same Wi-Fi network as your TV, then tap Rescan"
                 } else {
-                    "Select your TV below to connect over local Wi-Fi"
+                    radar.updateStyle(accent, tint, animate = false)
+                    heroTitle.text = if (discovered.isEmpty()) "No TVs found" else "${discovered.size} TV(s) ready"
+                    heroSubtitle.text = if (discovered.isEmpty()) {
+                        "No TVs responded yet · Tap Rescan or check ADB Debugging Guide"
+                    } else {
+                        "Select your TV below to connect over local Wi-Fi"
+                    }
                 }
             }
             ConnectionPhase.CONNECTING -> {
@@ -394,14 +401,16 @@ internal fun BridgeActivity.tvScannerPage() {
         listHeaderText.text = "DISCOVERED TVS (${discovered.size})"
         devicesList.removeAllViews()
         if (discovered.isEmpty()) {
+            val hasLan = tvLocalLink() != null
             val emptyBox = outlinedCard(field, radius = 16, stroke = 1).apply {
                 setPadding(px(16), px(16), px(16), px(16))
             }
-            emptyBox.addView(text(
-                if (scanning) "Listening for TVs on your local Wi-Fi…"
-                else "No TVs found yet. Turn on ADB debugging on your TV and tap Rescan, or enter its IP manually.",
-                13, muted
-            ))
+            val emptyMessage = when {
+                scanning -> "Listening for TVs on your local Wi-Fi…"
+                !hasLan -> "Phone is not connected to Wi-Fi. Connect to your TV's Wi-Fi network and tap Rescan, or enter its IP manually."
+                else -> "No TVs found yet. Turn on ADB debugging on your TV and tap Rescan, or enter its IP manually."
+            }
+            emptyBox.addView(text(emptyMessage, 13, muted))
             devicesList.addView(emptyBox, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
             return
         }
@@ -517,55 +526,78 @@ internal fun BridgeActivity.tvScannerPage() {
     runScan = {
         scanJob?.cancel()
         discovery?.close()
-        scanning = true
-        if (connectionStatus.phase == ConnectionPhase.ERROR) {
-            updateConnectionStatus(ConnectionStatusState(ConnectionPhase.IDLE))
-        }
-        renderDevices()
-        renderStatusAndHero()
-
-        discovery = TvDiscovery(this) { name, station, address ->
-            if (content !== owner) return@TvDiscovery
-            if (station == AdvertisedService.CONNECT) wirelessPorts[address.host] = address.port
-            val displayTitle = when (station) {
-                AdvertisedService.PAIR -> "Pair TV at ${address.host}"
-                else -> known.firstOrNull { it.address == address }?.model ?: name
+        discovered.clear()
+        val lan = tvLocalLink()
+        if (lan == null) {
+            scanning = false
+            if (connectionStatus.phase == ConnectionPhase.ERROR) {
+                updateConnectionStatus(ConnectionStatusState(ConnectionPhase.IDLE))
             }
-            upsertDevice(
-                displayTitle,
-                address,
-                if (station == AdvertisedService.PAIR) DiscoveredSource.WIRELESS_PAIR else DiscoveredSource.LIVE_ADB
-            )
-        }.also { it.start() }
+            renderDevices()
+            renderStatusAndHero()
+        } else {
+            scanning = true
+            if (connectionStatus.phase == ConnectionPhase.ERROR) {
+                updateConnectionStatus(ConnectionStatusState(ConnectionPhase.IDLE))
+            }
+            renderDevices()
+            renderStatusAndHero()
 
-        scanJob = launchSheetTask {
-            try {
-                val addresses = withContext(Dispatchers.IO) { findLegacyEndpoints() }
-                if (content === owner) {
-                    for (address in addresses) {
-                        val label = known.firstOrNull { it.address == address }?.model ?: "TV at ${address.host}"
-                        upsertDevice(label, address, DiscoveredSource.LIVE_ADB)
+            discovery = TvDiscovery(this) { name, station, address ->
+                if (content !== owner) return@TvDiscovery
+                if (station == AdvertisedService.CONNECT) wirelessPorts[address.host] = address.port
+                val displayTitle = when (station) {
+                    AdvertisedService.PAIR -> "Pair TV at ${address.host}"
+                    else -> known.firstOrNull { it.address == address }?.model ?: name
+                }
+                upsertDevice(
+                    displayTitle,
+                    address,
+                    if (station == AdvertisedService.PAIR) DiscoveredSource.WIRELESS_PAIR else DiscoveredSource.LIVE_ADB
+                )
+            }.also { it.start() }
+
+            scanJob = launchSheetTask {
+                try {
+                    // First probe any previously saved TV addresses on the active Wi-Fi link so online saved TVs appear fast
+                    val reachableSaved = withContext(Dispatchers.IO) {
+                        known.mapNotNull { saved ->
+                            runCatching {
+                                lan.network.socketFactory.createSocket().use { sock ->
+                                    sock.connect(java.net.InetSocketAddress(saved.address.host, saved.address.port), 450)
+                                    saved
+                                }
+                            }.getOrNull()
+                        }
+                    }
+                    if (content === owner) {
+                        for (saved in reachableSaved) {
+                            upsertDevice(saved.model, saved.address, DiscoveredSource.LIVE_ADB)
+                        }
+                    }
+
+                    val addresses = withContext(Dispatchers.IO) { findLegacyEndpoints() }
+                    if (content === owner) {
+                        for (address in addresses) {
+                            val label = known.firstOrNull { it.address == address }?.model ?: "TV at ${address.host}"
+                            upsertDevice(label, address, DiscoveredSource.LIVE_ADB)
+                        }
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    if (content === owner) {
+                        heroSubtitle.text = error.message ?: "Connect phone and TV to the same Wi-Fi network."
+                    }
+                } finally {
+                    if (content === owner) {
+                        scanning = false
+                        renderDevices()
+                        renderStatusAndHero()
                     }
                 }
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                if (content === owner) {
-                    heroSubtitle.text = error.message ?: "Connect phone and TV to the same Wi-Fi network."
-                }
-            } finally {
-                if (content === owner) {
-                    scanning = false
-                    renderDevices()
-                    renderStatusAndHero()
-                }
             }
         }
-    }
-
-    // Pre-populate known saved TVs immediately while live scan runs
-    for (saved in known) {
-        discovered.add(DiscoveredTv(saved.model, saved.address, DiscoveredSource.SAVED))
     }
 
     onConnectionStatusChanged = { renderStatusAndHero() }
@@ -578,7 +610,5 @@ internal fun BridgeActivity.tvScannerPage() {
         }
     })
 
-    renderDevices()
-    renderStatusAndHero()
     runScan()
 }

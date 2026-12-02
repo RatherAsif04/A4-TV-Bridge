@@ -49,8 +49,6 @@ internal fun BridgeActivity.dashboard() {
         content.addView(welcome, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
         content.addView(connectButton(), LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
-        addAppLogoGallerySection(content)
-
         // 1-Tap Quick Reconnect for Saved TVs
         val savedTvs = TvDirectory(this).saved()
         if (savedTvs.isNotEmpty()) {
