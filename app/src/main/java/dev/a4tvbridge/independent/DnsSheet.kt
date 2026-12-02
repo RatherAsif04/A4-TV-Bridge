@@ -164,22 +164,6 @@ internal fun BridgeActivity.showDnsOptions() {
             setPadding(0, px(4), 0, px(4))
         }
         val extraActions = mutableListOf<Triple<String, Int, () -> Unit>>(
-            Triple("Run Live DNS Speed Benchmark & Ad-Block Test", accent) {
-                popup.dismiss()
-                show(Panel.DNS_BENCHMARK)
-            },
-            Triple("Hosts File Inspector & Custom Private DNS", accent) {
-                popup.dismiss()
-                show(Panel.HOSTS_DOH)
-            },
-            Triple("TV VPN Tunnel Monitor & Kill-Switch Guard", ink) {
-                popup.dismiss()
-                show(Panel.VPN_MONITOR)
-            },
-            Triple("Ethernet & Wi-Fi IP, Gateway & DNS Config", ink) {
-                popup.dismiss()
-                show(Panel.NET_IFACE_CONFIG)
-            },
             Triple("Custom Private DNS hostname", ink) {
                 popup.dismiss()
                 ask("Private DNS Hostname", "dns.adguard-dns.com", ::applyHostname)
@@ -224,7 +208,33 @@ internal fun BridgeActivity.showDnsOptions() {
                 })
             }
         }
-        body.addView(extraCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+        body.addView(extraCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(8)
+        })
+
+        addCollapsibleToolbox(
+            body,
+            "Advanced DNS, Hosts & VPN Tools",
+            "Live DNS benchmark, /etc/hosts inspector, VPN guard & IP config",
+            Mark.SHIELD,
+            columns = 1,
+            Tile("Live DNS Speed Benchmark & Ad-Block Verifier", Mark.SHIELD, "Benchmark DNS latency on TV, verify ad blocking & apply fastest server") {
+                popup.dismiss()
+                show(Panel.DNS_BENCHMARK)
+            },
+            Tile("Hosts File Inspector & Custom Private DNS", Mark.SHIELD, "Inspect /system/etc/hosts & configure NextDNS or ControlD DNS-over-TLS") {
+                popup.dismiss()
+                show(Panel.HOSTS_DOH)
+            },
+            Tile("TV VPN Tunnel Monitor & Kill-Switch Guard", Mark.LOCK, "Verify tun0/wg0 VPN tunnel, live exit IP & enforce Always-On VPN kill-switch") {
+                popup.dismiss()
+                show(Panel.VPN_MONITOR)
+            },
+            Tile("Ethernet & Wi-Fi IP, Gateway & DNS Config", Mark.WIFI, "Inspect live IPv4/subnet/gateway/DNS config and flush TV DNS resolver cache") {
+                popup.dismiss()
+                show(Panel.NET_IFACE_CONFIG)
+            }
+        )
 
         attachSheetBody(frame, body)
 

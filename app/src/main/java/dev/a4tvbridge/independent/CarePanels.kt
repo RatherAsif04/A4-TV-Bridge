@@ -149,9 +149,71 @@ internal fun BridgeActivity.care() {
         "Freeze selected TV apps with 1 tap & optional 4-digit PIN"
     }
 
-    content.addView(sectionLabel("Performance, RAM and thermal"),
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })
-    tiles(content, 1,
+    fun addCareCollapsibleCategory(
+        title: String,
+        subtitle: String,
+        icon: Mark,
+        vararg items: Tile
+    ) {
+        val wrapper = outlinedCard(field, radius = 18, stroke = 1).apply {
+            setPadding(0, 0, 0, 0)
+        }
+        val body = column().apply {
+            visibility = View.GONE
+            setPadding(px(12), 0, px(12), px(12))
+        }
+        tiles(body, 1, *items)
+
+        val chevron = text("▾", 16, accent, bold = true)
+        val countPill = text("${items.size} tools", 11, accent, bold = true).apply {
+            background = card(tint, 9, outlined = false)
+            setPadding(px(9), px(4), px(9), px(4))
+        }
+        val header = row().apply {
+            background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 18))
+            minimumHeight = px(64)
+            setPadding(px(14), px(12), px(14), px(12))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "$title — ${items.size} tools"
+
+            val iconBox = FrameLayout(this@care).apply {
+                background = card(if (dark) surfaceElevated else tint, 11, outlined = false).apply {
+                    setStroke(px(1), edge)
+                }
+                addView(Glyph(this@care, icon, accent, 18),
+                    FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+            }
+            addView(iconBox, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(12) })
+
+            val copy = column().apply {
+                addView(text(title, 15, bold = true))
+                addView(text(subtitle, 12, muted).apply {
+                    setPadding(0, px(2), 0, 0)
+                })
+            }
+            addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+            addView(countPill, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(8) })
+            addView(chevron)
+
+            setOnClickListener {
+                val expanding = body.visibility != View.VISIBLE
+                body.visibility = if (expanding) View.VISIBLE else View.GONE
+                chevron.text = if (expanding) "▴" else "▾"
+            }
+        }
+        wrapper.addView(header, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+        wrapper.addView(body, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+        content.addView(wrapper, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+    }
+
+    content.addView(sectionLabel("Specialized toolboxes · Tap to expand"),
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8); bottomMargin = px(8) })
+
+    addCareCollapsibleCategory(
+        "Performance, RAM & Thermal",
+        "RAM/ZRAM optimizer, task manager, FPS/thermal & boot control",
+        Mark.SPEED,
         Tile("Performance & Display Tweaks", Mark.TUNE, "Trim RAM/caches, process limit, font scale, DPI & frame rate") { show(Panel.TWEAKS) },
         Tile("RAM ZRAM & Low-Memory Optimizer", Mark.SPEED, "Inspect ZRAM swap pressure & optimize background limits for 1–2 GB RAM TVs") { show(Panel.ZRAM_OPTIMIZER) },
         Tile("Live CPU & RAM Task Manager", Mark.SPEED, "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear") { show(Panel.TASK_MANAGER) },
@@ -162,9 +224,10 @@ internal fun BridgeActivity.care() {
         Tile("HDMI-CEC & WakeLock Inspector", Mark.HDMI, "See why your TV turned on by itself, tune CEC wake flags & block WakeLocks") { show(Panel.CEC_WAKE) }
     )
 
-    content.addView(sectionLabel("Security, privacy, updates and profiles"),
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })
-    tiles(content, 1,
+    addCareCollapsibleCategory(
+        "Security, Privacy, Updates & Profiles",
+        "Permission audit, mic/camera kill-switch, OTA blocker & Kids Mode",
+        Mark.SHIELD,
         Tile("TV Security & Privacy Audit", Mark.SHIELD, "Audit ADB security, SELinux & revoke risky app permissions") { show(Panel.SECURITY_AUDIT) },
         Tile("Installed App Permission Matrix", Mark.SHIELD, "See which apps hold Mic, Camera, Location & Storage grants with 1-tap revoke") { show(Panel.PERMISSION_MATRIX) },
         Tile("TV Mic, Camera & Assistant Privacy Kill-Switch", Mark.SHIELD, "Mute TV microphone/camera hardware sensors & opt out of TV ad telemetry") { showPrivacyKillSwitchSheet() },
@@ -177,9 +240,10 @@ internal fun BridgeActivity.care() {
         Tile("TV Notifications & Toast Suppressor", Mark.SHIELD, "Cinema Do Not Disturb mode, inspect TV banners & block pop-up toasts") { show(Panel.NOTIF_DND) }
     )
 
-    content.addView(sectionLabel("Network, ad-blocking and VPN"),
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })
-    tiles(content, 1,
+    addCareCollapsibleCategory(
+        "Network, Ad-Blocking & VPN",
+        "Private DNS, DNS benchmark, Wi-Fi manager, VPN & traffic monitor",
+        Mark.WIFI,
         Tile("Block Ads", Mark.SHIELD, "Private DNS ad blocking") { showDnsOptions() },
         Tile("Live DNS Speed Benchmark & Ad-Block Verifier", Mark.SHIELD, "Benchmark DNS latency on TV, verify ad blocking & apply fastest server") { show(Panel.DNS_BENCHMARK) },
         Tile("Hosts File Inspector & Custom Private DNS", Mark.SHIELD, "Inspect /system/etc/hosts & configure NextDNS or ControlD DNS-over-TLS") { show(Panel.HOSTS_DOH) },
@@ -192,9 +256,10 @@ internal fun BridgeActivity.care() {
         Tile("Wireless ADB Auto-Heal & Port 5555 Lock", Mark.WIFI, "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") { showAdbAutoHealSheet() }
     )
 
-    content.addView(sectionLabel("Display, audio and calibration"),
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })
-    tiles(content, 1,
+    addCareCollapsibleCategory(
+        "Display, Audio & Calibration",
+        "Screensaver, HDMI, 4K HDR/Widevine, Bluetooth audio & lip-sync",
+        Mark.DISPLAY,
         Tile("Screensaver & Display", Mark.DISPLAY, "Aerial Views switcher, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },
         Tile("HDMI Input Switcher", Mark.HDMI, "Jump straight to HDMI 1 / 2 / 3 / eARC ports") { showHdmiInputSwitcherSheet() },
         Tile("HDMI Resolution & Refresh Rate Switcher", Mark.DISPLAY, "Switch 23.976Hz / 24Hz / 50Hz / 60Hz / 120Hz & 4K/1080p hardware display modes") { show(Panel.DISPLAY_MODES) },
@@ -211,9 +276,10 @@ internal fun BridgeActivity.care() {
         Tile("TV Photo Frame Album Sync", Mark.PHOTO, "Sync favorite phone photos to your TV screensaver folder") { show(Panel.PHOTO_FRAME) }
     )
 
-    content.addView(sectionLabel("Device tools · Apps, remote, media and system"),
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })
-    tiles(content, 1,
+    addCareCollapsibleCategory(
+        "Apps, Remote, Media & System Utilities",
+        "Sideloading, USB storage, remote modes, routines, clock & diagnostics",
+        Mark.SETTINGS,
         Tile("Direct TV-Side URL & APK Downloader", Mark.DOWNLOAD, "Download APKs & media directly onto TV from URLs without double Wi-Fi hop") { show(Panel.TV_DOWNLOADER) },
         Tile("TV APK Extractor & Backup", Mark.DOWNLOAD, "Pull & share installed TV APKs or batch-zip backups") { show(Panel.APK_EXTRACTOR) },
         Tile("Sideloaded App Force-Landscape Rotator", Mark.DISPLAY, "Force portrait phone APKs into 16:9 widescreen landscape on TV") { showForceLandscapeRotatorSheet() },
@@ -1101,9 +1167,12 @@ internal fun BridgeActivity.freeSpace() {
 
     content.addView(breakdownHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
-    content.addView(sectionLabel("Reclaim more space & external storage"),
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })
-    tiles(content, 1,
+    addCollapsibleToolbox(
+        content,
+        "Advanced Storage, Cache & USB Tools",
+        "Junk sweeper, media cache optimizer, USB drives & speed test",
+        Mark.STORAGE,
+        columns = 1,
         Tile("Orphaned .APK, Temp & Thumbnail Junk Sweeper", Mark.CLEAN, "Scan & delete leftover APK installers, thumbnails & crash dumps on TV") { show(Panel.JUNK_SWEEPER) },
         Tile("Kodi / SmartTube / Jellyfin Cache Optimizer", Mark.CLEAN, "Prune replaceable poster thumbnails & artwork caches without touching logins") { show(Panel.MEDIA_CACHE_OPT) },
         Tile("USB Drive & External Storage Manager", Mark.STORAGE, "Inspect USB flash drives/SSDs, browse files & safely eject/mount") { show(Panel.USB_STORAGE) },

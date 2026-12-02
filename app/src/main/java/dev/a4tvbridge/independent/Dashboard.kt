@@ -205,13 +205,21 @@ internal fun BridgeActivity.dashboard() {
     topRow.addView(renameBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
     tvCard.addView(topRow)
 
+    val storageContainer = column().apply {
+        background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 10))
+        setPadding(px(4), px(6), px(4), px(4))
+        isClickable = true
+        isFocusable = true
+        contentDescription = "TV Storage — tap to free up space"
+        setOnClickListener { show(Panel.SPACE) }
+    }
     val storageRow = row()
     val storageText = text("—", 12, if (dark) 0xFFCBD5E1.toInt() else ink).apply {
         typeface = monoTypeface
     }
     storageRow.addView(text("TV Storage", 12, muted, true), LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
     storageRow.addView(storageText)
-    tvCard.addView(storageRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(14) })
+    storageContainer.addView(storageRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
     val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
         val track = card(edge, 6, outlined = false)
@@ -226,7 +234,8 @@ internal fun BridgeActivity.dashboard() {
         }
         max = 100
     }
-    tvCard.addView(bar, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(9)).apply { topMargin = px(7) })
+    storageContainer.addView(bar, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(9)).apply { topMargin = px(7) })
+    tvCard.addView(storageContainer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(10) })
     content.addView(tvCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
     // 2. LIVE TV METRICS (3 accent-dotted cards)
@@ -278,6 +287,9 @@ internal fun BridgeActivity.dashboard() {
     content.addView(nowPlayingHolder.root, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(18)
     })
+
+    // 2c. FAVOURITES (User-pinned individual features with Star Icon)
+    addFavouritesSection()
 
     // 3. QUICK ACTIONS (2x2 signature feature cards)
     content.addView(sectionLabel("Quick actions"),
@@ -359,182 +371,102 @@ internal fun BridgeActivity.dashboard() {
     // 3b. ONE-TAP TV ROUTINES STRIP
     addDashboardRoutinesStrip()
 
-    // 3c. TV APP USAGE ANALYTICS HIGHLIGHT
-    content.addView(sectionLabel("TV app usage", "Open Charts") { show(Panel.USAGE) },
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
-    tiles(content, 1,
-        Tile("App Usage Dashboard", Mark.CHART, "Interactive screen time, launch frequency & scatter charts") {
-            show(Panel.USAGE)
-        },
-        gap = 12
-    )
-
-    // 4. CATEGORIZED PARENT TOOL SECTIONS (grouped hairline list cards)
+    // 4. ESSENTIAL HUBS (Clean, focused parent-option list; specialized tools live inside their parent hubs)
     val updateHint = availableUpdate?.let { "Update ${it.tagName} available" }
         ?: "Up to date · v${BuildConfig.VERSION_NAME}"
-    val sleepSnap = SleepTimerSession.snapshot
-    val sleepHint = if (sleepSnap.active) {
-        "Active · ${formatSleepCountdown(sleepSnap.remainingSeconds)} left"
-    } else {
-        "Auto-pause & sleep TV with +15m notification"
-    }
 
-    fun addDashboardCategorySection(
-        sectionTitle: String,
-        items: List<Triple<String, String, () -> Unit>>,
-        highlightLastIfUpdate: Boolean = false
-    ) {
-        content.addView(sectionLabel(sectionTitle),
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
-        val sectionCard = outlinedCard(field, radius = 18, stroke = 1).apply {
-            setPadding(0, px(4), 0, px(4))
-        }
-        items.forEachIndexed { idx, (title, sub, action) ->
-            val itemRow = row().apply {
-                background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 12))
-                minimumHeight = px(56)
-                setPadding(px(16), px(12), px(14), px(12))
-                val isHighlighted = highlightLastIfUpdate && idx == items.lastIndex && availableUpdate != null
-                val textCol = column().apply {
-                    addView(text(title, 15, bold = true))
-                    addView(text(sub, 12, if (isHighlighted) accent else muted).apply {
-                        setPadding(0, px(2), 0, 0)
-                    })
+    data class EssentialHub(
+        val title: String,
+        val subtitle: String,
+        val icon: Mark,
+        val highlight: Boolean = false,
+        val action: () -> Unit
+    )
+
+    val essentialHubs = listOf(
+        EssentialHub(
+            "Screensaver & Display",
+            "Aerial Views, resolution, HDR & screen calibration",
+            Mark.DISPLAY
+        ) { show(Panel.DISPLAY) },
+        EssentialHub(
+            "Bluetooth & Audio",
+            "Headphones, Late-Night mode, lip-sync & codecs",
+            Mark.HEADPHONES
+        ) { showBluetoothAudioSheet() },
+        EssentialHub(
+            "File Manager & Send Files",
+            "Browse /sdcard, USB drives & push files over Wi-Fi",
+            Mark.FOLDER
+        ) { show(Panel.FILES) },
+        EssentialHub(
+            "Free Up Space & Cache Cleaner",
+            "Clear app caches, media thumbnails & leftover APKs",
+            Mark.STORAGE
+        ) { show(Panel.SPACE) },
+        EssentialHub(
+            "Block Ads & Network Tools",
+            "Private DNS ad-block, Wi-Fi, VPN & speed test",
+            Mark.SHIELD
+        ) { showDnsOptions() },
+        EssentialHub(
+            "App Usage & Screen Time",
+            "Watch time, launch frequency & activity charts",
+            Mark.CHART
+        ) { show(Panel.USAGE) },
+        EssentialHub(
+            "Backup, Restore & Switch TV",
+            "Export setup to JSON or switch between saved TVs",
+            Mark.DOCUMENT
+        ) { show(Panel.BACKUP) },
+        EssentialHub(
+            "About & In-App Updates",
+            updateHint,
+            Mark.INFO,
+            highlight = availableUpdate != null
+        ) { openAbout() }
+    )
+
+    content.addView(sectionLabel("Essential tools", "All Tools") { show(Panel.CARE) },
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
+    val hubsCard = outlinedCard(field, radius = 18, stroke = 1).apply {
+        setPadding(0, px(4), 0, px(4))
+    }
+    essentialHubs.forEachIndexed { idx, hub ->
+        val itemRow = row().apply {
+            background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 12))
+            minimumHeight = px(58)
+            setPadding(px(14), px(11), px(14), px(11))
+            val iconBox = FrameLayout(this@dashboard).apply {
+                background = card(if (dark) surfaceElevated else tint, 11, outlined = false).apply {
+                    setStroke(px(1), if (hub.highlight) accent else edge)
                 }
-                addView(textCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-                addView(text("›", 20, dim, bold = true))
-                isClickable = true
-                isFocusable = true
-                contentDescription = title
-                setOnClickListener { action() }
+                addView(Glyph(this@dashboard, hub.icon, accent, 17),
+                    FrameLayout.LayoutParams(px(19), px(19), Gravity.CENTER))
             }
-            sectionCard.addView(itemRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
-            if (idx < items.lastIndex) {
-                sectionCard.addView(rule(), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(1)).apply {
-                    marginStart = px(16)
-                    marginEnd = px(16)
+            addView(iconBox, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(12) })
+            val textCol = column().apply {
+                addView(text(hub.title, 15, bold = true))
+                addView(text(hub.subtitle, 12, if (hub.highlight) accent else muted).apply {
+                    setPadding(0, px(2), 0, 0)
                 })
             }
+            addView(textCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+            addView(text("›", 20, dim, bold = true))
+            isClickable = true
+            isFocusable = true
+            contentDescription = hub.title
+            setOnClickListener { hub.action() }
         }
-        content.addView(sectionCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+        hubsCard.addView(itemRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+        if (idx < essentialHubs.lastIndex) {
+            hubsCard.addView(rule(), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(1)).apply {
+                marginStart = px(62)
+                marginEnd = px(16)
+            })
+        }
     }
-
-    addDashboardCategorySection(
-        "Remote, Input & Cast",
-        listOf(
-            Triple("Simple Family / Guest Remote Mode", "High-contrast XL remote with Power, Volume, D-Pad & 4 favorite app tiles") { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } },
-            Triple("Touchpad · Virtual Mouse & 2-Finger Scroll", "On-screen cursor click, long-press & 2-finger page scroll for sideloaded apps") { showVirtualMouseSheet() },
-            Triple("Virtual Gamepad Controller", "Tactile D-Pad, A/B/X/Y & L1/R1/L2/R2 controller for Moonlight & TV games") { showVirtualGamepadSheet() },
-            Triple("TV Channels, Tuner & IPTV Keypad", "0–9 number pad, CH+/CH−, Guide/EPG, Last CH & Red/Green/Yellow/Blue keys") { showChannelZapperSheet() },
-            Triple("Physical Remote Button Remapper", "Intercept Netflix/Prime/Disney+ buttons & remap to SmartTube, VLC or macros") { show(Panel.KEY_INSPECTOR) },
-            Triple("TV Virtual Keyboard (IME) & Auto-Hide", "Auto-hide giant on-screen TV keyboard & switch between Gboard, Leanback & ADB IME") { showImeKeyboardManagerSheet() },
-            Triple("Quick Snippets & 15s Auto-Wipe Login Vault", "Beam saved emails, IPTV URLs & masked passwords with 15s clipboard wipe") { showQuickSnippetsSheet() },
-            Triple("Scan TV Screen (QR, URL & Activation Code Reader)", "Capture TV screen to decode QR codes, URLs & 6–8 char activation codes on phone") { showTvScreenActivationSheet() },
-            Triple("Instant Local Media Caster", "Stream phone videos, music & photos to TV over Wi-Fi (no upload wait)") { show(Panel.MEDIA_CAST) },
-            Triple("Open Link on TV", "Send YouTube (SmartTube) or web URLs straight to TV") { openLinkOnTvSheet() },
-            Triple("Screen Mirror & Capture", "Live tap/swipe mirror, PNG & MP4 record") { controls() },
-            Triple("TV Ambient Clock HUD & Family Intercom Banner", "Flash time/status HUD or beam household messages ('Dinner is ready!') to TV screen") { showTvHudAndIntercomSheet() }
-        )
-    )
-
-    addDashboardCategorySection(
-        "Display, Audio & Calibration",
-        listOf(
-            Triple("Screensaver & Display", "Switch Aerial Views, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },
-            Triple("HDMI Input Switcher", "Jump directly to HDMI 1 / 2 / 3 / eARC ports") { showHdmiInputSwitcherSheet() },
-            Triple("HDMI Resolution & Refresh Rate Switcher", "Switch 4K/1080p & 23.976Hz / 24Hz / 50Hz / 60Hz / 120Hz for judder-free cinema") { show(Panel.DISPLAY_MODES) },
-            Triple("TV Screen Calibration, Overscan & OLED Suite", "Adjust wm overscan margins & beam lossless OLED uniformity / dead-pixel slides") { show(Panel.SCREEN_CALIBRATION) },
-            Triple("4K HDR & Audio Codec Inspector", "Check Dolby Vision, HDR10+, AV1, HEVC 10-bit, Atmos & HDMI passthrough") { show(Panel.CODEC_HDR) },
-            Triple("Widevine DRM (L1 / L3) & HDCP 2.2 Inspector", "Check Widevine security level, HDCP 2.2 & why Netflix/Prime drops from 4K to 480p") { showWidevineDrmInspectorSheet() },
-            Triple("Picture-in-Picture (PiP) Enabler", "Dock video into a floating corner window & enable PiP across media apps") { show(Panel.PIP_ENABLER) },
-            Triple("Night Comfort & Accessibility", "Warm Night Light, Mono Audio, balance, high-contrast & color modes") { showComfortAccessibilitySheet() },
-            Triple("TV Subtitle & Closed Caption Style Customizer", "Customize TV caption size (50%–200%), Yellow-on-Black, drop-shadow & background") { show(Panel.CAPTION_STYLE) },
-            Triple("Bluetooth & Audio Switcher", "1-tap headphones/soundbar connect, Closed Captions & Late-Night Mode") { showBluetoothAudioSheet() },
-            Triple("Private Listening & BT Latency Tuner", "Toggle A2DP hardware offload, independent Bluetooth earbud volume & check AudioFlinger buffer ms") { showBluetoothLowLatencySheet() },
-            Triple("TV Bluetooth Audio A2DP Codec Inspector", "Inspect active Bluetooth headphone codec (LDAC, aptX HD, AAC, SBC), kHz & bitrate") { showBluetoothCodecInspectorSheet() },
-            Triple("HDMI / Bluetooth Audio Lip-Sync & Dialog Enhancer", "Fix audio delay (-200ms to +500ms), test flash-sync & boost voice clarity") { show(Panel.AUDIO_SYNC_EQ) },
-            Triple("Bluetooth Remote, Gamepad & Headphone Battery Monitor", "Inspect live battery % for paired TV remotes, controllers & Bluetooth earbuds") { showBluetoothBatterySheet() },
-            Triple("TV Photo Frame Album Sync", "Push favorite phone photos into your TV screensaver folder") { show(Panel.PHOTO_FRAME) }
-        )
-    )
-
-    addDashboardCategorySection(
-        "Apps, Sideloading & Launcher",
-        listOf(
-            Triple("Direct TV-Side URL & APK Downloader", "Download APKs & media directly onto TV from URLs without double Wi-Fi hop") { show(Panel.TV_DOWNLOADER) },
-            Triple("TV APK Extractor & Backup", "Pull & share installed TV APKs or batch-export bundles to phone") { show(Panel.APK_EXTRACTOR) },
-            Triple("App Config & Profile Migrator", "Backup & clone SmartTube, Kodi, VLC & Nova settings between TVs") { show(Panel.APP_MIGRATOR) },
-            Triple("Sideloaded App Force-Landscape Rotator", "Fix portrait mobile APKs rendering sideways or narrow on a 16:9 widescreen TV") { showForceLandscapeRotatorSheet() },
-            Triple("Play Store Auto-Update Blocker & Version Freeze", "Prevent Google Play from overwriting sideloaded Kodi, SmartTube or custom APKs") { show(Panel.AUTO_UPDATE_GUARD) },
-            Triple("App Crash Loop Rescue & Safe-Mode Doctor", "Detect apps stuck in crash/ANR loops, break black-screen flickers & rollback updates") { show(Panel.CRASH_DOCTOR) },
-            Triple("Split-Screen & Freeform Multi-Window Mode", "Enable freeform multi-window & launch 2 apps side-by-side on your TV screen") { show(Panel.MULTI_WINDOW) },
-            Triple("Auto-Start & Boot Manager", "Restrict apps that auto-launch at boot without uninstalling them") { show(Panel.BOOT_MANAGER) },
-            Triple("Per-App Doze & Standby Keep-Alive Whitelist", "Stop Android TV from killing VPNs, Tailscale, Plex, Syncthing or Kodi in standby") { show(Panel.DOZE_WHITELIST) },
-            Triple("Accessibility Service Manager & Auto-Repair", "Fix Projectivy, Button Mapper & tvQuickActions turning off after TV reboot") { show(Panel.ACCESSIBILITY_MGR) },
-            Triple("Startup / Boot Auto-Launch Target (\"Always Wake Into…\")", "Automatically open SmartTube, Jellyfin, Kodi or HDMI 1–4 when waking TV") { showStartupAutoLaunchSheet() },
-            Triple("Multi-User & Restricted Guest Profiles", "Create restricted Kids/Guest profiles, switch Android TV users & manage owner isolation") { show(Panel.MULTI_USER) },
-            Triple("App Freeze / Kids Mode", "Hide & lock selected TV apps in 1 tap with optional 4-digit PIN") { show(Panel.KIDS_MODE) },
-            Triple("App Usage Dashboard", "Interactive charts for screen time & app launch frequency") { show(Panel.USAGE) }
-        )
-    )
-
-    addDashboardCategorySection(
-        "Storage, Files & Media Centers",
-        listOf(
-            Triple("File Manager", "Browse TV /sdcard storage & folders") { show(Panel.FILES) },
-            Triple("Send Files to TV", "Push APKs, videos & media over Wi-Fi") { show(Panel.SEND) },
-            Triple("Orphaned .APK, Temp File & Thumbnail Junk Sweeper", "Reclaim gigabytes from leftover APK installers, thumbnails & partial downloads") { show(Panel.JUNK_SWEEPER) },
-            Triple("Kodi, SmartTube, Jellyfin & Plex Cache Optimizer", "Clear multi-GB poster artwork & thumbnail caches without touching libraries or logins") { show(Panel.MEDIA_CACHE_OPT) },
-            Triple("1-Tap Kodi / VLC Subtitle & M3U Playlist Pusher", "Push .SRT / .ASS / .VTT subtitles or .M3U playlists straight to TV media folders") { show(Panel.SUBTITLE_PLAYLIST_PUSHER) },
-            Triple("USB Drive & External Storage Manager", "Inspect USB flash drives/SSDs, browse files & safely eject/mount drives") { show(Panel.USB_STORAGE) },
-            Triple("Adoptable Storage & Move Apps to USB", "Enable Force Allow on External & move heavy TV apps to a USB flash drive or SSD") { show(Panel.ADOPTABLE_STORAGE) },
-            Triple("Internal & USB Storage Speed Benchmark", "Test real sequential Read/Write MB/s to verify if a USB drive is fast enough for 4K") { show(Panel.STORAGE_BENCHMARK) },
-            Triple("LAN Media Server (SMB / NAS / Jellyfin / Plex) Scanner", "Discover home SMB/NAS/Jellyfin/Plex shares, test speed & open in VLC/Kodi") { show(Panel.LAN_SERVERS) }
-        )
-    )
-
-    addDashboardCategorySection(
-        "Network, Ad-Blocking & VPN",
-        listOf(
-            Triple("TV Wi-Fi Network Manager", "View saved Wi-Fi, forget stale networks & join SSID/hotspot from phone") { show(Panel.WIFI_MANAGER) },
-            Triple("Ethernet & Wi-Fi IP, Gateway & DNS Config", "Inspect TV IPv4 subnet, gateway, MAC & DNS resolvers and flush stale DNS caches") { show(Panel.NET_IFACE_CONFIG) },
-            Triple("Hotel / Travel Wi-Fi Captive Portal Helper", "Launch hotel captive web login on TV or toggle offline portal checks") { showCaptivePortalHelperSheet() },
-            Triple("Network & Streaming Test", "TV-side router ping, internet latency, packet loss & 4K readiness") { show(Panel.NET_DIAG) },
-            Triple("Per-App Network & Bandwidth Monitor", "See which TV apps use bandwidth & block background data in 1 tap") { show(Panel.NET_TRAFFIC) },
-            Triple("Block Ads (Private DNS)", "AdGuard / Mullvad / Control D / NextDNS") { showDnsOptions() },
-            Triple("Live DNS Speed Benchmark & Ad-Block Verifier", "Benchmark DNS latency on TV, verify ad blocking & apply fastest server") { show(Panel.DNS_BENCHMARK) },
-            Triple("Hosts File Inspector & Custom Private DNS", "Inspect TV /etc/hosts entries & set custom NextDNS / ControlD DNS-over-TLS hostnames") { show(Panel.HOSTS_DOH) },
-            Triple("TV VPN Tunnel Monitor & Kill-Switch Guard", "Inspect tun0/wg0 tunnel, exit IP, split-tunnel DNS & Always-On VPN lockdown") { show(Panel.VPN_MONITOR) },
-            Triple("Wireless ADB Auto-Heal & Port 5555 Lock", "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") { showAdbAutoHealSheet() }
-        )
-    )
-
-    addDashboardCategorySection(
-        "More tools · TV Care, Security & System",
-        listOf(
-            Triple("Backup & Restore Setup", "Export apps & settings to JSON or restore after reset") { show(Panel.BACKUP) },
-            Triple("System OTA Firmware Blocker & Guard", "Stop forced Android TV / Fire TV / OEM firmware updates from removing launchers or breaking ADB") { show(Panel.OTA_BLOCKER) },
-            Triple("Performance & Display Tweaks", "Trim RAM/caches, background process limit, font scale, DPI & frame rate") { show(Panel.TWEAKS) },
-            Triple("RAM ZRAM & Low-Memory Optimizer", "Inspect ZRAM swap pressure, swappiness & cap background processes for 1 GB / 2 GB TVs") { show(Panel.ZRAM_OPTIMIZER) },
-            Triple("Live CPU & RAM Task Manager", "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear") { show(Panel.TASK_MANAGER) },
-            Triple("FPS, Frame-Drop & Thermal Monitor", "Live SoC temperature chart, jank stats & on-TV refresh/GPU overlays") { show(Panel.THERMAL_FPS) },
-            Triple("HDMI-CEC & WakeLock Inspector", "See why your TV turned on by itself, tune CEC wake flags & block WakeLocks") { show(Panel.CEC_WAKE) },
-            Triple("TV Security & Privacy Audit", "Score ADB security, SELinux & revoke risky app permissions in 1 tap") { show(Panel.SECURITY_AUDIT) },
-            Triple("Installed App Permission Matrix", "Audit which apps hold Mic, Camera, Location & Storage grants and revoke in 1 tap") { show(Panel.PERMISSION_MATRIX) },
-            Triple("TV Mic, Camera & Assistant Privacy Kill-Switch", "Disable TV microphone/camera sensors, mute voice assistant & opt out of ad tracking") { showPrivacyKillSwitchSheet() },
-            Triple("TV Notifications & Toast Suppressor", "Cinema Do Not Disturb mode, inspect TV banners & block pop-up toasts") { show(Panel.NOTIF_DND) },
-            Triple("TV Clock, NTP & Timezone Fixer", "Fix HTTPS certificate errors after power loss with 1-tap NTP & timezone sync") { show(Panel.CLOCK_NTP) },
-            Triple("Hidden TV System Menus & Native Settings Deep-Linker", "Open hidden Android TV settings panels blocked by stock Google/Fire TV launchers") { showHiddenTvMenusSheet() },
-            Triple("TV Routines, Macros & Schedules", "1-tap shortcuts, live macro recorder & time-based automations") { show(Panel.ROUTINES) },
-            Triple("Smart Home & LAN Webhook Triggers", "Trigger Home Assistant, WLED, Philips Hue or custom LAN HTTP scenes in 1 tap") { show(Panel.SMART_HOME_WEBHOOKS) },
-            Triple("Multi-TV Switcher & Room Actions", "Live online status for saved TVs, 1-tap switch, WoL & Sleep All TVs") { showMultiTvSwitcherSheet() },
-            Triple("Power Menu", "Sleep, Wake, Restart, Power Off, Recovery & Wake-on-LAN") { showPowerMenuSheet() },
-            Triple("TV Sleep Timer", sleepHint) { showSleepTimerSheet() },
-            Triple("TV Diagnostic Health Report Exporter", "Export a single-page privacy-scrubbed Markdown/Text TV health dossier") { showDiagnosticReportExporterSheet() },
-            Triple("About & In-App Updates", updateHint) { openAbout() }
-        ),
-        highlightLastIfUpdate = true
-    )
+    content.addView(hubsCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
     // Live 1s TV polling loop (Now Playing & Volume refreshed every 2 ticks)
     var previous: DeviceReading? = null
@@ -583,16 +515,162 @@ internal fun BridgeActivity.dashboard() {
     }
 }
 
+internal fun BridgeActivity.addFavouritesSection() {
+    val favourites = resolveFavouriteFeatures()
+
+    val headerRow = row().apply {
+        setPadding(px(2), 0, px(2), 0)
+        addView(
+            Glyph(this@addFavouritesSection, Mark.STAR, orange, 15),
+            LinearLayout.LayoutParams(px(16), px(16)).apply { marginEnd = px(6) }
+        )
+        addView(text("FAVOURITES", 11, dim, bold = true).apply {
+            letterSpacing = 0.08f
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        val actionLabel = if (favourites.isEmpty()) "+ Add Features" else "+ Add / Edit (${favourites.size})"
+        addView(text(actionLabel, 12, accent, bold = true).apply {
+            background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 8))
+            setPadding(px(8), px(4), px(8), px(4))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Manage Favourite features"
+            setOnClickListener { showManageFavouritesSheet { refresh() } }
+        })
+    }
+    content.addView(headerRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(8)
+    })
+
+    if (favourites.isEmpty()) {
+        val emptyRow = row().apply {
+            background = interactiveBackground(card(field, 18, outlined = true), radius = 18)
+            minimumHeight = px(60)
+            setPadding(px(14), px(12), px(12), px(12))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Add individual features to Favourites"
+            setOnClickListener { showManageFavouritesSheet { refresh() } }
+        }
+        val starBadge = FrameLayout(this).apply {
+            background = card(warningBg, 11, outlined = false).apply { setStroke(px(1), orange) }
+            addView(
+                Glyph(this@addFavouritesSection, Mark.STAR, orange, 18),
+                FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER)
+            )
+        }
+        emptyRow.addView(starBadge, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(12) })
+        val copyCol = column().apply {
+            addView(text("Pin your favourite features", 14, ink, bold = true))
+            addView(text("Add any individual tool or macro for 1-tap Home access", 12, muted).apply {
+                setPadding(0, px(2), 0, 0)
+            })
+        }
+        emptyRow.addView(copyCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+        val addPill = row().apply {
+            gravity = Gravity.CENTER
+            background = card(warningBg, 10, outlined = false).apply { setStroke(px(1), orange) }
+            minimumHeight = px(34)
+            setPadding(px(10), px(5), px(10), px(5))
+            addView(
+                Glyph(this@addFavouritesSection, Mark.STAR, orange, 13),
+                LinearLayout.LayoutParams(px(13), px(13)).apply { marginEnd = px(4) }
+            )
+            addView(text("+ Add", 12, orange, bold = true))
+        }
+        emptyRow.addView(addPill)
+        content.addView(emptyRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(14)
+        })
+        return
+    }
+
+    val favCard = outlinedCard(field, radius = 18, stroke = 1).apply {
+        setPadding(0, px(4), 0, px(4))
+    }
+    favourites.forEachIndexed { idx, item ->
+        val itemRow = row().apply {
+            background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 12))
+            minimumHeight = px(58)
+            setPadding(px(14), px(10), px(12), px(10))
+            isClickable = true
+            isFocusable = true
+            contentDescription = item.title
+            setOnClickListener { item.onRun() }
+            setOnLongClickListener {
+                showManageFavouritesSheet { refresh() }
+                true
+            }
+        }
+        val iconBox = FrameLayout(this).apply {
+            background = card(if (dark) surfaceElevated else tint, 11, outlined = false).apply {
+                setStroke(px(1), edge)
+            }
+            addView(
+                Glyph(this@addFavouritesSection, item.icon, accent, 17),
+                FrameLayout.LayoutParams(px(19), px(19), Gravity.CENTER)
+            )
+        }
+        itemRow.addView(iconBox, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(12) })
+        val textCol = column().apply {
+            addView(text(item.title, 15, bold = true).apply {
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            addView(text(item.subtitle, 12, muted).apply {
+                setPadding(0, px(2), 0, 0)
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+        }
+        itemRow.addView(textCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+
+        val starBtn = FrameLayout(this).apply {
+            background = interactiveBackground(
+                card(warningBg, 10, outlined = false).apply { setStroke(px(1), orange) },
+                focusFill = warningBg,
+                radius = 10
+            )
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Remove ${item.title} from Favourites"
+            addView(
+                Glyph(this@addFavouritesSection, Mark.STAR, orange, 15),
+                FrameLayout.LayoutParams(px(16), px(16), Gravity.CENTER)
+            )
+            setOnClickListener {
+                toggleFavouriteFeature(item.id)
+                report("Removed \"${item.title}\" from Favourites.", NoticeTone.INFO)
+                refresh()
+            }
+        }
+        itemRow.addView(starBtn, LinearLayout.LayoutParams(px(34), px(34)).apply { marginEnd = px(8) })
+        itemRow.addView(text("›", 20, dim, bold = true))
+
+        favCard.addView(itemRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+        if (idx < favourites.lastIndex) {
+            favCard.addView(rule(), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(1)).apply {
+                marginStart = px(62)
+                marginEnd = px(16)
+            })
+        }
+    }
+    content.addView(favCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(14)
+    })
+}
+
 private fun BridgeActivity.connectButton() = row().apply {
     gravity = Gravity.CENTER
+    minimumHeight = px(56)
+    setPadding(px(20), px(15), px(20), px(15))
     background = interactiveBackground(
-        card(accentStrong, 15, false).apply {
+        card(accentStrong, 18, false).apply {
             if (dark) setStroke(px(1), accent)
         },
         focusFill = accentStrong,
-        radius = 15
+        radius = 18
     )
-    addView(Glyph(this@connectButton, Mark.TV, onAccent), LinearLayout.LayoutParams(px(22), px(22)))
+    addView(Glyph(this@connectButton, Mark.TV, onAccent, 20), LinearLayout.LayoutParams(px(22), px(22)))
     addView(text(getString(R.string.action_connect_tv), 16, onAccent, true), LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
         marginStart = px(10)
     })

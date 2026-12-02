@@ -417,9 +417,12 @@ internal fun BridgeActivity.homeScreenPage() {
         }
     }
 
-    content.addView(sectionLabel("Launcher, startup, profiles & display"),
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8); bottomMargin = px(8) })
-    tiles(content, 1,
+    addCollapsibleToolbox(
+        content,
+        "Launcher, Startup, Profiles & OTA Guards",
+        "Wake auto-launch, Accessibility repair, Kids Mode & OTA blocker",
+        Mark.HOME,
+        columns = 1,
         Tile("Startup / Boot Auto-Launch Target", Mark.POWER, "Automatically open SmartTube, Jellyfin, Kodi or HDMI 1–4 when waking TV") {
             showStartupAutoLaunchSheet()
         },

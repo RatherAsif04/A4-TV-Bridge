@@ -809,6 +809,34 @@ internal fun BridgeActivity.showGlobalSearchSheet(initialQuery: String = "") {
                 }
                 rowView.addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
 
+                if (item.kind == SearchResultKind.TOOL || item.kind == SearchResultKind.ROUTINE) {
+                    val isFav = isFavouriteFeature(item.id)
+                    val starBox = FrameLayout(this).apply {
+                        background = interactiveBackground(
+                            card(if (isFav) warningBg else field, 10, outlined = true).apply {
+                                if (isFav) setStroke(px(1), orange)
+                            },
+                            radius = 10
+                        )
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = if (isFav) "Remove ${item.title} from Favourites" else "Add ${item.title} to Favourites"
+                        addView(
+                            Glyph(this@showGlobalSearchSheet, Mark.STAR, if (isFav) orange else muted, 15),
+                            FrameLayout.LayoutParams(px(16), px(16), Gravity.CENTER)
+                        )
+                        setOnClickListener {
+                            val nowFav = toggleFavouriteFeature(item.id)
+                            report(
+                                if (nowFav) "Added \"${item.title}\" to Favourites." else "Removed \"${item.title}\" from Favourites.",
+                                NoticeTone.SUCCESS
+                            )
+                            renderResults()
+                        }
+                    }
+                    rowView.addView(starBox, LinearLayout.LayoutParams(px(32), px(32)).apply { marginEnd = px(8) })
+                }
+
                 val pillColor = when (item.kind) {
                     SearchResultKind.TOOL -> accent
                     SearchResultKind.TV_APP -> green
@@ -910,3 +938,216 @@ internal fun BridgeActivity.showGlobalSearchSheet(initialQuery: String = "") {
         }
     }
 }
+
+private const val PREF_FAVOURITE_FEATURES = "home_favourite_feature_ids"
+
+internal fun BridgeActivity.loadFavouriteFeatureIds(): List<String> {
+    val raw = preferences.getString(PREF_FAVOURITE_FEATURES, "").orEmpty()
+    if (raw.isBlank()) return emptyList()
+    return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+}
+
+internal fun BridgeActivity.saveFavouriteFeatureIds(ids: List<String>) {
+    val normalized = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    preferences.edit().putString(PREF_FAVOURITE_FEATURES, normalized.joinToString(",")).apply()
+}
+
+internal fun BridgeActivity.isFavouriteFeature(id: String): Boolean {
+    return id in loadFavouriteFeatureIds()
+}
+
+internal fun BridgeActivity.toggleFavouriteFeature(id: String): Boolean {
+    val current = loadFavouriteFeatureIds().toMutableList()
+    val added = if (id in current) {
+        current.remove(id)
+        false
+    } else {
+        current.add(id)
+        true
+    }
+    saveFavouriteFeatureIds(current)
+    return added
+}
+
+internal fun BridgeActivity.resolveFavouriteFeatures(onDismiss: () -> Unit = {}): List<GlobalSearchItem> {
+    val catalogById = buildGlobalSearchCatalog(onDismiss).associateBy { it.id }
+    return loadFavouriteFeatureIds().mapNotNull { catalogById[it] }
+}
+
+internal fun BridgeActivity.showManageFavouritesSheet(onUpdated: () -> Unit = { refresh() }) {
+    showSheet("Favourites · Pin Features", icon = Mark.STAR) { popup, frame ->
+        val body = column()
+        body.addView(text("Star any individual feature to pin it to your Home screen for 1-tap access.", 13, muted).apply {
+            setPadding(0, 0, 0, px(10))
+        })
+
+        val allFeatures = buildGlobalSearchCatalog(onDismiss = { popup.dismiss() })
+        var query = ""
+        var showOnlyStarred = false
+
+        val searchBox = input("Search any feature to add to Favourites…").apply {
+            setSingleLine(true)
+        }
+        body.addView(searchBox, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(10)
+        })
+
+        val filterRow = row()
+        val allTab = text("All Features (${allFeatures.size})", 12, Color.WHITE, bold = true).apply {
+            gravity = Gravity.CENTER
+            minHeight = px(38)
+            minimumHeight = px(38)
+            setPadding(px(10), px(6), px(10), px(6))
+            isClickable = true
+            isFocusable = true
+        }
+        val starredTab = text("Starred (0)", 12, muted, bold = true).apply {
+            gravity = Gravity.CENTER
+            minHeight = px(38)
+            minimumHeight = px(38)
+            setPadding(px(10), px(6), px(10), px(6))
+            isClickable = true
+            isFocusable = true
+        }
+        filterRow.addView(allTab, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        filterRow.addView(starredTab, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(8) })
+        body.addView(filterRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(10)
+        })
+
+        val listHost = column()
+        body.addView(listHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+
+        fun syncTabs(starredCount: Int) {
+            starredTab.text = "Starred ($starredCount)"
+            allTab.setTextColor(if (!showOnlyStarred) Color.WHITE else muted)
+            allTab.background = interactiveBackground(
+                if (!showOnlyStarred) card(accentStrong, 10, outlined = false) else card(surfaceElevated, 10, outlined = true),
+                radius = 10
+            )
+            starredTab.setTextColor(if (showOnlyStarred) Color.WHITE else muted)
+            starredTab.background = interactiveBackground(
+                if (showOnlyStarred) card(accentStrong, 10, outlined = false) else card(surfaceElevated, 10, outlined = true),
+                radius = 10
+            )
+        }
+
+        fun renderFeatures() {
+            listHost.removeAllViews()
+            val starredIds = loadFavouriteFeatureIds()
+            val starredSet = starredIds.toSet()
+            syncTabs(starredSet.size)
+
+            val q = query.trim().lowercase()
+            val filtered = allFeatures.filter { item ->
+                if (showOnlyStarred && item.id !in starredSet) return@filter false
+                if (q.isEmpty()) return@filter true
+                item.title.lowercase().contains(q) ||
+                    item.subtitle.lowercase().contains(q) ||
+                    item.keywords.lowercase().contains(q)
+            }.sortedWith(
+                compareByDescending<GlobalSearchItem> { it.id in starredSet }
+                    .thenBy { if (it.id in starredSet) starredIds.indexOf(it.id) else Int.MAX_VALUE }
+            )
+
+            if (filtered.isEmpty()) {
+                val emptyMsg = if (showOnlyStarred) {
+                    "No features starred yet. Switch to \"All Features\" and tap + Star on any tool you want on your Home screen."
+                } else {
+                    "No matching features found for \"$query\"."
+                }
+                listHost.addView(text(emptyMsg, 13, muted).apply {
+                    background = card(surfaceElevated, 14, outlined = true)
+                    setPadding(px(14), px(12), px(14), px(12))
+                })
+                return
+            }
+
+            filtered.forEach { item ->
+                val isFav = item.id in starredSet
+                val rowView = row().apply {
+                    background = interactiveBackground(
+                        card(surfaceElevated, 14, outlined = true).apply {
+                            if (isFav) setStroke(px(1), orange)
+                        },
+                        radius = 14
+                    )
+                    minimumHeight = px(58)
+                    setPadding(px(12), px(9), px(12), px(9))
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "${item.title}, ${if (isFav) "Starred in Favourites" else "Tap to add to Favourites"}"
+                }
+
+                val badge = FrameLayout(this).apply {
+                    background = rounded(if (isFav) warningBg else tint, 10)
+                    addView(
+                        Glyph(this@showManageFavouritesSheet, item.icon, if (isFav) orange else accent, 17),
+                        FrameLayout.LayoutParams(px(19), px(19), Gravity.CENTER)
+                    )
+                }
+                rowView.addView(badge, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(10) })
+
+                val col = column().apply {
+                    addView(text(item.title, 14, ink, bold = true).apply {
+                        isSingleLine = true
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                    addView(text(item.subtitle, 11, muted).apply {
+                        setPadding(0, px(2), 0, 0)
+                        isSingleLine = true
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                }
+                rowView.addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+
+                val starBtn = row().apply {
+                    gravity = Gravity.CENTER
+                    background = card(if (isFav) warningBg else field, 10, outlined = true).apply {
+                        setStroke(px(1), if (isFav) orange else edge)
+                    }
+                    minimumHeight = px(34)
+                    setPadding(px(10), px(5), px(10), px(5))
+                    addView(
+                        Glyph(this@showManageFavouritesSheet, Mark.STAR, if (isFav) orange else muted, 14),
+                        LinearLayout.LayoutParams(px(14), px(14)).apply { marginEnd = px(5) }
+                    )
+                    addView(text(if (isFav) "Starred" else "+ Star", 11, if (isFav) orange else ink, bold = true))
+                }
+                rowView.addView(starBtn)
+
+                rowView.setOnClickListener {
+                    toggleFavouriteFeature(item.id)
+                    renderFeatures()
+                    onUpdated()
+                }
+
+                listHost.addView(rowView, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                    bottomMargin = px(7)
+                })
+            }
+        }
+
+        allTab.setOnClickListener {
+            showOnlyStarred = false
+            renderFeatures()
+        }
+        starredTab.setOnClickListener {
+            showOnlyStarred = true
+            renderFeatures()
+        }
+
+        searchBox.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                query = s?.toString().orEmpty()
+                renderFeatures()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+
+        attachSheetBody(frame, body)
+        renderFeatures()
+    }
+}
+

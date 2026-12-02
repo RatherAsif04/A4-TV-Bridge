@@ -1071,6 +1071,66 @@ class BridgeActivity : Activity() {
         }
     }
 
+    internal fun addCollapsibleToolbox(
+        host: LinearLayout,
+        title: String,
+        subtitle: String,
+        icon: Mark,
+        columns: Int = 1,
+        vararg items: Tile
+    ) {
+        val wrapper = outlinedCard(field, radius = 18, stroke = 1).apply {
+            setPadding(0, 0, 0, 0)
+        }
+        val body = column().apply {
+            visibility = View.GONE
+            setPadding(px(12), 0, px(12), px(12))
+        }
+        tiles(body, columns, *items)
+
+        val chevron = text("▾", 16, accent, bold = true)
+        val countPill = text("${items.size} tools", 11, accent, bold = true).apply {
+            background = card(tint, 9, outlined = false)
+            setPadding(px(9), px(4), px(9), px(4))
+        }
+        val header = row().apply {
+            background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 18))
+            minimumHeight = px(62)
+            setPadding(px(14), px(11), px(14), px(11))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "$title — ${items.size} tools"
+
+            val iconBox = FrameLayout(this@BridgeActivity).apply {
+                background = card(if (dark) surfaceElevated else tint, 11, outlined = false).apply {
+                    setStroke(px(1), edge)
+                }
+                addView(Glyph(this@BridgeActivity, icon, accent, 18),
+                    FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+            }
+            addView(iconBox, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(12) })
+
+            val copy = column().apply {
+                addView(text(title, 15, bold = true))
+                addView(text(subtitle, 12, muted).apply {
+                    setPadding(0, px(2), 0, 0)
+                })
+            }
+            addView(copy, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = px(8) })
+            addView(countPill, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(8) })
+            addView(chevron)
+
+            setOnClickListener {
+                val expanding = body.visibility != View.VISIBLE
+                body.visibility = if (expanding) View.VISIBLE else View.GONE
+                chevron.text = if (expanding) "▴" else "▾"
+            }
+        }
+        wrapper.addView(header, LinearLayout.LayoutParams(MATCH, WRAP))
+        wrapper.addView(body, LinearLayout.LayoutParams(MATCH, WRAP))
+        host.addView(wrapper, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(4); bottomMargin = px(10) })
+    }
+
     internal fun controls() {
         showSheet("Control and capture") { popup, area ->
             fun open(action: () -> Unit) {
@@ -1106,18 +1166,25 @@ class BridgeActivity : Activity() {
                     selected = recSnap.active,
                     longClick = { open(::openScreenRecordSettings) }
                 ) { open(::handleScreenRecordTap) },
-                Tile("Sleep Timer", Mark.TIMER, sleepDetail, selected = sleepSnap.active) { open(::showSleepTimerSheet) },
-                Tile("Open Link", Mark.LINK, "YouTube / URL") { open { openLinkOnTvSheet() } },
                 Tile("Power Menu", Mark.POWER, "Sleep, Restart & Off") { open(::showPowerMenuSheet) },
+                Tile("Sleep Timer", Mark.TIMER, sleepDetail, selected = sleepSnap.active) { open(::showSleepTimerSheet) },
                 Tile("HDMI Input", Mark.HDMI, "Switch TV port") { open { showHdmiInputSwitcherSheet() } },
-                Tile("BT & Audio", Mark.HEADPHONES, "Headphones & Late-Night") { open(::showBluetoothAudioSheet) },
-                Tile("Switch TV", Mark.TV, "Multi-TV & Sleep All") { showMultiTvSwitcherSheet() },
+                Tile("BT & Audio", Mark.HEADPHONES, "Headphones & Late-Night") { open(::showBluetoothAudioSheet) }
+            )
+            addCollapsibleToolbox(
+                body,
+                "More remote & capture modes",
+                "Family remote, touchpad, gamepad, channels, QR scan & intercom",
+                Mark.REMOTE,
+                columns = 2,
                 Tile("Family Remote", Mark.REMOTE, "Big-button guest mode") { open { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } } },
                 Tile("Touchpad", Mark.REMOTE, "Cursor & 2-finger scroll") { open(::showVirtualMouseSheet) },
                 Tile("Gamepad", Mark.GAMEPAD, "A/B/X/Y & triggers") { open(::showVirtualGamepadSheet) },
                 Tile("Channels 0–9", Mark.TV, "IPTV & tuner keypad") { open(::showChannelZapperSheet) },
+                Tile("Open Link", Mark.LINK, "YouTube / URL") { open { openLinkOnTvSheet() } },
                 Tile("Scan TV Screen", Mark.CAMERA, "QR & activation codes") { open(::showTvScreenActivationSheet) },
-                Tile("TV Intercom", Mark.TV, "Clock HUD & banner") { open(::showTvHudAndIntercomSheet) }
+                Tile("TV Intercom", Mark.TV, "Clock HUD & banner") { open(::showTvHudAndIntercomSheet) },
+                Tile("Switch TV", Mark.TV, "Multi-TV & Sleep All") { showMultiTvSwitcherSheet() }
             )
             attachSheetBody(area, body)
         }
@@ -1178,22 +1245,6 @@ class BridgeActivity : Activity() {
 
     private fun terminal() {
         pageHeader("ADB Shell / Terminal", "Run non-interactive commands as the TV’s shell user")
-
-        // Direct links to Developer, Logcat & ADB Shell child tools
-        tiles(content, 1,
-            Tile("Logcat Inspector", Mark.BUG, "Filter live TV crashes, warnings & app logs by package") {
-                show(Panel.LOGCAT)
-            },
-            Tile("Hidden TV System Menus & Native Settings", Mark.SETTINGS, "Open hidden Android TV settings panels blocked by stock launchers") {
-                showHiddenTvMenusSheet()
-            },
-            Tile("Wireless ADB Auto-Heal & Port 5555 Lock", Mark.WIFI, "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") {
-                showAdbAutoHealSheet()
-            },
-            Tile("TV Diagnostic Health Report Exporter", Mark.DOCUMENT, "Export a privacy-scrubbed single-page Markdown/Text TV health dossier") {
-                showDiagnosticReportExporterSheet()
-            }
-        )
 
         // Quick Command Chips
         val presets = listOf(
@@ -1326,7 +1377,27 @@ class BridgeActivity : Activity() {
             output.visibility = View.GONE
         }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = px(10) })
         content.addView(links, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(10) })
-        content.addView(output, LinearLayout.LayoutParams(MATCH, WRAP))
+        content.addView(output, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(10) })
+
+        addCollapsibleToolbox(
+            content,
+            "Developer, Logcat & ADB Diagnostics",
+            "Logcat crash filter, hidden TV settings, ADB auto-heal & health report",
+            Mark.BUG,
+            columns = 1,
+            Tile("Logcat Inspector", Mark.BUG, "Filter live TV crashes, warnings & app logs by package") {
+                show(Panel.LOGCAT)
+            },
+            Tile("Hidden TV System Menus & Native Settings", Mark.SETTINGS, "Open hidden Android TV settings panels blocked by stock launchers") {
+                showHiddenTvMenusSheet()
+            },
+            Tile("Wireless ADB Auto-Heal & Port 5555 Lock", Mark.WIFI, "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") {
+                showAdbAutoHealSheet()
+            },
+            Tile("TV Diagnostic Health Report Exporter", Mark.DOCUMENT, "Export a privacy-scrubbed single-page Markdown/Text TV health dossier") {
+                showDiagnosticReportExporterSheet()
+            }
+        )
     }
 
     internal fun sendInput(action: TvConnection.() -> Unit) {

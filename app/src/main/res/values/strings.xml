@@ -7,7 +7,7 @@
     <string name="nav_control">Control</string>
     <string name="nav_care">TV Care</string>
     <string name="nav_shell">Shell</string>
-    <string name="action_connect_tv">Connect your TV</string>
+    <string name="action_connect_tv">Connect Your TV</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_confirm">Confirm</string>
     <string name="action_apply">Apply</string>

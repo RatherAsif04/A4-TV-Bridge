@@ -513,16 +513,6 @@ internal fun BridgeActivity.remote() {
             }
         }
     }
-    val pasteClipPill = remoteToolPill("Paste Clip", "Paste phone clipboard to TV", accent) {
-        pastePhoneClipboardToTv()
-    }
-    val pullClipPill = remoteToolPill("Pull TV", "Copy TV clipboard to phone", muted) {
-        pullTvClipboardToPhone { pulled ->
-            remoteDraftText = pulled
-            textField.setText(pulled)
-            textField.setSelection(pulled.length)
-        }
-    }
     val voicePill = remoteToolPill(
         "Voice",
         "Voice type to TV (long press for TV Search)",
@@ -541,6 +531,9 @@ internal fun BridgeActivity.remote() {
             textField.setSelection(spoken.length)
         }
     }
+    val pasteClipPill = remoteToolPill("Paste", "Paste phone clipboard to TV", accent) {
+        pastePhoneClipboardToTv()
+    }
     val snippetsPill = remoteToolPill("Snippets", "Open Quick Snippets & 15s Auto-Clearing TV Login Vault", orange) {
         showQuickSnippetsSheet { selectedText ->
             remoteDraftText = selectedText
@@ -551,17 +544,14 @@ internal fun BridgeActivity.remote() {
     val scanTvPill = remoteToolPill("Scan TV", "Read TV Screen QR codes, URLs & 6–8 char activation codes", accentBright) {
         showTvScreenActivationSheet()
     }
-    val hdmiPill = remoteToolPill("HDMI", "Switch TV HDMI input", green) {
-        showHdmiInputSwitcherSheet()
-    }
     adaptiveGrid(
         parent = remoteToolsRow,
-        views = listOf(pasteClipPill, pullClipPill, voicePill, snippetsPill, scanTvPill, hdmiPill),
-        compactCols = 3,
-        wideCols = 6,
-        gapDp = 5,
-        rowGapDp = 5,
-        compactThresholdDp = 480
+        views = listOf(voicePill, pasteClipPill, snippetsPill, scanTvPill),
+        compactCols = 4,
+        wideCols = 4,
+        gapDp = 6,
+        rowGapDp = 6,
+        compactThresholdDp = 320
     )
     val remoteToolsLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         topMargin = px(8)
@@ -569,7 +559,7 @@ internal fun BridgeActivity.remote() {
     textCard.addView(remoteToolsRow, remoteToolsLp)
     val textHelper = text("Tap Voice to type · Long-press Voice to search TV", 11, muted).apply {
         setPadding(0, px(5), 0, 0)
-        visibility = if (currentMetrics.showTextHelper) View.VISIBLE else View.GONE
+        visibility = View.GONE
     }
     textCard.addView(textHelper)
     val textCardLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -686,61 +676,25 @@ internal fun BridgeActivity.remote() {
     }
     hostBody.post { fitToViewport() }
 
-    // Quick Playback & Track Controls Strip (-10s, +10s, CC/Sub, Audio)
-    val trackStrip = row()
-    val trackKeys = listOf(
-        Triple("−10s", "Rewind 10 seconds", 89),
-        Triple("+10s", "Fast forward 10 seconds", 90),
-        Triple("CC / Sub", "Toggle subtitles or closed captions", 175),
-        Triple("Audio", "Switch audio track", 222)
-    )
-    trackKeys.forEachIndexed { idx, (lbl, desc, keyCode) ->
-        val btn = text(lbl, 12, ink, bold = true).apply {
-            gravity = Gravity.CENTER
-            minHeight = px(44)
-            minimumHeight = px(44)
-            background = interactiveBackground(card(field, 12, outlined = true), radius = 12)
-            isClickable = true
-            isFocusable = true
-            contentDescription = desc
-            setOnClickListener { sendRemoteKey(keyCode) }
-        }
-        trackStrip.addView(btn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
-            if (idx > 0) marginStart = px(7)
-        })
-    }
-    content.addView(trackStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-        topMargin = px(6)
-        bottomMargin = px(8)
-    })
-
-    // Extra Modes Strip: Virtual Gamepad | Channels 0–9 | PiP Window
-    val extraModesStrip = column()
+    // Single clean row of Extra Remote Modes: Family | Gamepad | Ch 0–9 | More Modes ▾
+    val extraModesStrip = row()
     fun extraModeBtn(
         label: String,
         desc: String,
         accentColor: Int,
-        onLong: (() -> Unit)? = null,
         onClick: () -> Unit
     ) = text(label, 12, accentColor, bold = true).apply {
         gravity = Gravity.CENTER
-        minHeight = px(42)
-        minimumHeight = px(42)
+        minHeight = px(44)
+        minimumHeight = px(44)
         background = interactiveBackground(card(field, 12, outlined = true), radius = 12)
         isClickable = true
         isFocusable = true
         contentDescription = desc
         setOnClickListener { onClick() }
-        if (onLong != null) {
-            isLongClickable = true
-            setOnLongClickListener {
-                onLong()
-                true
-            }
-        }
     }
-    val mouseBtn = extraModeBtn("Mouse", "Open Virtual Mouse & 2-Finger Scroll Trackpad", accentBright) {
-        showVirtualMouseSheet()
+    val familyBtn = extraModeBtn("Family", "Open Simple Big-Button Family & Guest Remote Mode", orange) {
+        showSimpleFamilyRemoteSheet { sendRemoteKey(it) }
     }
     val gamepadBtn = extraModeBtn("Gamepad", "Open Virtual Gamepad Controller", accent) {
         showVirtualGamepadSheet { sendRemoteKey(it) }
@@ -748,32 +702,37 @@ internal fun BridgeActivity.remote() {
     val channelsBtn = extraModeBtn("Ch 0–9", "Open Live TV & IPTV Channel Keypad", green) {
         showChannelZapperSheet { sendRemoteKey(it) }
     }
-    val pipBtn = extraModeBtn(
-        "PiP",
-        "Enter Picture-in-Picture mode on TV (long press for PiP settings)",
-        purple,
-        onLong = { show(Panel.PIP_ENABLER) }
-    ) {
-        sendRemoteKey(171)
-        report("Sent Picture-in-Picture (KEYCODE_WINDOW) to TV.", NoticeTone.SUCCESS)
+    val moreModesBtn = extraModeBtn("More ▾", "More remote modes, playback & TV tools", ink) {
+        choose("Remote Modes & TV Controls", listOf(
+            "Touchpad · Virtual Mouse & 2-Finger Scroll" to { showVirtualMouseSheet() },
+            "Picture-in-Picture (PiP) Window" to {
+                sendRemoteKey(171)
+                report("Sent Picture-in-Picture (KEYCODE_WINDOW) to TV.", NoticeTone.SUCCESS)
+            },
+            "Subtitles / Closed Captions (CC)" to { sendRemoteKey(175) },
+            "Switch Audio Track" to { sendRemoteKey(222) },
+            "Rewind 10 Seconds (−10s)" to { sendRemoteKey(89) },
+            "Fast-Forward 10 Seconds (+10s)" to { sendRemoteKey(90) },
+            "TV Ambient Clock HUD & Family Intercom" to { showTvHudAndIntercomSheet() },
+            "Physical Remote Button Remapper" to { show(Panel.KEY_INSPECTOR) },
+            "Switch HDMI Input Port" to { showHdmiInputSwitcherSheet() },
+            "Pull TV Clipboard to Phone" to {
+                pullTvClipboardToPhone { pulled ->
+                    remoteDraftText = pulled
+                    textField.setText(pulled)
+                    textField.setSelection(pulled.length)
+                }
+            }
+        ))
     }
-    val familyBtn = extraModeBtn("Family", "Open Simple Big-Button Family & Guest Remote Mode", orange) {
-        showSimpleFamilyRemoteSheet { sendRemoteKey(it) }
+    listOf(familyBtn, gamepadBtn, channelsBtn, moreModesBtn).forEachIndexed { idx, btn ->
+        extraModesStrip.addView(btn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+            if (idx > 0) marginStart = px(7)
+        })
     }
-    val intercomBtn = extraModeBtn("TV Note", "Flash Clock HUD or Send Family Intercom Banner to TV Screen", rose) {
-        showTvHudAndIntercomSheet()
-    }
-    adaptiveGrid(
-        parent = extraModesStrip,
-        views = listOf(mouseBtn, gamepadBtn, channelsBtn, pipBtn, familyBtn, intercomBtn),
-        compactCols = 3,
-        wideCols = 6,
-        gapDp = 5,
-        rowGapDp = 5,
-        compactThresholdDp = 480
-    )
     content.addView(extraModesStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-        bottomMargin = px(10)
+        topMargin = px(6)
+        bottomMargin = px(12)
     })
 
     // Remote Macro Engine (Live Macro Recorder + 1-Tap Macros Strip)

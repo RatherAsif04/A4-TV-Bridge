@@ -245,15 +245,20 @@ internal fun BridgeActivity.fileManager() {
     }
     addChip("Send Files", accentStyle = true) { show(Panel.SEND) }
     addChip("USB Drives", accentStyle = true) { show(Panel.USB_STORAGE) }
-    addChip("Subtitle & M3U") { show(Panel.SUBTITLE_PLAYLIST_PUSHER) }
-    addChip("URL Download") { show(Panel.TV_DOWNLOADER) }
-    addChip("LAN Servers") { show(Panel.LAN_SERVERS) }
-    addChip("Cast Media") { show(Panel.MEDIA_CAST) }
-    addChip("Junk Sweeper") { show(Panel.JUNK_SWEEPER) }
-    addChip("Speed Test") { show(Panel.STORAGE_BENCHMARK) }
     addChip("New folder") { ask("Folder name") { name -> tvTask({ createFolder(current, name) }) { refresh() } } }
-    addChip("Go to") { ask("TV folder", current) { selected -> visit(selected) } }
     addChip("Refresh", action = ::refresh)
+    addChip("Storage Tools ▾") {
+        choose("File & Storage Tools", listOf(
+            "Subtitle & M3U Playlist Pusher" to { show(Panel.SUBTITLE_PLAYLIST_PUSHER) },
+            "Direct TV-Side URL & APK Downloader" to { show(Panel.TV_DOWNLOADER) },
+            "LAN Media Servers (SMB / NAS / Plex)" to { show(Panel.LAN_SERVERS) },
+            "Instant Local Media Caster" to { show(Panel.MEDIA_CAST) },
+            "Orphaned .APK & Junk Sweeper" to { show(Panel.JUNK_SWEEPER) },
+            "Kodi / SmartTube / Jellyfin Cache Optimizer" to { show(Panel.MEDIA_CACHE_OPT) },
+            "Internal & USB Storage Speed Benchmark" to { show(Panel.STORAGE_BENCHMARK) },
+            "Go to folder path…" to { ask("TV folder", current) { selected -> visit(selected) } }
+        ))
+    }
 
     place.addView(HorizontalScrollView(this).apply {
         isHorizontalScrollBarEnabled = false
@@ -413,8 +418,26 @@ internal fun BridgeActivity.apps() {
     data class QuickActionPill(val label: String, val icon: Mark, val weight: Float, val onTap: () -> Unit)
     val quickItems = listOf(
         QuickActionPill("1-Click Install", Mark.DOWNLOAD, 1.12f) { show(Panel.INSTALL) },
-        QuickActionPill("File Manager", Mark.FOLDER, 1.04f) { show(Panel.FILES) },
-        QuickActionPill("Send Files", Mark.UPLOAD, 0.94f) { show(Panel.SEND) }
+        QuickActionPill("File Manager", Mark.FOLDER, 1.02f) { show(Panel.FILES) },
+        QuickActionPill("App Tools ▾", Mark.TUNE, 0.98f) {
+            choose("App & Sideloading Tools", listOf(
+                "Send APK / Files to TV" to { show(Panel.SEND) },
+                "Direct TV-Side URL & APK Downloader" to { show(Panel.TV_DOWNLOADER) },
+                "TV APK Extractor & Backup" to { show(Panel.APK_EXTRACTOR) },
+                "App Config & Profile Migrator" to { show(Panel.APP_MIGRATOR) },
+                "Play Store Auto-Update Blocker" to { show(Panel.AUTO_UPDATE_GUARD) },
+                "App Crash Loop Rescue Doctor" to { show(Panel.CRASH_DOCTOR) },
+                "Sideloaded App Force-Landscape (16:9)" to { showForceLandscapeRotatorSheet() },
+                "Installed App Permission Matrix" to { show(Panel.PERMISSION_MATRIX) },
+                "Auto-Start & Boot Manager" to { show(Panel.BOOT_MANAGER) },
+                "Per-App Doze & Standby Keep-Alive" to { show(Panel.DOZE_WHITELIST) },
+                "Adoptable Storage & Move Apps to USB" to { show(Panel.ADOPTABLE_STORAGE) },
+                "Split-Screen & Multi-Window Mode" to { show(Panel.MULTI_WINDOW) },
+                "Picture-in-Picture (PiP) Enabler" to { show(Panel.PIP_ENABLER) },
+                "App Freeze / Kids Mode" to { show(Panel.KIDS_MODE) },
+                "App Usage & Screen Time Charts" to { show(Panel.USAGE) }
+            ))
+        }
     )
     quickItems.forEachIndexed { idx, item ->
         val isAccent = idx == 0
@@ -447,47 +470,6 @@ internal fun BridgeActivity.apps() {
         })
     }
     content.addView(quickStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-        bottomMargin = px(8)
-    })
-
-    // Secondary horizontal scrollable App Tools strip under Apps parent screen
-    val appToolsRow = row()
-    val appToolPills = listOf(
-        "URL Downloader" to { show(Panel.TV_DOWNLOADER) },
-        "APK Extractor" to { show(Panel.APK_EXTRACTOR) },
-        "Config Migrator" to { show(Panel.APP_MIGRATOR) },
-        "Update Blocker" to { show(Panel.AUTO_UPDATE_GUARD) },
-        "Crash Doctor" to { show(Panel.CRASH_DOCTOR) },
-        "Force-Landscape" to { showForceLandscapeRotatorSheet() },
-        "Permissions" to { show(Panel.PERMISSION_MATRIX) },
-        "Boot Manager" to { show(Panel.BOOT_MANAGER) },
-        "Doze Keep-Alive" to { show(Panel.DOZE_WHITELIST) },
-        "Move to USB" to { show(Panel.ADOPTABLE_STORAGE) },
-        "Multi-Window" to { show(Panel.MULTI_WINDOW) },
-        "PiP Enabler" to { show(Panel.PIP_ENABLER) },
-        "Kids Mode" to { show(Panel.KIDS_MODE) },
-        "App Usage" to { show(Panel.USAGE) }
-    )
-    appToolPills.forEachIndexed { idx, (label, action) ->
-        val toolChip = text(label, 11, ink, bold = true).apply {
-            background = interactiveBackground(card(field, 12, outlined = true), radius = 12)
-            minHeight = px(40)
-            minimumHeight = px(40)
-            gravity = Gravity.CENTER
-            setPadding(px(12), 0, px(12), 0)
-            isClickable = true
-            isFocusable = true
-            contentDescription = label
-            setOnClickListener { action() }
-        }
-        appToolsRow.addView(toolChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
-            if (idx > 0) marginStart = px(6)
-        })
-    }
-    content.addView(HorizontalScrollView(this).apply {
-        isHorizontalScrollBarEnabled = false
-        addView(appToolsRow)
-    }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(10)
     })
 
@@ -1298,9 +1280,12 @@ internal fun BridgeActivity.installPage() {
         bottomMargin = px(12)
     })
 
-    content.addView(sectionLabel("Sideloading, URL download & update guards"),
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
-    tiles(content, 1,
+    addCollapsibleToolbox(
+        content,
+        "Advanced sideloading & APK tools",
+        "TV-side URL downloader, version freeze, APK extractor & rotator",
+        Mark.DOWNLOAD,
+        columns = 1,
         Tile("Direct TV-Side URL & APK Downloader", Mark.DOWNLOAD, "Download APKs & media directly onto TV from URLs without double Wi-Fi hop") { show(Panel.TV_DOWNLOADER) },
         Tile("Play Store Auto-Update Blocker & Version Freeze", Mark.LOCK, "Stop Google Play from overwriting sideloaded Kodi, SmartTube or custom APKs") { show(Panel.AUTO_UPDATE_GUARD) },
         Tile("TV APK Extractor & Backup", Mark.DOWNLOAD, "Pull & share installed TV APKs or batch-zip backups") { show(Panel.APK_EXTRACTOR) },

@@ -84,7 +84,7 @@ internal fun BridgeActivity.tile(tile: Tile): View = row().apply {
     setPadding(padH, padV, padH, padV)
     val iconColor = when (tile.icon) {
         Mark.REMOTE, Mark.SHELL, Mark.VIDEO, Mark.SHIELD, Mark.SPARK, Mark.MUSIC, Mark.CHART, Mark.TUNE -> purple
-        Mark.FOLDER, Mark.UPLOAD, Mark.HOME, Mark.TIMER, Mark.POWER, Mark.WAKE, Mark.LOCK -> orange
+        Mark.FOLDER, Mark.UPLOAD, Mark.HOME, Mark.TIMER, Mark.POWER, Mark.WAKE, Mark.LOCK, Mark.STAR -> orange
         Mark.CHECK, Mark.RESTORE, Mark.DISPLAY, Mark.HDMI, Mark.SPEED -> green
         Mark.BUG -> rose
         else -> accent

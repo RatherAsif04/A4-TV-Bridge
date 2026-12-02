@@ -391,9 +391,12 @@ internal fun BridgeActivity.displayScreensaverPage() {
                 }
             }
 
-            container.addView(sectionLabel("Display, calibration, HDR & caption tools"),
-                LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
-            tiles(container, 1,
+            addCollapsibleToolbox(
+                container,
+                "Advanced Display, HDR, Calibration & Captions",
+                "Resolution/Hz, overscan/OLED, Dolby Vision, Widevine L1 & captions",
+                Mark.DISPLAY,
+                columns = 1,
                 Tile("HDMI Resolution & Refresh Rate Switcher", Mark.DISPLAY, "Switch 23.976Hz / 24Hz / 50Hz / 60Hz / 120Hz & 4K/1080p hardware display modes") {
                     show(Panel.DISPLAY_MODES)
                 },

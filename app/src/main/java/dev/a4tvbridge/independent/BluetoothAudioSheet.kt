@@ -241,54 +241,6 @@ internal fun BridgeActivity.showBluetoothAudioSheet() {
                     }
                 }
 
-                // 2b. Audio Sync, Latency Tuner, Dialog EQ, Caption Styler & Accessory Battery Strip
-                val audioToolsHost = column()
-                fun audioToolBtn(label: String, tintColor: Int, onClick: () -> Unit) =
-                    text(label, 11, tintColor, bold = true).apply {
-                        gravity = Gravity.CENTER
-                        minHeight = px(42)
-                        minimumHeight = px(42)
-                        background = interactiveBackground(card(surfaceElevated, 12, outlined = true), radius = 12)
-                        setPadding(px(6), px(6), px(6), px(6))
-                        isClickable = true
-                        isFocusable = true
-                        contentDescription = label
-                        setOnClickListener { onClick() }
-                    }
-                val batteryBtn = audioToolBtn("BT Battery", accentBright) {
-                    popup.dismiss()
-                    showBluetoothBatterySheet()
-                }
-                val codecBtn = audioToolBtn("A2DP Codec", green) {
-                    popup.dismiss()
-                    showBluetoothCodecInspectorSheet()
-                }
-                val latencyBtn = audioToolBtn("BT Latency", orange) {
-                    popup.dismiss()
-                    showBluetoothLowLatencySheet()
-                }
-                val lipSyncBtn = audioToolBtn("Lip-Sync & EQ", accent) {
-                    popup.dismiss()
-                    show(Panel.AUDIO_SYNC_EQ)
-                }
-                val captionStyleBtn = audioToolBtn("Caption Style", purple) {
-                    popup.dismiss()
-                    show(Panel.CAPTION_STYLE)
-                }
-                adaptiveGrid(
-                    parent = audioToolsHost,
-                    views = listOf(batteryBtn, codecBtn, latencyBtn, lipSyncBtn, captionStyleBtn),
-                    compactCols = 3,
-                    wideCols = 5,
-                    gapDp = 6,
-                    rowGapDp = 6,
-                    compactThresholdDp = 440
-                )
-                statusHost.addView(audioToolsHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-                    topMargin = px(2)
-                    bottomMargin = px(8)
-                })
-
                 // 3. Paired Bluetooth Devices List
                 statusHost.addView(
                     sectionLabel("Paired Bluetooth devices", "CC Key") {
@@ -389,6 +341,35 @@ internal fun BridgeActivity.showBluetoothAudioSheet() {
                         })
                     }
                 }
+
+                // 4. Collapsible Advanced Audio, Lip-Sync & Codec Tools
+                addCollapsibleToolbox(
+                    statusHost,
+                    "Advanced Audio, Lip-Sync & Codec Tools",
+                    "Headphone battery, A2DP codec, latency, lip-sync & caption style",
+                    Mark.HEADPHONES,
+                    columns = 1,
+                    Tile("Bluetooth Remote, Gamepad & Headphone Battery", Mark.BLUETOOTH, "Inspect live battery % for paired TV remotes, controllers & headphones") {
+                        popup.dismiss()
+                        showBluetoothBatterySheet()
+                    },
+                    Tile("TV Bluetooth Audio A2DP Codec Inspector", Mark.HEADPHONES, "Inspect negotiated Bluetooth audio codec (LDAC, aptX HD, AAC, SBC), kHz & bit depth") {
+                        popup.dismiss()
+                        showBluetoothCodecInspectorSheet()
+                    },
+                    Tile("Private Listening & BT Latency Tuner", Mark.HEADPHONES, "Tune Bluetooth A2DP offload, independent earbud volume & AudioFlinger buffer delay") {
+                        popup.dismiss()
+                        showBluetoothLowLatencySheet()
+                    },
+                    Tile("HDMI / Bluetooth Audio Lip-Sync & Dialog EQ", Mark.HEADPHONES, "Fix HDMI/Bluetooth audio delay (-200ms to +500ms) & boost voice clarity") {
+                        popup.dismiss()
+                        show(Panel.AUDIO_SYNC_EQ)
+                    },
+                    Tile("TV Subtitle & Closed Caption Style Customizer", Mark.DISPLAY, "Customize TV caption font size, Yellow-on-Black, drop-shadow & background") {
+                        popup.dismiss()
+                        show(Panel.CAPTION_STYLE)
+                    }
+                )
             }
         }
 

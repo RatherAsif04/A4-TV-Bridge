@@ -420,18 +420,21 @@ private fun BridgeActivity.buildReport(
         setOnClickListener { onRefreshMemory() }
     }
     if (section == MonitorPage.CPU) {
-        pane.addView(subheading)
+        pane.addView(subheading, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
         subheading.addView(text("CPU BY PROCESS GROUP", 11, dim, bold = true).apply { letterSpacing = 0.08f })
         subheading.addView(extra.apply { setPadding(0, px(6), 0, px(6)) })
         subheading.addView(processes)
-        pane.addView(sectionLabel("CPU, thermal & task tools"),
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
-        tiles(pane, 1,
+        addCollapsibleToolbox(
+            pane,
+            "CPU, Thermal & Task Tools",
+            "Live per-app CPU/RAM task manager & SoC thermal/FPS monitor",
+            Mark.SPEED,
+            columns = 1,
             Tile("Live CPU & RAM Task Manager", Mark.SPEED, "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear") { show(Panel.TASK_MANAGER) },
             Tile("FPS, Frame-Drop & Thermal Monitor", Mark.TEMP, "Live SoC temp chart, frame jank & on-TV refresh/GPU overlays") { show(Panel.THERMAL_FPS) }
         )
     } else if (section == MonitorPage.MEMORY) {
-        pane.addView(subheading)
+        pane.addView(subheading, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
         val memHeader = row()
         memHeader.addView(
             text("MEMORY BY PROCESS GROUP", 11, dim, bold = true).apply { letterSpacing = 0.08f },
@@ -444,24 +447,30 @@ private fun BridgeActivity.buildReport(
         })
         subheading.addView(extra.apply { setPadding(0, px(4), 0, px(6)) })
         subheading.addView(processes)
-        pane.addView(sectionLabel("Memory, ZRAM & process tools"),
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
-        tiles(pane, 1,
+        addCollapsibleToolbox(
+            pane,
+            "Memory, ZRAM & Process Tools",
+            "ZRAM swap optimizer, live task manager & background process limits",
+            Mark.SPEED,
+            columns = 1,
             Tile("RAM ZRAM & Low-Memory Optimizer", Mark.SPEED, "Inspect ZRAM swap pressure & optimize background limits for 1–2 GB RAM TVs") { show(Panel.ZRAM_OPTIMIZER) },
             Tile("Live CPU & RAM Task Manager", Mark.SPEED, "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear") { show(Panel.TASK_MANAGER) },
             Tile("Performance & Display Tweaks", Mark.TUNE, "Trim RAM/caches, process limit, font scale, DPI & frame rate") { show(Panel.TWEAKS) }
         )
     } else if (section == MonitorPage.NETWORK) {
-        pane.addView(subheading)
+        pane.addView(subheading, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
         subheading.addView(text("PER-APP TRAFFIC (UID ATTRIBUTION)", 11, dim, bold = true).apply {
             letterSpacing = 0.08f
             setPadding(0, 0, 0, px(4))
         })
         subheading.addView(extra.apply { setPadding(0, 0, 0, px(6)) })
         subheading.addView(processes)
-        pane.addView(sectionLabel("Network, Wi-Fi, DNS & VPN tools"),
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
-        tiles(pane, 1,
+        addCollapsibleToolbox(
+            pane,
+            "Network, Wi-Fi, DNS & VPN Tools",
+            "Wi-Fi manager, IP/gateway config, captive portal, VPN & DNS benchmark",
+            Mark.WIFI,
+            columns = 1,
             Tile("TV Wi-Fi Network Manager", Mark.WIFI, "Switch saved Wi-Fi networks or join a new SSID/hotspot from phone") { show(Panel.WIFI_MANAGER) },
             Tile("Ethernet & Wi-Fi IP, Gateway & DNS Config", Mark.WIFI, "Inspect live IPv4/subnet/gateway/DNS config and flush TV DNS resolver cache") { show(Panel.NET_IFACE_CONFIG) },
             Tile("Hotel / Travel Wi-Fi Captive Portal Helper", Mark.WIFI, "Open hotel captive portal web sign-in on TV & toggle portal checks") { showCaptivePortalHelperSheet() },
@@ -471,15 +480,18 @@ private fun BridgeActivity.buildReport(
             Tile("Hosts File Inspector & Custom Private DNS", Mark.SHIELD, "Inspect /system/etc/hosts & configure NextDNS or ControlD DNS-over-TLS") { show(Panel.HOSTS_DOH) }
         )
     } else if (section == MonitorPage.OVERVIEW) {
-        pane.addView(subheading)
+        pane.addView(subheading, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
         subheading.addView(text("ABOUT THIS TV", 11, dim, bold = true).apply {
             letterSpacing = 0.08f
             setPadding(0, 0, 0, px(8))
         })
         subheading.addView(extra)
-        pane.addView(sectionLabel("Hardware, audio, codec & DRM tools"),
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
-        tiles(pane, 1,
+        addCollapsibleToolbox(
+            pane,
+            "Hardware, Audio, Codec & DRM Tools",
+            "Bluetooth battery & A2DP codec, 4K HDR/Atmos, Widevine L1 & health report",
+            Mark.INFO,
+            columns = 1,
             Tile("Bluetooth Remote, Gamepad & Headphone Battery", Mark.BLUETOOTH, "Inspect live battery % for paired TV remotes, controllers & headphones") { showBluetoothBatterySheet() },
             Tile("TV Bluetooth Audio A2DP Codec Inspector", Mark.HEADPHONES, "Inspect negotiated Bluetooth audio codec (LDAC, aptX HD, AAC, SBC), kHz & bit depth") { showBluetoothCodecInspectorSheet() },
             Tile("Private Listening & BT Latency Tuner", Mark.HEADPHONES, "Tune Bluetooth A2DP offload, independent earbud volume & AudioFlinger buffer delay") { showBluetoothLowLatencySheet() },

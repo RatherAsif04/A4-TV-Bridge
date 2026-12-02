@@ -23,7 +23,7 @@ class BridgeActivityTest {
         controller.use {
             val app = controller.get()
             val welcome = flatten(app.window.decorView)
-            assertTrue(welcome.any { it.contentDescription == "Connect your TV" })
+            assertTrue(welcome.any { it.contentDescription == "Connect Your TV" })
             val controls = flatten(app.dock(Panel.DASHBOARD, app::controls)).toList()
             for (expected in listOf("Dashboard", "Apps & Files", "Control", "ADB Shell / Terminal", "TV Care")) {
                 assertTrue(controls.any { it.contentDescription == expected })
@@ -87,7 +87,7 @@ class BridgeActivityTest {
         val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
         controller.use {
             val app = controller.get()
-            flatten(app.window.decorView).first { it.contentDescription == "Connect your TV" }.performClick()
+            flatten(app.window.decorView).first { it.contentDescription == "Connect Your TV" }.performClick()
             val scannerViews = flatten(app.window.decorView).toList()
             val names = scannerViews.mapNotNull { it.contentDescription }
             val texts = scannerViews.filterIsInstance<TextView>().map { it.text.toString() }
@@ -528,6 +528,31 @@ class BridgeActivityTest {
 
             val updatedTexts = flatten(app.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
             assertTrue(updatedTexts.any { it.startsWith("MEDIA · APPS YOU INSTALLED") })
+        }
+    }
+
+    @Test fun pinsAndRemovesIndividualFeaturesInHomeFavouritesSection() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            // Disconnected welcome screen should NOT show Favourites
+            val welcomeTexts = flatten(app.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+            assertTrue("FAVOURITES" !in welcomeTexts)
+
+            // Render the connected Home screen Favourites section
+            app.content.removeAllViews()
+            app.addFavouritesSection()
+            val initialTexts = flatten(app.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+            assertTrue("FAVOURITES" in initialTexts)
+            assertTrue("Pin your favourite features" in initialTexts)
+
+            // Pin an individual feature and re-render Favourites section
+            assertTrue(app.toggleFavouriteFeature("tool_guide"))
+            app.content.removeAllViews()
+            app.addFavouritesSection()
+            val afterPinTexts = flatten(app.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+            assertTrue("ADB Debugging Setup Guide" in afterPinTexts)
+            assertTrue("+ Add / Edit (1)" in afterPinTexts)
         }
     }
 
