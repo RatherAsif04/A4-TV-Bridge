@@ -424,6 +424,12 @@ private fun BridgeActivity.buildReport(
         subheading.addView(text("CPU BY PROCESS GROUP", 11, dim, bold = true).apply { letterSpacing = 0.08f })
         subheading.addView(extra.apply { setPadding(0, px(6), 0, px(6)) })
         subheading.addView(processes)
+        pane.addView(sectionLabel("CPU, thermal & task tools"),
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
+        tiles(pane, 1,
+            Tile("Live CPU & RAM Task Manager", Mark.SPEED, "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear") { show(Panel.TASK_MANAGER) },
+            Tile("FPS, Frame-Drop & Thermal Monitor", Mark.TEMP, "Live SoC temp chart, frame jank & on-TV refresh/GPU overlays") { show(Panel.THERMAL_FPS) }
+        )
     } else if (section == MonitorPage.MEMORY) {
         pane.addView(subheading)
         val memHeader = row()
@@ -438,6 +444,13 @@ private fun BridgeActivity.buildReport(
         })
         subheading.addView(extra.apply { setPadding(0, px(4), 0, px(6)) })
         subheading.addView(processes)
+        pane.addView(sectionLabel("Memory, ZRAM & process tools"),
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
+        tiles(pane, 1,
+            Tile("RAM ZRAM & Low-Memory Optimizer", Mark.SPEED, "Inspect ZRAM swap pressure & optimize background limits for 1–2 GB RAM TVs") { show(Panel.ZRAM_OPTIMIZER) },
+            Tile("Live CPU & RAM Task Manager", Mark.SPEED, "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear") { show(Panel.TASK_MANAGER) },
+            Tile("Performance & Display Tweaks", Mark.TUNE, "Trim RAM/caches, process limit, font scale, DPI & frame rate") { show(Panel.TWEAKS) }
+        )
     } else if (section == MonitorPage.NETWORK) {
         pane.addView(subheading)
         subheading.addView(text("PER-APP TRAFFIC (UID ATTRIBUTION)", 11, dim, bold = true).apply {
@@ -446,6 +459,17 @@ private fun BridgeActivity.buildReport(
         })
         subheading.addView(extra.apply { setPadding(0, 0, 0, px(6)) })
         subheading.addView(processes)
+        pane.addView(sectionLabel("Network, Wi-Fi, DNS & VPN tools"),
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
+        tiles(pane, 1,
+            Tile("TV Wi-Fi Network Manager", Mark.WIFI, "Switch saved Wi-Fi networks or join a new SSID/hotspot from phone") { show(Panel.WIFI_MANAGER) },
+            Tile("Ethernet & Wi-Fi IP, Gateway & DNS Config", Mark.WIFI, "Inspect live IPv4/subnet/gateway/DNS config and flush TV DNS resolver cache") { show(Panel.NET_IFACE_CONFIG) },
+            Tile("Hotel / Travel Wi-Fi Captive Portal Helper", Mark.WIFI, "Open hotel captive portal web sign-in on TV & toggle portal checks") { showCaptivePortalHelperSheet() },
+            Tile("Per-App Network & Bandwidth Monitor", Mark.SPEED, "Per-app RX/TX bandwidth & 1-tap background data blocker") { show(Panel.NET_TRAFFIC) },
+            Tile("TV VPN Tunnel Monitor & Kill-Switch Guard", Mark.LOCK, "Verify tun0/wg0 VPN tunnel, live exit IP & enforce Always-On VPN kill-switch") { show(Panel.VPN_MONITOR) },
+            Tile("Live DNS Speed Benchmark & Ad-Block Verifier", Mark.SHIELD, "Benchmark DNS latency on TV, verify ad blocking & apply fastest server") { show(Panel.DNS_BENCHMARK) },
+            Tile("Hosts File Inspector & Custom Private DNS", Mark.SHIELD, "Inspect /system/etc/hosts & configure NextDNS or ControlD DNS-over-TLS") { show(Panel.HOSTS_DOH) }
+        )
     } else if (section == MonitorPage.OVERVIEW) {
         pane.addView(subheading)
         subheading.addView(text("ABOUT THIS TV", 11, dim, bold = true).apply {
@@ -453,6 +477,16 @@ private fun BridgeActivity.buildReport(
             setPadding(0, 0, 0, px(8))
         })
         subheading.addView(extra)
+        pane.addView(sectionLabel("Hardware, audio, codec & DRM tools"),
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
+        tiles(pane, 1,
+            Tile("Bluetooth Remote, Gamepad & Headphone Battery", Mark.BLUETOOTH, "Inspect live battery % for paired TV remotes, controllers & headphones") { showBluetoothBatterySheet() },
+            Tile("TV Bluetooth Audio A2DP Codec Inspector", Mark.HEADPHONES, "Inspect negotiated Bluetooth audio codec (LDAC, aptX HD, AAC, SBC), kHz & bit depth") { showBluetoothCodecInspectorSheet() },
+            Tile("Private Listening & BT Latency Tuner", Mark.HEADPHONES, "Tune Bluetooth A2DP offload, independent earbud volume & AudioFlinger buffer delay") { showBluetoothLowLatencySheet() },
+            Tile("4K HDR & Audio Codec Inspector", Mark.DISPLAY, "Dolby Vision, HDR10+, AV1, HEVC 10-bit, Atmos & HDMI passthrough") { show(Panel.CODEC_HDR) },
+            Tile("Widevine DRM (L1 / L3) & HDCP 2.2 Inspector", Mark.CHECK, "Verify Widevine L1 & HDCP 2.2 streaming certification for 4K Netflix, Prime & Disney+") { showWidevineDrmInspectorSheet() },
+            Tile("TV Diagnostic Health Report Exporter", Mark.DOCUMENT, "Export a privacy-scrubbed single-page Markdown/Text TV health dossier") { showDiagnosticReportExporterSheet() }
+        )
     }
 
     fun addKvRow(host: LinearLayout, key: String, value: String, mono: Boolean = false) {

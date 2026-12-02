@@ -1111,7 +1111,13 @@ class BridgeActivity : Activity() {
                 Tile("Power Menu", Mark.POWER, "Sleep, Restart & Off") { open(::showPowerMenuSheet) },
                 Tile("HDMI Input", Mark.HDMI, "Switch TV port") { open { showHdmiInputSwitcherSheet() } },
                 Tile("BT & Audio", Mark.HEADPHONES, "Headphones & Late-Night") { open(::showBluetoothAudioSheet) },
-                Tile("Switch TV", Mark.TV, "Multi-TV & Sleep All") { showMultiTvSwitcherSheet() }
+                Tile("Switch TV", Mark.TV, "Multi-TV & Sleep All") { showMultiTvSwitcherSheet() },
+                Tile("Family Remote", Mark.REMOTE, "Big-button guest mode") { open { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } } },
+                Tile("Touchpad", Mark.REMOTE, "Cursor & 2-finger scroll") { open(::showVirtualMouseSheet) },
+                Tile("Gamepad", Mark.GAMEPAD, "A/B/X/Y & triggers") { open(::showVirtualGamepadSheet) },
+                Tile("Channels 0–9", Mark.TV, "IPTV & tuner keypad") { open(::showChannelZapperSheet) },
+                Tile("Scan TV Screen", Mark.CAMERA, "QR & activation codes") { open(::showTvScreenActivationSheet) },
+                Tile("TV Intercom", Mark.TV, "Clock HUD & banner") { open(::showTvHudAndIntercomSheet) }
             )
             attachSheetBody(area, body)
         }
@@ -1173,10 +1179,19 @@ class BridgeActivity : Activity() {
     private fun terminal() {
         pageHeader("ADB Shell / Terminal", "Run non-interactive commands as the TV’s shell user")
 
-        // Direct link to Filtered Logcat Inspector
+        // Direct links to Developer, Logcat & ADB Shell child tools
         tiles(content, 1,
             Tile("Logcat Inspector", Mark.BUG, "Filter live TV crashes, warnings & app logs by package") {
                 show(Panel.LOGCAT)
+            },
+            Tile("Hidden TV System Menus & Native Settings", Mark.SETTINGS, "Open hidden Android TV settings panels blocked by stock launchers") {
+                showHiddenTvMenusSheet()
+            },
+            Tile("Wireless ADB Auto-Heal & Port 5555 Lock", Mark.WIFI, "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") {
+                showAdbAutoHealSheet()
+            },
+            Tile("TV Diagnostic Health Report Exporter", Mark.DOCUMENT, "Export a privacy-scrubbed single-page Markdown/Text TV health dossier") {
+                showDiagnosticReportExporterSheet()
             }
         )
 

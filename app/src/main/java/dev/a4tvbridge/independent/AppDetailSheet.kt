@@ -304,6 +304,30 @@ internal fun BridgeActivity.packageOptions(item: InstalledPackage) {
         Triple("Open in local Play Store", false) {
             popup.dismiss()
             openLink("https://play.google.com/store/apps/details?id=$id")
+        },
+        Triple("Force-Landscape Rotator (16:9)", false) {
+            popup.dismiss()
+            showForceLandscapeRotatorSheet()
+        },
+        Triple("Play Store Auto-Update Blocker", false) {
+            popup.dismiss()
+            show(Panel.AUTO_UPDATE_GUARD)
+        },
+        Triple("App Crash Loop Rescue & Safe-Mode Doctor", false) {
+            popup.dismiss()
+            show(Panel.CRASH_DOCTOR)
+        },
+        Triple("Per-App Doze & Standby Keep-Alive Whitelist", false) {
+            popup.dismiss()
+            show(Panel.DOZE_WHITELIST)
+        },
+        Triple("Move to USB / Adoptable Storage", false) {
+            popup.dismiss()
+            show(Panel.ADOPTABLE_STORAGE)
+        },
+        Triple("Backup / Migrate App Config & Profile", false) {
+            popup.dismiss()
+            show(Panel.APP_MIGRATOR)
         }
     )
 

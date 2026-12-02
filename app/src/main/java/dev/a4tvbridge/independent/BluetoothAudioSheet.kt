@@ -241,8 +241,8 @@ internal fun BridgeActivity.showBluetoothAudioSheet() {
                     }
                 }
 
-                // 2b. Audio Sync, Dialog EQ, Caption Styler & Accessory Battery Strip
-                val audioToolsStrip = row()
+                // 2b. Audio Sync, Latency Tuner, Dialog EQ, Caption Styler & Accessory Battery Strip
+                val audioToolsHost = column()
                 fun audioToolBtn(label: String, tintColor: Int, onClick: () -> Unit) =
                     text(label, 11, tintColor, bold = true).apply {
                         gravity = Gravity.CENTER
@@ -263,20 +263,28 @@ internal fun BridgeActivity.showBluetoothAudioSheet() {
                     popup.dismiss()
                     showBluetoothCodecInspectorSheet()
                 }
-                val lipSyncBtn = audioToolBtn("Lip-Sync", accent) {
+                val latencyBtn = audioToolBtn("BT Latency", orange) {
+                    popup.dismiss()
+                    showBluetoothLowLatencySheet()
+                }
+                val lipSyncBtn = audioToolBtn("Lip-Sync & EQ", accent) {
                     popup.dismiss()
                     show(Panel.AUDIO_SYNC_EQ)
                 }
-                val captionStyleBtn = audioToolBtn("Captions", purple) {
+                val captionStyleBtn = audioToolBtn("Caption Style", purple) {
                     popup.dismiss()
                     show(Panel.CAPTION_STYLE)
                 }
-                listOf(batteryBtn, codecBtn, lipSyncBtn, captionStyleBtn).forEachIndexed { idx, btn ->
-                    audioToolsStrip.addView(btn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
-                        if (idx > 0) marginStart = px(5)
-                    })
-                }
-                statusHost.addView(audioToolsStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                adaptiveGrid(
+                    parent = audioToolsHost,
+                    views = listOf(batteryBtn, codecBtn, latencyBtn, lipSyncBtn, captionStyleBtn),
+                    compactCols = 3,
+                    wideCols = 5,
+                    gapDp = 6,
+                    rowGapDp = 6,
+                    compactThresholdDp = 440
+                )
+                statusHost.addView(audioToolsHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                     topMargin = px(2)
                     bottomMargin = px(8)
                 })

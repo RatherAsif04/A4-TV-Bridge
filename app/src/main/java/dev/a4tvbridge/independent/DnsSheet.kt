@@ -168,6 +168,18 @@ internal fun BridgeActivity.showDnsOptions() {
                 popup.dismiss()
                 show(Panel.DNS_BENCHMARK)
             },
+            Triple("Hosts File Inspector & Custom Private DNS", accent) {
+                popup.dismiss()
+                show(Panel.HOSTS_DOH)
+            },
+            Triple("TV VPN Tunnel Monitor & Kill-Switch Guard", ink) {
+                popup.dismiss()
+                show(Panel.VPN_MONITOR)
+            },
+            Triple("Ethernet & Wi-Fi IP, Gateway & DNS Config", ink) {
+                popup.dismiss()
+                show(Panel.NET_IFACE_CONFIG)
+            },
             Triple("Custom Private DNS hostname", ink) {
                 popup.dismiss()
                 ask("Private DNS Hostname", "dns.adguard-dns.com", ::applyHostname)

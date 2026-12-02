@@ -391,15 +391,38 @@ internal fun BridgeActivity.displayScreensaverPage() {
                 }
             }
 
+            container.addView(sectionLabel("Display, calibration, HDR & caption tools"),
+                LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
             tiles(container, 1,
+                Tile("HDMI Resolution & Refresh Rate Switcher", Mark.DISPLAY, "Switch 23.976Hz / 24Hz / 50Hz / 60Hz / 120Hz & 4K/1080p hardware display modes") {
+                    show(Panel.DISPLAY_MODES)
+                },
+                Tile("TV Screen Calibration, Overscan & OLED Suite", Mark.DISPLAY, "Adjust wm overscan margins & beam lossless OLED uniformity / dead-pixel slides") {
+                    show(Panel.SCREEN_CALIBRATION)
+                },
+                Tile("4K HDR & Audio Codec Inspector", Mark.DISPLAY, "Check Dolby Vision, HDR10+, AV1, HEVC 10-bit, Atmos & HDMI passthrough") {
+                    show(Panel.CODEC_HDR)
+                },
+                Tile("Widevine DRM (L1 / L3) & HDCP 2.2 Inspector", Mark.CHECK, "Verify Widevine L1 & HDCP 2.2 streaming certification for 4K Netflix, Prime & Disney+") {
+                    showWidevineDrmInspectorSheet()
+                },
+                Tile("TV Subtitle & Closed Caption Style Customizer", Mark.DISPLAY, "Customize TV caption size (50%–200%), Yellow-on-Black, drop-shadow & background") {
+                    show(Panel.CAPTION_STYLE)
+                },
                 Tile("TV Photo Frame Album Sync", Mark.PHOTO, "Sync favorite phone photos into /sdcard/Pictures/A4TVScreensaver") {
                     show(Panel.PHOTO_FRAME)
                 },
                 Tile("Night Comfort & Accessibility", Mark.DISPLAY, "Night Light warm filter, Mono Audio, balance & high-contrast text") {
                     showComfortAccessibilitySheet()
                 },
+                Tile("Sideloaded App Force-Landscape Rotator", Mark.DISPLAY, "Fix portrait mobile APKs rendering sideways or narrow on a 16:9 widescreen TV") {
+                    showForceLandscapeRotatorSheet()
+                },
                 Tile("HDMI Input Switcher", Mark.HDMI, "Jump straight to HDMI 1 / 2 / 3 / eARC inputs") {
                     showHdmiInputSwitcherSheet()
+                },
+                Tile("HDMI-CEC & WakeLock Inspector", Mark.HDMI, "See why your TV turned on by itself, tune CEC wake flags & block WakeLocks") {
+                    show(Panel.CEC_WAKE)
                 },
                 Tile("Performance, Font Scale & DPI Tweaks", Mark.TUNE, "Trim RAM, adjust DPI, font scale & frame-rate match") {
                     show(Panel.TWEAKS)

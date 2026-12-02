@@ -417,9 +417,24 @@ internal fun BridgeActivity.homeScreenPage() {
         }
     }
 
-    content.addView(sectionLabel("Screensaver & Display"),
+    content.addView(sectionLabel("Launcher, startup, profiles & display"),
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8); bottomMargin = px(8) })
     tiles(content, 1,
+        Tile("Startup / Boot Auto-Launch Target", Mark.POWER, "Automatically open SmartTube, Jellyfin, Kodi or HDMI 1–4 when waking TV") {
+            showStartupAutoLaunchSheet()
+        },
+        Tile("Accessibility Service Manager & Auto-Repair", Mark.SHIELD, "Fix Projectivy, Button Mapper & tvQuickActions turning off after TV reboot") {
+            show(Panel.ACCESSIBILITY_MGR)
+        },
+        Tile("Multi-User & Restricted Guest Profiles", Mark.LOCK, "Create restricted Kids/Guest profiles, switch Android TV users & manage owner isolation") {
+            show(Panel.MULTI_USER)
+        },
+        Tile("App Freeze / Kids Mode", Mark.LOCK, "Hide & lock selected TV apps in 1 tap with optional 4-digit PIN") {
+            show(Panel.KIDS_MODE)
+        },
+        Tile("System OTA Firmware Blocker & Guard", Mark.SHIELD, "Stop forced Android TV / Fire TV / OEM firmware updates from removing launchers") {
+            show(Panel.OTA_BLOCKER)
+        },
         Tile("Screensaver & Display", Mark.DISPLAY, "Switch Aerial Views screensaver, timeout, Stay Awake & HDMI-CEC") {
             show(Panel.DISPLAY)
         }

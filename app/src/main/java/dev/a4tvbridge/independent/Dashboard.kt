@@ -369,13 +369,7 @@ internal fun BridgeActivity.dashboard() {
         gap = 12
     )
 
-    // 4. MORE TOOLS (grouped hairline list card)
-    content.addView(sectionLabel("More tools"),
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(2); bottomMargin = px(8) })
-
-    val moreCard = outlinedCard(field, radius = 18, stroke = 1).apply {
-        setPadding(0, px(4), 0, px(4))
-    }
+    // 4. CATEGORIZED PARENT TOOL SECTIONS (grouped hairline list cards)
     val updateHint = availableUpdate?.let { "Update ${it.tagName} available" }
         ?: "Up to date · v${BuildConfig.VERSION_NAME}"
     val sleepSnap = SleepTimerSession.snapshot
@@ -384,115 +378,163 @@ internal fun BridgeActivity.dashboard() {
     } else {
         "Auto-pause & sleep TV with +15m notification"
     }
-    val moreItems = listOf(
-        Triple("System OTA Firmware Blocker & Guard", "Stop forced Android TV / Fire TV / OEM firmware updates from removing launchers or breaking ADB") { show(Panel.OTA_BLOCKER) },
-        Triple("Private Listening & BT Latency Tuner", "Toggle A2DP hardware offload, independent Bluetooth earbud volume & check AudioFlinger buffer ms") { showBluetoothLowLatencySheet() },
-        Triple("Hosts File Inspector & Custom Private DNS", "Inspect TV /etc/hosts entries & set custom NextDNS / ControlD DNS-over-TLS hostnames") { show(Panel.HOSTS_DOH) },
-        Triple("Multi-User & Restricted Guest Profiles", "Create restricted Kids/Guest profiles, switch Android TV users & manage owner isolation") { show(Panel.MULTI_USER) },
-        Triple("RAM ZRAM & Low-Memory Optimizer", "Inspect ZRAM swap pressure, swappiness & cap background processes for 1 GB / 2 GB TVs") { show(Panel.ZRAM_OPTIMIZER) },
-        Triple("Kodi, SmartTube, Jellyfin & Plex Cache Optimizer", "Clear multi-GB poster artwork & thumbnail caches without touching libraries or logins") { show(Panel.MEDIA_CACHE_OPT) },
-        Triple("Ethernet & Wi-Fi IP, Gateway & DNS Config", "Inspect TV IPv4 subnet, gateway, MAC & DNS resolvers and flush stale DNS caches") { show(Panel.NET_IFACE_CONFIG) },
-        Triple("Installed App Permission Matrix", "Audit which apps hold Mic, Camera, Location & Storage grants and revoke in 1 tap") { show(Panel.PERMISSION_MATRIX) },
-        Triple("Hotel / Travel Wi-Fi Captive Portal Helper", "Launch hotel captive web login on TV or toggle offline portal checks") { showCaptivePortalHelperSheet() },
-        Triple("Accessibility Service Manager & Auto-Repair", "Fix Projectivy, Button Mapper & tvQuickActions turning off after TV reboot") { show(Panel.ACCESSIBILITY_MGR) },
-        Triple("TV VPN Tunnel Monitor & Kill-Switch Guard", "Inspect tun0/wg0 tunnel, exit IP, split-tunnel DNS & Always-On VPN lockdown") { show(Panel.VPN_MONITOR) },
-        Triple("Widevine DRM (L1 / L3) & HDCP 2.2 Inspector", "Check Widevine security level, HDCP 2.2 & why Netflix/Prime drops from 4K to 480p") { showWidevineDrmInspectorSheet() },
-        Triple("HDMI Resolution & Refresh Rate Switcher", "Switch 4K/1080p & 23.976Hz / 24Hz / 50Hz / 60Hz / 120Hz for judder-free cinema") { show(Panel.DISPLAY_MODES) },
-        Triple("Per-App Doze & Standby Keep-Alive Whitelist", "Stop Android TV from killing VPNs, Tailscale, Plex, Syncthing or Kodi in standby") { show(Panel.DOZE_WHITELIST) },
-        Triple("TV Virtual Keyboard (IME) & Auto-Hide", "Auto-hide giant on-screen TV keyboard & switch between Gboard, Leanback & ADB IME") { showImeKeyboardManagerSheet() },
-        Triple("TV Mic, Camera & Assistant Privacy Kill-Switch", "Disable TV microphone/camera sensors, mute voice assistant & opt out of ad tracking") { showPrivacyKillSwitchSheet() },
-        Triple("Internal & USB Storage Speed Benchmark", "Test real sequential Read/Write MB/s to verify if a USB drive is fast enough for 4K") { show(Panel.STORAGE_BENCHMARK) },
-        Triple("Split-Screen & Freeform Multi-Window Mode", "Enable freeform multi-window & launch 2 apps side-by-side on your TV screen") { show(Panel.MULTI_WINDOW) },
-        Triple("Smart Home & LAN Webhook Triggers", "Trigger Home Assistant, WLED, Philips Hue or custom LAN HTTP scenes in 1 tap") { show(Panel.SMART_HOME_WEBHOOKS) },
-        Triple("Adoptable Storage & Move Apps to USB", "Enable Force Allow on External & move heavy TV apps to a USB flash drive or SSD") { show(Panel.ADOPTABLE_STORAGE) },
-        Triple("App Crash Loop Rescue & Safe-Mode Doctor", "Detect apps stuck in crash/ANR loops, break black-screen flickers & rollback updates") { show(Panel.CRASH_DOCTOR) },
-        Triple("TV Ambient Clock HUD & Family Intercom Banner", "Flash time/status HUD or beam household messages ('Dinner is ready!') to TV screen") { showTvHudAndIntercomSheet() },
-        Triple("Sideloaded App Force-Landscape Rotator", "Fix portrait mobile APKs rendering sideways or narrow on a 16:9 widescreen TV") { showForceLandscapeRotatorSheet() },
-        Triple("Play Store Auto-Update Blocker & Version Freeze", "Prevent Google Play from overwriting sideloaded Kodi, SmartTube or custom APKs") { show(Panel.AUTO_UPDATE_GUARD) },
-        Triple("TV Bluetooth Audio A2DP Codec Inspector", "Inspect active Bluetooth headphone codec (LDAC, aptX HD, AAC, SBC), kHz & bitrate") { showBluetoothCodecInspectorSheet() },
-        Triple("1-Tap Kodi / VLC Subtitle & M3U Playlist Pusher", "Push .SRT / .ASS / .VTT subtitles or .M3U playlists straight to TV media folders") { show(Panel.SUBTITLE_PLAYLIST_PUSHER) },
-        Triple("TV Diagnostic Health Report Exporter", "Export a single-page privacy-scrubbed Markdown/Text TV health dossier") { showDiagnosticReportExporterSheet() },
-        Triple("Scan TV Screen (QR, URL & Activation Code Reader)", "Capture TV screen to decode QR codes, URLs & 6–8 char activation codes on phone") { showTvScreenActivationSheet() },
-        Triple("Simple Family / Guest Remote Mode", "High-contrast XL remote with Power, Volume, D-Pad & 4 favorite app tiles") { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } },
-        Triple("Bluetooth Remote, Gamepad & Headphone Battery Monitor", "Inspect live battery % for paired TV remotes, controllers & Bluetooth earbuds") { showBluetoothBatterySheet() },
-        Triple("HDMI / Bluetooth Audio Lip-Sync & Dialog Enhancer", "Fix audio delay (-200ms to +500ms), test flash-sync & boost voice clarity") { show(Panel.AUDIO_SYNC_EQ) },
-        Triple("TV Subtitle & Closed Caption Style Customizer", "Customize TV caption size (50%–200%), Yellow-on-Black, drop-shadow & background") { show(Panel.CAPTION_STYLE) },
-        Triple("Direct TV-Side URL & APK Downloader", "Download APKs & media directly onto TV from URLs without double Wi-Fi hop") { show(Panel.TV_DOWNLOADER) },
-        Triple("Orphaned .APK, Temp File & Thumbnail Junk Sweeper", "Reclaim gigabytes from leftover APK installers, thumbnails & partial downloads") { show(Panel.JUNK_SWEEPER) },
-        Triple("Hidden TV System Menus & Native Settings Deep-Linker", "Open hidden Android TV settings panels blocked by stock Google/Fire TV launchers") { showHiddenTvMenusSheet() },
-        Triple("Startup / Boot Auto-Launch Target (\"Always Wake Into…\")", "Automatically open SmartTube, Jellyfin, Kodi or HDMI 1–4 when waking TV") { showStartupAutoLaunchSheet() },
-        Triple("Touchpad · Virtual Mouse & 2-Finger Scroll", "On-screen cursor click, long-press & 2-finger page scroll for sideloaded apps") { showVirtualMouseSheet() },
-        Triple("Wireless ADB Auto-Heal & Port 5555 Lock", "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") { showAdbAutoHealSheet() },
-        Triple("Live CPU & RAM Task Manager", "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear") { show(Panel.TASK_MANAGER) },
-        Triple("HDMI-CEC & WakeLock Inspector", "See why your TV turned on by itself, tune CEC wake flags & block WakeLocks") { show(Panel.CEC_WAKE) },
-        Triple("TV Screen Calibration, Overscan & OLED Suite", "Adjust wm overscan margins & beam lossless OLED uniformity / dead-pixel slides") { show(Panel.SCREEN_CALIBRATION) },
-        Triple("Live DNS Speed Benchmark & Ad-Block Verifier", "Benchmark DNS latency on TV, verify ad blocking & apply fastest server") { show(Panel.DNS_BENCHMARK) },
-        Triple("LAN Media Server (SMB / NAS / Jellyfin / Plex) Scanner", "Discover home SMB/NAS/Jellyfin/Plex shares, test speed & open in VLC/Kodi") { show(Panel.LAN_SERVERS) },
-        Triple("App Config & Profile Migrator", "Backup & clone SmartTube, Kodi, VLC & Nova settings between TVs") { show(Panel.APP_MIGRATOR) },
-        Triple("Quick Snippets & 15s Auto-Wipe Login Vault", "Beam saved emails, IPTV URLs & masked passwords with 15s clipboard wipe") { showQuickSnippetsSheet() },
-        Triple("Physical Remote Button Remapper", "Intercept Netflix/Prime/Disney+ buttons & remap to SmartTube, VLC or macros") { show(Panel.KEY_INSPECTOR) },
-        Triple("USB Drive & External Storage Manager", "Inspect USB flash drives/SSDs, browse files & safely eject/mount drives") { show(Panel.USB_STORAGE) },
-        Triple("4K HDR & Audio Codec Inspector", "Check Dolby Vision, HDR10+, AV1, HEVC 10-bit, Atmos & HDMI passthrough") { show(Panel.CODEC_HDR) },
-        Triple("Per-App Network & Bandwidth Monitor", "See which TV apps use bandwidth & block background data in 1 tap") { show(Panel.NET_TRAFFIC) },
-        Triple("Virtual Gamepad Controller", "Tactile D-Pad, A/B/X/Y & L1/R1/L2/R2 controller for Moonlight & TV games") { showVirtualGamepadSheet() },
-        Triple("TV Channels, Tuner & IPTV Keypad", "0–9 number pad, CH+/CH−, Guide/EPG, Last CH & Red/Green/Yellow/Blue keys") { showChannelZapperSheet() },
-        Triple("TV Notifications & Toast Suppressor", "Cinema Do Not Disturb mode, inspect TV banners & block pop-up toasts") { show(Panel.NOTIF_DND) },
-        Triple("TV Clock, NTP & Timezone Fixer", "Fix HTTPS certificate errors after power loss with 1-tap NTP & timezone sync") { show(Panel.CLOCK_NTP) },
-        Triple("Picture-in-Picture (PiP) Enabler", "Dock video into a floating corner window & enable PiP across media apps") { show(Panel.PIP_ENABLER) },
-        Triple("Instant Local Media Caster", "Stream phone videos, music & photos to TV over Wi-Fi (no upload wait)") { show(Panel.MEDIA_CAST) },
-        Triple("TV APK Extractor & Backup", "Pull & share installed TV APKs or batch-export bundles to phone") { show(Panel.APK_EXTRACTOR) },
-        Triple("Auto-Start & Boot Manager", "Restrict apps that auto-launch at boot without uninstalling them") { show(Panel.BOOT_MANAGER) },
-        Triple("FPS, Frame-Drop & Thermal Monitor", "Live SoC temperature chart, jank stats & on-TV refresh/GPU overlays") { show(Panel.THERMAL_FPS) },
-        Triple("TV Wi-Fi Network Manager", "View saved Wi-Fi, forget stale networks & join SSID/hotspot from phone") { show(Panel.WIFI_MANAGER) },
-        Triple("TV Security & Privacy Audit", "Score ADB security, SELinux & revoke risky app permissions in 1 tap") { show(Panel.SECURITY_AUDIT) },
-        Triple("Night Comfort & Accessibility", "Warm Night Light, Mono Audio, balance, high-contrast & color modes") { showComfortAccessibilitySheet() },
-        Triple("TV Photo Frame Album Sync", "Push favorite phone photos into your TV screensaver folder") { show(Panel.PHOTO_FRAME) },
-        Triple("App Usage Dashboard", "Interactive charts for screen time & app launch frequency") { show(Panel.USAGE) },
-        Triple("Bluetooth & Audio Switcher", "1-tap headphones/soundbar connect, Closed Captions & Late-Night Mode") { showBluetoothAudioSheet() },
-        Triple("Performance & Display Tweaks", "Trim RAM/caches, background process limit, font scale, DPI & frame rate") { show(Panel.TWEAKS) },
-        Triple("App Freeze / Kids Mode", "Hide & lock selected TV apps in 1 tap with optional 4-digit PIN") { show(Panel.KIDS_MODE) },
-        Triple("Network & Streaming Test", "TV-side router ping, internet latency, packet loss & 4K readiness") { show(Panel.NET_DIAG) },
-        Triple("Multi-TV Switcher & Room Actions", "Live online status for saved TVs, 1-tap switch, WoL & Sleep All TVs") { showMultiTvSwitcherSheet() },
-        Triple("Power Menu", "Sleep, Wake, Restart, Power Off, Recovery & Wake-on-LAN") { showPowerMenuSheet() },
-        Triple("HDMI Input Switcher", "Jump directly to HDMI 1 / 2 / 3 / eARC ports") { showHdmiInputSwitcherSheet() },
-        Triple("Open Link on TV", "Send YouTube (SmartTube) or web URLs straight to TV") { openLinkOnTvSheet() },
-        Triple("TV Sleep Timer", sleepHint) { showSleepTimerSheet() },
-        Triple("Screensaver & Display", "Switch Aerial Views, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },
-        Triple("TV Routines, Macros & Schedules", "1-tap shortcuts, live macro recorder & time-based automations") { show(Panel.ROUTINES) },
-        Triple("File Manager", "Browse TV /sdcard storage & folders") { show(Panel.FILES) },
-        Triple("Send Files to TV", "Push APKs, videos & media over Wi-Fi") { show(Panel.SEND) },
-        Triple("Backup & Restore Setup", "Export apps & settings to JSON or restore after reset") { show(Panel.BACKUP) },
-        Triple("Block Ads (Private DNS)", "AdGuard / Mullvad / Control D / NextDNS") { showDnsOptions() },
-        Triple("Screen Mirror & Capture", "Live tap/swipe mirror, PNG & MP4 record") { controls() },
-        Triple("About & In-App Updates", updateHint) { openAbout() }
-    )
-    moreItems.forEachIndexed { idx, (title, sub, action) ->
-        val itemRow = row().apply {
-            background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 12))
-            minimumHeight = px(56)
-            setPadding(px(16), px(12), px(14), px(12))
-            val textCol = column().apply {
-                addView(text(title, 15, bold = true))
-                addView(text(sub, 12, if (idx == moreItems.lastIndex && availableUpdate != null) accent else muted).apply {
-                    setPadding(0, px(2), 0, 0)
+
+    fun addDashboardCategorySection(
+        sectionTitle: String,
+        items: List<Triple<String, String, () -> Unit>>,
+        highlightLastIfUpdate: Boolean = false
+    ) {
+        content.addView(sectionLabel(sectionTitle),
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
+        val sectionCard = outlinedCard(field, radius = 18, stroke = 1).apply {
+            setPadding(0, px(4), 0, px(4))
+        }
+        items.forEachIndexed { idx, (title, sub, action) ->
+            val itemRow = row().apply {
+                background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 12))
+                minimumHeight = px(56)
+                setPadding(px(16), px(12), px(14), px(12))
+                val isHighlighted = highlightLastIfUpdate && idx == items.lastIndex && availableUpdate != null
+                val textCol = column().apply {
+                    addView(text(title, 15, bold = true))
+                    addView(text(sub, 12, if (isHighlighted) accent else muted).apply {
+                        setPadding(0, px(2), 0, 0)
+                    })
+                }
+                addView(textCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+                addView(text("›", 20, dim, bold = true))
+                isClickable = true
+                isFocusable = true
+                contentDescription = title
+                setOnClickListener { action() }
+            }
+            sectionCard.addView(itemRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+            if (idx < items.lastIndex) {
+                sectionCard.addView(rule(), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(1)).apply {
+                    marginStart = px(16)
+                    marginEnd = px(16)
                 })
             }
-            addView(textCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-            addView(text("›", 20, dim, bold = true))
-            isClickable = true
-            isFocusable = true
-            contentDescription = title
-            setOnClickListener { action() }
         }
-        moreCard.addView(itemRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
-        if (idx < moreItems.lastIndex) {
-            moreCard.addView(rule(), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(1)).apply {
-                marginStart = px(16)
-                marginEnd = px(16)
-            })
-        }
+        content.addView(sectionCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
     }
-    content.addView(moreCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+
+    addDashboardCategorySection(
+        "Remote, Input & Cast",
+        listOf(
+            Triple("Simple Family / Guest Remote Mode", "High-contrast XL remote with Power, Volume, D-Pad & 4 favorite app tiles") { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } },
+            Triple("Touchpad · Virtual Mouse & 2-Finger Scroll", "On-screen cursor click, long-press & 2-finger page scroll for sideloaded apps") { showVirtualMouseSheet() },
+            Triple("Virtual Gamepad Controller", "Tactile D-Pad, A/B/X/Y & L1/R1/L2/R2 controller for Moonlight & TV games") { showVirtualGamepadSheet() },
+            Triple("TV Channels, Tuner & IPTV Keypad", "0–9 number pad, CH+/CH−, Guide/EPG, Last CH & Red/Green/Yellow/Blue keys") { showChannelZapperSheet() },
+            Triple("Physical Remote Button Remapper", "Intercept Netflix/Prime/Disney+ buttons & remap to SmartTube, VLC or macros") { show(Panel.KEY_INSPECTOR) },
+            Triple("TV Virtual Keyboard (IME) & Auto-Hide", "Auto-hide giant on-screen TV keyboard & switch between Gboard, Leanback & ADB IME") { showImeKeyboardManagerSheet() },
+            Triple("Quick Snippets & 15s Auto-Wipe Login Vault", "Beam saved emails, IPTV URLs & masked passwords with 15s clipboard wipe") { showQuickSnippetsSheet() },
+            Triple("Scan TV Screen (QR, URL & Activation Code Reader)", "Capture TV screen to decode QR codes, URLs & 6–8 char activation codes on phone") { showTvScreenActivationSheet() },
+            Triple("Instant Local Media Caster", "Stream phone videos, music & photos to TV over Wi-Fi (no upload wait)") { show(Panel.MEDIA_CAST) },
+            Triple("Open Link on TV", "Send YouTube (SmartTube) or web URLs straight to TV") { openLinkOnTvSheet() },
+            Triple("Screen Mirror & Capture", "Live tap/swipe mirror, PNG & MP4 record") { controls() },
+            Triple("TV Ambient Clock HUD & Family Intercom Banner", "Flash time/status HUD or beam household messages ('Dinner is ready!') to TV screen") { showTvHudAndIntercomSheet() }
+        )
+    )
+
+    addDashboardCategorySection(
+        "Display, Audio & Calibration",
+        listOf(
+            Triple("Screensaver & Display", "Switch Aerial Views, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },
+            Triple("HDMI Input Switcher", "Jump directly to HDMI 1 / 2 / 3 / eARC ports") { showHdmiInputSwitcherSheet() },
+            Triple("HDMI Resolution & Refresh Rate Switcher", "Switch 4K/1080p & 23.976Hz / 24Hz / 50Hz / 60Hz / 120Hz for judder-free cinema") { show(Panel.DISPLAY_MODES) },
+            Triple("TV Screen Calibration, Overscan & OLED Suite", "Adjust wm overscan margins & beam lossless OLED uniformity / dead-pixel slides") { show(Panel.SCREEN_CALIBRATION) },
+            Triple("4K HDR & Audio Codec Inspector", "Check Dolby Vision, HDR10+, AV1, HEVC 10-bit, Atmos & HDMI passthrough") { show(Panel.CODEC_HDR) },
+            Triple("Widevine DRM (L1 / L3) & HDCP 2.2 Inspector", "Check Widevine security level, HDCP 2.2 & why Netflix/Prime drops from 4K to 480p") { showWidevineDrmInspectorSheet() },
+            Triple("Picture-in-Picture (PiP) Enabler", "Dock video into a floating corner window & enable PiP across media apps") { show(Panel.PIP_ENABLER) },
+            Triple("Night Comfort & Accessibility", "Warm Night Light, Mono Audio, balance, high-contrast & color modes") { showComfortAccessibilitySheet() },
+            Triple("TV Subtitle & Closed Caption Style Customizer", "Customize TV caption size (50%–200%), Yellow-on-Black, drop-shadow & background") { show(Panel.CAPTION_STYLE) },
+            Triple("Bluetooth & Audio Switcher", "1-tap headphones/soundbar connect, Closed Captions & Late-Night Mode") { showBluetoothAudioSheet() },
+            Triple("Private Listening & BT Latency Tuner", "Toggle A2DP hardware offload, independent Bluetooth earbud volume & check AudioFlinger buffer ms") { showBluetoothLowLatencySheet() },
+            Triple("TV Bluetooth Audio A2DP Codec Inspector", "Inspect active Bluetooth headphone codec (LDAC, aptX HD, AAC, SBC), kHz & bitrate") { showBluetoothCodecInspectorSheet() },
+            Triple("HDMI / Bluetooth Audio Lip-Sync & Dialog Enhancer", "Fix audio delay (-200ms to +500ms), test flash-sync & boost voice clarity") { show(Panel.AUDIO_SYNC_EQ) },
+            Triple("Bluetooth Remote, Gamepad & Headphone Battery Monitor", "Inspect live battery % for paired TV remotes, controllers & Bluetooth earbuds") { showBluetoothBatterySheet() },
+            Triple("TV Photo Frame Album Sync", "Push favorite phone photos into your TV screensaver folder") { show(Panel.PHOTO_FRAME) }
+        )
+    )
+
+    addDashboardCategorySection(
+        "Apps, Sideloading & Launcher",
+        listOf(
+            Triple("Direct TV-Side URL & APK Downloader", "Download APKs & media directly onto TV from URLs without double Wi-Fi hop") { show(Panel.TV_DOWNLOADER) },
+            Triple("TV APK Extractor & Backup", "Pull & share installed TV APKs or batch-export bundles to phone") { show(Panel.APK_EXTRACTOR) },
+            Triple("App Config & Profile Migrator", "Backup & clone SmartTube, Kodi, VLC & Nova settings between TVs") { show(Panel.APP_MIGRATOR) },
+            Triple("Sideloaded App Force-Landscape Rotator", "Fix portrait mobile APKs rendering sideways or narrow on a 16:9 widescreen TV") { showForceLandscapeRotatorSheet() },
+            Triple("Play Store Auto-Update Blocker & Version Freeze", "Prevent Google Play from overwriting sideloaded Kodi, SmartTube or custom APKs") { show(Panel.AUTO_UPDATE_GUARD) },
+            Triple("App Crash Loop Rescue & Safe-Mode Doctor", "Detect apps stuck in crash/ANR loops, break black-screen flickers & rollback updates") { show(Panel.CRASH_DOCTOR) },
+            Triple("Split-Screen & Freeform Multi-Window Mode", "Enable freeform multi-window & launch 2 apps side-by-side on your TV screen") { show(Panel.MULTI_WINDOW) },
+            Triple("Auto-Start & Boot Manager", "Restrict apps that auto-launch at boot without uninstalling them") { show(Panel.BOOT_MANAGER) },
+            Triple("Per-App Doze & Standby Keep-Alive Whitelist", "Stop Android TV from killing VPNs, Tailscale, Plex, Syncthing or Kodi in standby") { show(Panel.DOZE_WHITELIST) },
+            Triple("Accessibility Service Manager & Auto-Repair", "Fix Projectivy, Button Mapper & tvQuickActions turning off after TV reboot") { show(Panel.ACCESSIBILITY_MGR) },
+            Triple("Startup / Boot Auto-Launch Target (\"Always Wake Into…\")", "Automatically open SmartTube, Jellyfin, Kodi or HDMI 1–4 when waking TV") { showStartupAutoLaunchSheet() },
+            Triple("Multi-User & Restricted Guest Profiles", "Create restricted Kids/Guest profiles, switch Android TV users & manage owner isolation") { show(Panel.MULTI_USER) },
+            Triple("App Freeze / Kids Mode", "Hide & lock selected TV apps in 1 tap with optional 4-digit PIN") { show(Panel.KIDS_MODE) },
+            Triple("App Usage Dashboard", "Interactive charts for screen time & app launch frequency") { show(Panel.USAGE) }
+        )
+    )
+
+    addDashboardCategorySection(
+        "Storage, Files & Media Centers",
+        listOf(
+            Triple("File Manager", "Browse TV /sdcard storage & folders") { show(Panel.FILES) },
+            Triple("Send Files to TV", "Push APKs, videos & media over Wi-Fi") { show(Panel.SEND) },
+            Triple("Orphaned .APK, Temp File & Thumbnail Junk Sweeper", "Reclaim gigabytes from leftover APK installers, thumbnails & partial downloads") { show(Panel.JUNK_SWEEPER) },
+            Triple("Kodi, SmartTube, Jellyfin & Plex Cache Optimizer", "Clear multi-GB poster artwork & thumbnail caches without touching libraries or logins") { show(Panel.MEDIA_CACHE_OPT) },
+            Triple("1-Tap Kodi / VLC Subtitle & M3U Playlist Pusher", "Push .SRT / .ASS / .VTT subtitles or .M3U playlists straight to TV media folders") { show(Panel.SUBTITLE_PLAYLIST_PUSHER) },
+            Triple("USB Drive & External Storage Manager", "Inspect USB flash drives/SSDs, browse files & safely eject/mount drives") { show(Panel.USB_STORAGE) },
+            Triple("Adoptable Storage & Move Apps to USB", "Enable Force Allow on External & move heavy TV apps to a USB flash drive or SSD") { show(Panel.ADOPTABLE_STORAGE) },
+            Triple("Internal & USB Storage Speed Benchmark", "Test real sequential Read/Write MB/s to verify if a USB drive is fast enough for 4K") { show(Panel.STORAGE_BENCHMARK) },
+            Triple("LAN Media Server (SMB / NAS / Jellyfin / Plex) Scanner", "Discover home SMB/NAS/Jellyfin/Plex shares, test speed & open in VLC/Kodi") { show(Panel.LAN_SERVERS) }
+        )
+    )
+
+    addDashboardCategorySection(
+        "Network, Ad-Blocking & VPN",
+        listOf(
+            Triple("TV Wi-Fi Network Manager", "View saved Wi-Fi, forget stale networks & join SSID/hotspot from phone") { show(Panel.WIFI_MANAGER) },
+            Triple("Ethernet & Wi-Fi IP, Gateway & DNS Config", "Inspect TV IPv4 subnet, gateway, MAC & DNS resolvers and flush stale DNS caches") { show(Panel.NET_IFACE_CONFIG) },
+            Triple("Hotel / Travel Wi-Fi Captive Portal Helper", "Launch hotel captive web login on TV or toggle offline portal checks") { showCaptivePortalHelperSheet() },
+            Triple("Network & Streaming Test", "TV-side router ping, internet latency, packet loss & 4K readiness") { show(Panel.NET_DIAG) },
+            Triple("Per-App Network & Bandwidth Monitor", "See which TV apps use bandwidth & block background data in 1 tap") { show(Panel.NET_TRAFFIC) },
+            Triple("Block Ads (Private DNS)", "AdGuard / Mullvad / Control D / NextDNS") { showDnsOptions() },
+            Triple("Live DNS Speed Benchmark & Ad-Block Verifier", "Benchmark DNS latency on TV, verify ad blocking & apply fastest server") { show(Panel.DNS_BENCHMARK) },
+            Triple("Hosts File Inspector & Custom Private DNS", "Inspect TV /etc/hosts entries & set custom NextDNS / ControlD DNS-over-TLS hostnames") { show(Panel.HOSTS_DOH) },
+            Triple("TV VPN Tunnel Monitor & Kill-Switch Guard", "Inspect tun0/wg0 tunnel, exit IP, split-tunnel DNS & Always-On VPN lockdown") { show(Panel.VPN_MONITOR) },
+            Triple("Wireless ADB Auto-Heal & Port 5555 Lock", "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") { showAdbAutoHealSheet() }
+        )
+    )
+
+    addDashboardCategorySection(
+        "More tools · TV Care, Security & System",
+        listOf(
+            Triple("Backup & Restore Setup", "Export apps & settings to JSON or restore after reset") { show(Panel.BACKUP) },
+            Triple("System OTA Firmware Blocker & Guard", "Stop forced Android TV / Fire TV / OEM firmware updates from removing launchers or breaking ADB") { show(Panel.OTA_BLOCKER) },
+            Triple("Performance & Display Tweaks", "Trim RAM/caches, background process limit, font scale, DPI & frame rate") { show(Panel.TWEAKS) },
+            Triple("RAM ZRAM & Low-Memory Optimizer", "Inspect ZRAM swap pressure, swappiness & cap background processes for 1 GB / 2 GB TVs") { show(Panel.ZRAM_OPTIMIZER) },
+            Triple("Live CPU & RAM Task Manager", "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear") { show(Panel.TASK_MANAGER) },
+            Triple("FPS, Frame-Drop & Thermal Monitor", "Live SoC temperature chart, jank stats & on-TV refresh/GPU overlays") { show(Panel.THERMAL_FPS) },
+            Triple("HDMI-CEC & WakeLock Inspector", "See why your TV turned on by itself, tune CEC wake flags & block WakeLocks") { show(Panel.CEC_WAKE) },
+            Triple("TV Security & Privacy Audit", "Score ADB security, SELinux & revoke risky app permissions in 1 tap") { show(Panel.SECURITY_AUDIT) },
+            Triple("Installed App Permission Matrix", "Audit which apps hold Mic, Camera, Location & Storage grants and revoke in 1 tap") { show(Panel.PERMISSION_MATRIX) },
+            Triple("TV Mic, Camera & Assistant Privacy Kill-Switch", "Disable TV microphone/camera sensors, mute voice assistant & opt out of ad tracking") { showPrivacyKillSwitchSheet() },
+            Triple("TV Notifications & Toast Suppressor", "Cinema Do Not Disturb mode, inspect TV banners & block pop-up toasts") { show(Panel.NOTIF_DND) },
+            Triple("TV Clock, NTP & Timezone Fixer", "Fix HTTPS certificate errors after power loss with 1-tap NTP & timezone sync") { show(Panel.CLOCK_NTP) },
+            Triple("Hidden TV System Menus & Native Settings Deep-Linker", "Open hidden Android TV settings panels blocked by stock Google/Fire TV launchers") { showHiddenTvMenusSheet() },
+            Triple("TV Routines, Macros & Schedules", "1-tap shortcuts, live macro recorder & time-based automations") { show(Panel.ROUTINES) },
+            Triple("Smart Home & LAN Webhook Triggers", "Trigger Home Assistant, WLED, Philips Hue or custom LAN HTTP scenes in 1 tap") { show(Panel.SMART_HOME_WEBHOOKS) },
+            Triple("Multi-TV Switcher & Room Actions", "Live online status for saved TVs, 1-tap switch, WoL & Sleep All TVs") { showMultiTvSwitcherSheet() },
+            Triple("Power Menu", "Sleep, Wake, Restart, Power Off, Recovery & Wake-on-LAN") { showPowerMenuSheet() },
+            Triple("TV Sleep Timer", sleepHint) { showSleepTimerSheet() },
+            Triple("TV Diagnostic Health Report Exporter", "Export a single-page privacy-scrubbed Markdown/Text TV health dossier") { showDiagnosticReportExporterSheet() },
+            Triple("About & In-App Updates", updateHint) { openAbout() }
+        ),
+        highlightLastIfUpdate = true
+    )
 
     // Live 1s TV polling loop (Now Playing & Volume refreshed every 2 ticks)
     var previous: DeviceReading? = null

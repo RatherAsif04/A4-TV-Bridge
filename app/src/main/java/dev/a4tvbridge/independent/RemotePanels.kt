@@ -860,6 +860,19 @@ internal fun BridgeActivity.remote() {
             setPadding(px(2), 0, px(2), px(4))
         })
     }
+
+    content.addView(
+        sectionLabel("Remote, keyboard & input tools"),
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8); bottomMargin = px(8) }
+    )
+    tiles(content, 1,
+        Tile("Physical Remote Button Remapper", Mark.KEY, "Intercept Netflix/Prime/Disney+ buttons & remap to SmartTube, VLC or macros") { show(Panel.KEY_INSPECTOR) },
+        Tile("TV Virtual Keyboard (IME) & Auto-Hide", Mark.KEY, "Auto-hide giant on-screen TV keyboard & switch between Gboard, Leanback & ADB IME") { showImeKeyboardManagerSheet() },
+        Tile("Quick Snippets & 15s Auto-Wipe Login Vault", Mark.KEY, "Beam saved emails, IPTV URLs & masked passwords with 15s clipboard wipe") { showQuickSnippetsSheet() },
+        Tile("Scan TV Screen (QR, URL & Activation Code Reader)", Mark.CAMERA, "Capture TV screen to decode QR codes, URLs & 6–8 char activation codes on phone") { showTvScreenActivationSheet() },
+        Tile("Instant Local Media Caster", Mark.CAST, "Stream phone videos, music & photos to TV over Wi-Fi (no upload wait)") { show(Panel.MEDIA_CAST) },
+        Tile("TV Routines, Macros & Schedules", Mark.SCHEDULE, "1-tap shortcuts, live macro recorder & time-based automations") { show(Panel.ROUTINES) }
+    )
 }
 
 private fun BridgeActivity.showManageRemotePinsSheet(tv: TvConnection) {
