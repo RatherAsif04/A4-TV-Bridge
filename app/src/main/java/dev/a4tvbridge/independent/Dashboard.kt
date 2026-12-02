@@ -269,11 +269,14 @@ internal fun BridgeActivity.dashboard() {
     // 2c. FAVOURITES (User-pinned individual features with Star Icon)
     addFavouritesSection()
 
-    // 3. QUICK ACTIONS (2x2 signature feature cards)
-    content.addView(sectionLabel("Quick actions"),
+    // 3. QUICK ACTIONS (Signature 2-column feature cards)
+    content.addView(sectionLabel("Quick actions", "All Tools") { show(Panel.CARE) },
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
 
     val savedOffCount = savedChanges(tv).size
+    val updateHint = availableUpdate?.let { "Update ${it.tagName} available" }
+        ?: "Up to date · v${BuildConfig.VERSION_NAME}"
+    val purpleFill = if (dark) 0xFF1C1436.toInt() else 0xFFF3E8FF.toInt()
     val quickCards = listOf(
         QuickCardSpec(
             "Clean Up TV",
@@ -297,7 +300,7 @@ internal fun BridgeActivity.dashboard() {
             "SmartTube, Moonlight…",
             Mark.DOWNLOAD,
             purple,
-            if (dark) 0xFF1C1436.toInt() else 0xFFF3E8FF.toInt()
+            purpleFill
         ) { show(Panel.INSTALL) },
         QuickCardSpec(
             "Home & Themes",
@@ -306,7 +309,47 @@ internal fun BridgeActivity.dashboard() {
             Mark.HOME,
             orange,
             warningBg
-        ) { show(Panel.HOME) }
+        ) { show(Panel.HOME) },
+        QuickCardSpec(
+            "Free Up Space",
+            "Cache & leftover APKs",
+            "Clear caches & thumbnails",
+            Mark.STORAGE,
+            accentBright,
+            tint
+        ) { show(Panel.SPACE) },
+        QuickCardSpec(
+            "Block Ads & Network",
+            "Private DNS & Wi-Fi tools",
+            "Ad-block, VPN & speed test",
+            Mark.SHIELD,
+            greenStroke,
+            greenBg
+        ) { showDnsOptions() },
+        QuickCardSpec(
+            "App Usage",
+            "Screen time & activity",
+            "Watch time & launch charts",
+            Mark.CHART,
+            purple,
+            purpleFill
+        ) { show(Panel.USAGE) },
+        QuickCardSpec(
+            "Backup & Switch TV",
+            "Export setup to JSON",
+            "Restore or switch saved TVs",
+            Mark.DOCUMENT,
+            orange,
+            warningBg
+        ) { show(Panel.BACKUP) },
+        QuickCardSpec(
+            "About & Updates",
+            "App info & releases",
+            updateHint,
+            Mark.INFO,
+            accentBright,
+            tint
+        ) { openAbout() }
     )
 
     for (pair in quickCards.chunked(2)) {
@@ -323,7 +366,10 @@ internal fun BridgeActivity.dashboard() {
                         FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
                 }
                 addView(iconBox, LinearLayout.LayoutParams(px(34), px(34)).apply { bottomMargin = px(10) })
-                addView(text(item.title, 15, bold = true))
+                addView(text(item.title, 15, bold = true).apply {
+                    isSingleLine = true
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
                 addView(text(item.subtitle, 12, muted).apply {
                     setPadding(0, px(3), 0, 0)
                     isSingleLine = true
@@ -348,88 +394,6 @@ internal fun BridgeActivity.dashboard() {
 
     // 3b. ONE-TAP TV ROUTINES STRIP
     addDashboardRoutinesStrip()
-
-    // 4. ESSENTIAL HUBS (Clean, focused parent-option list; specialized tools live inside their parent hubs)
-    val updateHint = availableUpdate?.let { "Update ${it.tagName} available" }
-        ?: "Up to date · v${BuildConfig.VERSION_NAME}"
-
-    data class EssentialHub(
-        val title: String,
-        val subtitle: String,
-        val icon: Mark,
-        val highlight: Boolean = false,
-        val action: () -> Unit
-    )
-
-    val essentialHubs = listOf(
-        EssentialHub(
-            "Free Up Space & Cache Cleaner",
-            "Clear app caches, media thumbnails & leftover APKs",
-            Mark.STORAGE
-        ) { show(Panel.SPACE) },
-        EssentialHub(
-            "Block Ads & Network Tools",
-            "Private DNS ad-block, Wi-Fi, VPN & speed test",
-            Mark.SHIELD
-        ) { showDnsOptions() },
-        EssentialHub(
-            "App Usage & Screen Time",
-            "Watch time, launch frequency & activity charts",
-            Mark.CHART
-        ) { show(Panel.USAGE) },
-        EssentialHub(
-            "Backup, Restore & Switch TV",
-            "Export setup to JSON or switch between saved TVs",
-            Mark.DOCUMENT
-        ) { show(Panel.BACKUP) },
-        EssentialHub(
-            "About & In-App Updates",
-            updateHint,
-            Mark.INFO,
-            highlight = availableUpdate != null
-        ) { openAbout() }
-    )
-
-    content.addView(sectionLabel("Essential tools", "All Tools") { show(Panel.CARE) },
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(4); bottomMargin = px(8) })
-    val hubsCard = outlinedCard(field, radius = 18, stroke = 1).apply {
-        setPadding(0, px(4), 0, px(4))
-    }
-    essentialHubs.forEachIndexed { idx, hub ->
-        val itemRow = row().apply {
-            background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 12))
-            minimumHeight = px(58)
-            setPadding(px(14), px(11), px(14), px(11))
-            val iconBox = FrameLayout(this@dashboard).apply {
-                background = card(if (dark) surfaceElevated else tint, 11, outlined = false).apply {
-                    setStroke(px(1), if (hub.highlight) accent else edge)
-                }
-                addView(Glyph(this@dashboard, hub.icon, accent, 17),
-                    FrameLayout.LayoutParams(px(19), px(19), Gravity.CENTER))
-            }
-            addView(iconBox, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(12) })
-            val textCol = column().apply {
-                addView(text(hub.title, 15, bold = true))
-                addView(text(hub.subtitle, 12, if (hub.highlight) accent else muted).apply {
-                    setPadding(0, px(2), 0, 0)
-                })
-            }
-            addView(textCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-            addView(text("›", 20, dim, bold = true))
-            isClickable = true
-            isFocusable = true
-            contentDescription = hub.title
-            setOnClickListener { hub.action() }
-        }
-        hubsCard.addView(itemRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
-        if (idx < essentialHubs.lastIndex) {
-            hubsCard.addView(rule(), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(1)).apply {
-                marginStart = px(62)
-                marginEnd = px(16)
-            })
-        }
-    }
-    content.addView(hubsCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
     // Live 1s TV polling loop (Now Playing & Volume refreshed every 2 ticks)
     var previous: DeviceReading? = null
