@@ -18,7 +18,7 @@ internal enum class Mark {
     BACK, CLOSE, KEYBOARD, MENU, MUTE, PLAY, PREVIOUS, NEXT, MINUS, UP, LEFT, RIGHT, DOWN,
     BLUETOOTH, HEADPHONES, SPEAKER, PHONE, STREAMING_STICK, GAMEPAD, LAPTOP, HDMI,
     TIMER, LINK, SPARK, DISPLAY, BUG, POWER, MIC, CLIPBOARD, WAKE, MUSIC, CHART, LOCK, SPEED, TUNE, SEARCH,
-    CAST, WIFI, TEMP, PHOTO, SCHEDULE, KEY, STAR
+    CAST, WIFI, TEMP, PHOTO, SCHEDULE, KEY, STAR, THEME
 }
 
 internal class Glyph(activity: BridgeActivity, mark: Mark, color: Int, sizeDp: Int = 22) : View(activity) {
@@ -604,6 +604,13 @@ internal class BridgeIcon(private val mark: Mark, color: Int, private val intrin
                 lineTo(7.3f, 13.9f)
                 lineTo(2.4f, 9.2f)
                 lineTo(9.1f, 8.3f)
+                close()
+            }
+            Mark.THEME -> shape {
+                fillType = Path.FillType.EVEN_ODD
+                addCircle(12f, 12f, 10f, Path.Direction.CW)
+                moveTo(12f, 4.2f)
+                arcTo(4.2f, 4.2f, 19.8f, 19.8f, -90f, -180f, false)
                 close()
             }
         }

@@ -248,7 +248,7 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             "tool_appearance", "Appearance & Theme",
             "Light / Dark mode & Material You dynamic colors",
             "appearance theme dark light color settings",
-            SearchResultKind.TOOL, Mark.SETTINGS, onRun = go(requiresTv = false) { show(Panel.APPEARANCE) }
+            SearchResultKind.TOOL, Mark.THEME, onRun = go(requiresTv = false) { show(Panel.APPEARANCE) }
         ),
         GlobalSearchItem(
             "tool_media_cast", "Instant Local Media Caster",

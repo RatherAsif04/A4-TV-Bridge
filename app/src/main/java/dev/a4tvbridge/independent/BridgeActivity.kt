@@ -556,9 +556,8 @@ class BridgeActivity : Activity() {
                 }
                 header.addView(topLink("Feedback") { openLink("$releaseRoot/issues") },
                     LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(12) })
-                header.addView(topLink("Appearance") { show(Panel.APPEARANCE) },
-                    LinearLayout.LayoutParams(WRAP, WRAP))
                 header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                addHeaderAction(Mark.THEME, "Appearance") { show(Panel.APPEARANCE) }
                 addHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
             }
             page in primaryPanels -> {
@@ -601,7 +600,7 @@ class BridgeActivity : Activity() {
                     }, LinearLayout.LayoutParams(actionW, px(48)))
                 }
                 addPrimaryHeaderAction(Mark.SEARCH, "Search tools, TV apps & macros") { showGlobalSearchSheet() }
-                addPrimaryHeaderAction(Mark.SETTINGS, "Appearance") { show(Panel.APPEARANCE) }
+                addPrimaryHeaderAction(Mark.THEME, "Appearance") { show(Panel.APPEARANCE) }
                 addPrimaryHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
             }
             else -> {
