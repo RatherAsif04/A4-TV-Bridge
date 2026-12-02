@@ -566,7 +566,7 @@ class BridgeActivity : Activity() {
                 val compactPulse = screenW < 450
                 val markSize = px(if (narrowHeader) 32 else 36)
                 header.addView(ImageView(this).apply {
-                    setImageResource(R.drawable.a4_mark)
+                    setImageResource(appLogoRes())
                     contentDescription = getString(R.string.app_name)
                 }, LinearLayout.LayoutParams(markSize, markSize).apply { marginEnd = px(if (narrowHeader) 8 else 10) })
                 val brandCol = column().apply {

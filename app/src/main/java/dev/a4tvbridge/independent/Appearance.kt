@@ -140,6 +140,122 @@ internal fun BridgeActivity.appearancePage() {
         content.addView(dynCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
     }
 
+    addAppLogoGallerySection(content)
+
     content.addView(textButton("About A4 TV Bridge") { openAbout() },
         LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { topMargin = px(4) })
 }
+
+internal enum class AppLogoChoice(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val drawableRes: Int
+) {
+    OPTION_1("opt1", "Logo 1 · Metallic TB", "Clean brushed-silver TB inside the blue oval", R.drawable.a4_logo_opt1),
+    OPTION_2("opt2", "Logo 2 · Neon TV Frame TB", "Glowing cyan TB inside a modern TV screen frame", R.drawable.a4_logo_opt2),
+    OPTION_3("opt3", "Logo 3 · Bold Chrome TB", "High-contrast 3D chrome TB beside A/4", R.drawable.a4_logo_opt3),
+    OPTION_4("opt4", "Logo 4 · Slash-Stroke TB", "Dynamic jagged metallic TB matching the A/4 stroke", R.drawable.a4_logo_opt4),
+    ORIGINAL("orig", "Original Logo", "Original A/4 mark with corner ATB TV badge", R.drawable.a4_mark);
+
+    companion object {
+        fun fromId(id: String?): AppLogoChoice = entries.firstOrNull { it.id == id } ?: ORIGINAL
+    }
+}
+
+private const val PREF_APP_LOGO_CHOICE = "app_logo_choice_id"
+
+internal fun BridgeActivity.currentAppLogoChoice(): AppLogoChoice =
+    AppLogoChoice.fromId(preferences.getString(PREF_APP_LOGO_CHOICE, AppLogoChoice.ORIGINAL.id))
+
+internal fun BridgeActivity.appLogoRes(): Int = currentAppLogoChoice().drawableRes
+
+internal fun BridgeActivity.selectAppLogoChoice(choice: AppLogoChoice) {
+    preferences.edit().putString(PREF_APP_LOGO_CHOICE, choice.id).apply()
+    report("Applied ${choice.title}.", NoticeTone.SUCCESS)
+    refresh()
+}
+
+internal fun BridgeActivity.addAppLogoGallerySection(host: LinearLayout, onPicked: (() -> Unit)? = null) {
+    val active = currentAppLogoChoice()
+    host.addView(
+        sectionLabel("App Logos (A/4 + TB) · Tap to apply", if (active != AppLogoChoice.ORIGINAL) "Reset Original" else null) {
+            selectAppLogoChoice(AppLogoChoice.ORIGINAL)
+            onPicked?.invoke()
+        },
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            topMargin = px(4)
+            bottomMargin = px(8)
+        }
+    )
+
+    val newLogos = listOf(
+        AppLogoChoice.OPTION_1,
+        AppLogoChoice.OPTION_2,
+        AppLogoChoice.OPTION_3,
+        AppLogoChoice.OPTION_4
+    )
+
+    for (pair in newLogos.chunked(2)) {
+        val gridRow = row()
+        pair.forEachIndexed { idx, option ->
+            val isSelected = option == active
+            val cardView = column().apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                background = interactiveBackground(
+                    card(if (isSelected) tint else field, 18, outlined = true).apply {
+                        if (isSelected) setStroke(px(2), accent)
+                    },
+                    radius = 18
+                )
+                setPadding(px(12), px(14), px(12), px(12))
+                isClickable = true
+                isFocusable = true
+                contentDescription = option.title
+
+                val previewFrame = FrameLayout(this@addAppLogoGallerySection).apply {
+                    background = card(if (dark) 0xFF081120.toInt() else 0xFF0B1327.toInt(), 16, outlined = false)
+                    setPadding(px(8), px(8), px(8), px(8))
+                    addView(
+                        android.widget.ImageView(this@addAppLogoGallerySection).apply {
+                            setImageResource(option.drawableRes)
+                            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                            contentDescription = option.title
+                        },
+                        FrameLayout.LayoutParams(px(88), px(88), Gravity.CENTER)
+                    )
+                }
+                addView(previewFrame, LinearLayout.LayoutParams(px(104), px(104)).apply { bottomMargin = px(10) })
+
+                addView(text(option.title, 13, ink, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    isSingleLine = true
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                addView(text(option.subtitle, 11, muted).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, px(3), 0, px(6))
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                addView(
+                    text(if (isSelected) "✓ Active Logo" else "Tap to Use", 11, if (isSelected) accent else muted, bold = true).apply {
+                        background = card(if (isSelected) surfaceElevated else field, 9, outlined = true)
+                        setPadding(px(10), px(4), px(10), px(4))
+                    }
+                )
+                setOnClickListener {
+                    selectAppLogoChoice(option)
+                    onPicked?.invoke()
+                }
+            }
+            gridRow.addView(cardView, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+                if (idx > 0) marginStart = px(10)
+            })
+        }
+        host.addView(gridRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(10)
+        })
+    }
+}
+

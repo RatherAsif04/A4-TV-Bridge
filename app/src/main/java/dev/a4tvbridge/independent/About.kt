@@ -14,7 +14,7 @@ internal fun BridgeActivity.openAbout() {
             setPadding(px(14), px(12), px(14), px(12))
         }
         identity.addView(ImageView(this).apply {
-            setImageResource(R.drawable.a4_mark)
+            setImageResource(appLogoRes())
             contentDescription = "A4 TV Bridge logo"
         }, LinearLayout.LayoutParams(px(44), px(44)))
         val idCol = column().apply {

@@ -43,11 +43,13 @@ internal fun BridgeActivity.dashboard() {
         }
         welcome.addView(words, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
         welcome.addView(ImageView(this).apply {
-            setImageResource(R.drawable.a4_mark)
+            setImageResource(appLogoRes())
             contentDescription = getString(R.string.app_name)
         }, LinearLayout.LayoutParams(px(88), px(88)).apply { marginStart = px(8) })
         content.addView(welcome, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
         content.addView(connectButton(), LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
+
+        addAppLogoGallerySection(content)
 
         // 1-Tap Quick Reconnect for Saved TVs
         val savedTvs = TvDirectory(this).saved()
