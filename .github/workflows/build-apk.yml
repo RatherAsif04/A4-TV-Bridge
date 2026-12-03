@@ -154,7 +154,7 @@ jobs:
           path: ci-apks/*
 
       - name: Publish GitHub Release (on main push)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -194,6 +194,21 @@ jobs:
           printf '%s\n' "$INSTALL_NOTE" > "${NOTES_FILE}.install"
           sed -i -e "/__INSTALL_NOTE__/{r ${NOTES_FILE}.install" -e "d}" "$NOTES_FILE"
           rm -f "${NOTES_FILE}.install"
+
+          TAG_SHA="$(git ls-remote --tags origin "refs/tags/${TAG}" "refs/tags/${TAG}^{}" | awk 'END {print $1}')"
+          TOP_RELEASE_TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "${TOP_RELEASE_TAG:-}" != "$TAG" ] || { [ -n "${TAG_SHA:-}" ] && [ "$TAG_SHA" != "$GITHUB_SHA" ]; }; then
+              echo "Recreating release $TAG on $GITHUB_SHA so it appears at the top of GitHub Releases (top=$TOP_RELEASE_TAG, tag_sha=$TAG_SHA)."
+              gh release delete "$TAG" --yes --cleanup-tag || true
+              git push origin --delete "refs/tags/${TAG}" >/dev/null 2>&1 || true
+              sleep 2
+            fi
+          elif [ -n "${TAG_SHA:-}" ] && [ "$TAG_SHA" != "$GITHUB_SHA" ]; then
+            echo "Removing stale tag $TAG ($TAG_SHA) before creating release on $GITHUB_SHA."
+            git push origin --delete "refs/tags/${TAG}" >/dev/null 2>&1 || true
+            sleep 2
+          fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" public-release/* --clobber
