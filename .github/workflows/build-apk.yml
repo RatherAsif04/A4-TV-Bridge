@@ -158,6 +158,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           TAG="v${APP_VERSION}"
           TITLE="A4 TV Bridge ${APP_VERSION} — Complete Open-Source Android TV & Google TV Command Center"
           if [ "${SIGNED_RELEASE:-false}" = "true" ]; then
@@ -165,13 +166,16 @@ jobs:
           else
             INSTALL_NOTE="> **Install note:** Install \`A4-TV-Bridge-${APP_VERSION}-debug.apk\` directly on Android phones/tablets for testing, or add your signing secrets (\`SIGNING_KEY_BASE64\`, \`SIGNING_KEY_ALIAS\`, \`SIGNING_STORE_PASSWORD\`, \`SIGNING_KEY_PASSWORD\`) in repository Settings to auto-sign the public release APK."
           fi
-          NOTES=$(cat <<EOF
-          ## A4 TV Bridge ${APP_VERSION} — Public Open-Source Release (MIT)
+
+          NOTES_FILE="$(mktemp)"
+          trap 'rm -f "$NOTES_FILE"' EXIT
+          cat <<'EOF' > "$NOTES_FILE"
+          ## A4 TV Bridge __APP_VERSION__ — Public Open-Source Release (MIT)
           Authored and maintained by **RatherAsif04** under the **MIT License**. Built, tested, and checksum-verified automatically from open-source code via GitHub Actions — private local-network ADB control with zero tracking, zero ads, and zero cloud relays.
 
-          ### Highlights in ${APP_VERSION}
+          ### Highlights in __APP_VERSION__
           - **Slimmer APK & Refined Repository**: Deduplicated adaptive launcher art, optimized bundled TV banner & mark assets (reducing the release APK to ~5.5 MB), removed unused string/file clutter, and fixed narrow-screen header and action-strip truncation.
-          - **Updated Documentation & Real UI Screenshots**: Refreshed all 12 high-DPI screenshots from the current UI and updated \`README.md\`, \`docs/FEATURES.md\`, \`docs/USAGE.md\`, and \`CHANGELOG.md\`.
+          - **Updated Documentation & Real UI Screenshots**: Refreshed all 12 high-DPI screenshots from the current UI and updated `README.md`, `docs/FEATURES.md`, `docs/USAGE.md`, and `CHANGELOG.md`.
 
           ### Complete Feature Suite
           - **Discovery, Multi-TV Pulse & Power**: Live mDNS/5555 radar scanner, Android 11+ Wireless TLS pairing, animated **Connection Pulse** RTT pill, **Wireless ADB Auto-Heal**, **Multi-TV Switcher** with **Sleep All Online TVs**, **Wake-on-LAN**, and **Power Menu**.
@@ -182,11 +186,15 @@ jobs:
           - **Clean Up TV, Check my TV, Sweepers & Backups**: Auto-matched **518 CleanYourTV lists** with Safety Guards, OTA drift verification & post-reboot check, **Junk Sweeper**, **Media Cache Optimizer**, **Restore**, **App Config Migrator**, and portable JSON **Backup & Restore**.
           - **Routines, Smart Home & Calibration**: **TV Routines**, **Live Macro Recorder**, **Scheduled Automations**, **Home Assistant / WLED / Hue Webhooks**, **Home Launchers & 1080p Theme Studio**, **HDMI/120Hz Switcher**, **Overscan & OLED Test Slides**, **4K HDR & Widevine L1/L3 Inspector**, **Bluetooth A2DP Codec/Battery & Lip-Sync EQ**, **ZRAM/Task Manager/Thermal FPS**, **OTA & Play Store Update Blockers**, **Kids Mode/Guest Profiles/Privacy Kill-Switch**, **Private DNS/DNS Benchmark/VPN Kill-Switch/Wi-Fi/Captive Portal**, **ADB Shell**, **Logcat Inspector**, **TV Health Dossier**, and **SHA-256 Verified In-App Updates**.
 
-          Debloat app lists and safety rules are powered by [CleanYourTV](https://github.com/Gathin23/cleanyourtv) (MIT License, snapshot \`be60870\`).
+          Debloat app lists and safety rules are powered by [CleanYourTV](https://github.com/Gathin23/cleanyourtv) (MIT License, snapshot `be60870`).
 
-          $INSTALL_NOTE
+          __INSTALL_NOTE__
           EOF
-          )
+          sed -i "s|__APP_VERSION__|${APP_VERSION}|g" "$NOTES_FILE"
+          printf '%s\n' "$INSTALL_NOTE" > "${NOTES_FILE}.install"
+          sed -i -e "/__INSTALL_NOTE__/{r ${NOTES_FILE}.install" -e "d}" "$NOTES_FILE"
+          rm -f "${NOTES_FILE}.install"
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" public-release/* --clobber
             gh release delete-asset "$TAG" "A4-TV-Bridge-${APP_VERSION}-release.apk.idsig" -y >/dev/null 2>&1 || true
@@ -194,7 +202,7 @@ jobs:
               gh release delete-asset "$TAG" "A4-TV-Bridge-${APP_VERSION}-debug.apk" -y >/dev/null 2>&1 || true
               gh release delete-asset "$TAG" "A4-TV-Bridge-${APP_VERSION}-release-unsigned.apk" -y >/dev/null 2>&1 || true
             fi
-            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
+            gh release edit "$TAG" --draft=false --title "$TITLE" --notes-file "$NOTES_FILE" --latest
           else
-            gh release create "$TAG" public-release/* --title "$TITLE" --notes "$NOTES"
+            gh release create "$TAG" public-release/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file "$NOTES_FILE" --latest
           fi
