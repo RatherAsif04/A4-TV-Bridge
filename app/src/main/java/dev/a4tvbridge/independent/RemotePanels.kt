@@ -68,7 +68,7 @@ internal fun computeRemoteLayoutMetrics(availWidthDp: Int, availHeightDp: Int): 
     }
     val modeBarH = if (compact) 44 else 48
     val captureMinH = if (spacious) 52 else 48
-    val captureLabelSp = if (safeW < 365) 11 else 12
+    val captureLabelSp = if (safeW < 340) 10 else if (safeW < 380) 11 else 12
     val navH = 48
     val splitCardPad = when {
         compact -> 6
@@ -269,7 +269,7 @@ internal fun BridgeActivity.remote() {
             gravity = Gravity.CENTER
             minimumHeight = px(currentMetrics.captureMinHeightDp)
             background = interactiveBackground(card(field, 14, outlined = true), radius = 14)
-            setPadding(px(4), px(7), px(4), px(7))
+            setPadding(px(2), px(7), px(2), px(7))
             val dot = View(this@remote).apply { background = rounded(dotColor, 8) }
             addView(dot, LinearLayout.LayoutParams(px(8), px(8)).apply { bottomMargin = px(5) })
             addView(labelTv, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
@@ -488,6 +488,8 @@ internal fun BridgeActivity.remote() {
     }
     val textCardLabel = text("SEND TEXT TO TV KEYBOARD", 10, dim, bold = true).apply {
         letterSpacing = 0.08f
+        isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.END
     }
     val imeQuickBtn = text("TV Keyboard / Hide IME", 10, accent, bold = true).apply {
         background = interactiveBackground(

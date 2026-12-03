@@ -75,7 +75,7 @@ internal fun packageId(input: String): String {
 }
 
 internal class TvConnection private constructor(
-    private val client: Kadb,
+    private val client: Kadb?,
     val address: TvAddress,
     val model: String,
     val androidVersion: String,
@@ -84,6 +84,7 @@ internal class TvConnection private constructor(
     val brand: String = "",
     val device: String = "",
     val board: String = "",
+    private val shellOverride: ((String) -> TerminalResult)? = null,
 ) : AutoCloseable {
     val identity: TvIdentity
         get() = TvIdentity(manufacturer, brand, model, device, board, androidVersion)
@@ -91,10 +92,12 @@ internal class TvConnection private constructor(
 
     fun command(line: String): TerminalResult {
         require(line.isNotBlank() && '\u0000' !in line && line.length <= 16_384) { "Enter a valid command." }
+        shellOverride?.let { return it(line) }
+        val adb = checkNotNull(client) { "No active ADB client." }
         return synchronized(commandLock) {
             // Some TVs expose only the legacy shell service, which has no exit-status channel.
             val marker = "a4-status-${UUID.randomUUID()}:"
-            val result = client.shell("(\n$line\n)\nprintf '\n%s%d\n' '$marker' \"\$?\"")
+            val result = adb.shell("(\n$line\n)\nprintf '\n%s%d\n' '$marker' \"\$?\"")
             val combined = result.allOutput.trimEnd()
             val code = combined.lineSequence().lastOrNull { it.startsWith(marker) }
                 ?.removePrefix(marker)?.toIntOrNull()
@@ -171,7 +174,7 @@ internal class TvConnection private constructor(
         val path = TvPath.child(verifiedFolder(folder), name)
         val quoted = shellText(path)
         checked("test -f $quoted && test ! -L $quoted")
-        synchronized(commandLock) { client.pull(output, path) }
+        synchronized(commandLock) { checkNotNull(client).pull(output, path) }
     }
 
     fun upload(folder: String, name: String, input: File) {
@@ -181,7 +184,7 @@ internal class TvConnection private constructor(
         val staged = shellText(temporary)
         checked("if [ -e $destination ] || [ -L $destination ]; then echo 'File already exists on the TV.' >&2; exit 1; fi")
         try {
-            synchronized(commandLock) { client.push(input, temporary) }
+            synchronized(commandLock) { checkNotNull(client).push(input, temporary) }
             checked("mv -- $staged $destination")
         } finally {
             runCatching { checked("rm -f $staged") }
@@ -194,7 +197,7 @@ internal class TvConnection private constructor(
         val temporary = "$safeFolder/.a4-${UUID.randomUUID()}.part"
         val staged = shellText(temporary)
         try {
-            synchronized(commandLock) { client.push(input, temporary) }
+            synchronized(commandLock) { checkNotNull(client).push(input, temporary) }
             checked("mv -f -- $staged $destination")
         } finally {
             runCatching { checked("rm -f $staged") }
@@ -234,8 +237,9 @@ internal class TvConnection private constructor(
     fun install(apks: List<File>) {
         require(apks.isNotEmpty() && apks.size <= 32)
         synchronized(commandLock) {
-            if (apks.size == 1) client.install(apks.single(), "-r")
-            else client.installMultiple(apks, "-r")
+            val adb = checkNotNull(client)
+            if (apks.size == 1) adb.install(apks.single(), "-r")
+            else adb.installMultiple(apks, "-r")
         }
     }
 
@@ -245,7 +249,7 @@ internal class TvConnection private constructor(
             .map { it.removePrefix("package:").trim() }.distinct()
         check(paths.isNotEmpty()) { "The TV did not provide any APK files." }
         paths.forEach { path ->
-            write(File(path).name) { target -> synchronized(commandLock) { client.pull(target, path) } }
+            write(File(path).name) { target -> synchronized(commandLock) { checkNotNull(client).pull(target, path) } }
         }
     }
 
@@ -292,7 +296,7 @@ internal class TvConnection private constructor(
     }
 
     private fun readExecBytes(shellCommand: String, limit: Int): ByteArray = synchronized(commandLock) {
-        client.open("exec:$shellCommand").use { stream ->
+        checkNotNull(client).open("exec:$shellCommand").use { stream ->
             val output = ByteArrayOutputStream(minOf(limit, 65_536))
             val buffer = ByteArray(8192)
             while (true) {
@@ -464,7 +468,7 @@ internal class TvConnection private constructor(
     }
 
     fun screenshot(): ByteArray = synchronized(commandLock) {
-        client.open("exec:screencap -p").use { stream ->
+        checkNotNull(client).open("exec:screencap -p").use { stream ->
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
             while (true) {
@@ -484,7 +488,7 @@ internal class TvConnection private constructor(
         val path = "/data/local/tmp/a4-record-${UUID.randomUUID()}.mp4"
         try {
             checked("screenrecord --time-limit $seconds ${shellText(path)} || screenrecord --bit-rate 4000000 --time-limit $seconds ${shellText(path)}")
-            synchronized(commandLock) { client.pull(output, path) }
+            synchronized(commandLock) { checkNotNull(client).pull(output, path) }
             check(output.length() > 0) { "The TV did not create a recording." }
         } finally {
             runCatching { checked("rm -f ${shellText(path)}") }
@@ -522,7 +526,7 @@ internal class TvConnection private constructor(
         command("if [ -f ${shellText(errorLogPath)} ]; then head -c 400 ${shellText(errorLogPath)}; fi").text.trim()
 
     fun pullRemoteRecording(remotePath: String, output: File) {
-        synchronized(commandLock) { client.pull(output, remotePath) }
+        synchronized(commandLock) { checkNotNull(client).pull(output, remotePath) }
         check(output.length() > 0L) { "The TV did not produce a valid MP4 recording." }
     }
 
@@ -646,7 +650,7 @@ internal class TvConnection private constructor(
     }
 
     fun restart() {
-        synchronized(commandLock) { client.open("reboot:").close() }
+        synchronized(commandLock) { checkNotNull(client).open("reboot:").close() }
     }
 
     fun homeSettings() {
@@ -774,7 +778,7 @@ internal class TvConnection private constructor(
 
     fun rebootToMode(mode: String) {
         require(mode in setOf("recovery", "bootloader")) { "Unsupported reboot mode." }
-        synchronized(commandLock) { client.open("reboot:$mode").close() }
+        synchronized(commandLock) { checkNotNull(client).open("reboot:$mode").close() }
     }
 
     fun readNowPlayingAndVolume(): TvNowPlayingState {
@@ -1225,10 +1229,35 @@ internal class TvConnection private constructor(
         checked("mkdir -p ${shellText(TV_SCREENSAVER_ALBUM_FOLDER)}")
     }
 
-    override fun close() = client.close()
+    override fun close() {
+        client?.close()
+    }
 
     companion object {
         private var identityReady = false
+
+        internal fun createForTest(
+            address: TvAddress = TvAddress("192.168.1.131", 5555),
+            model: String = "Android TV Box 1",
+            androidVersion: String = "9",
+            serial: String = "192.168.1.131:5555",
+            manufacturer: String = "Xiaomi",
+            brand: String = "Xiaomi",
+            device: String = "oneday",
+            board: String = "oneday",
+            shellOverride: (String) -> TerminalResult
+        ): TvConnection = TvConnection(
+            client = null,
+            address = address,
+            model = model,
+            androidVersion = androidVersion,
+            serial = serial,
+            manufacturer = manufacturer,
+            brand = brand,
+            device = device,
+            board = board,
+            shellOverride = shellOverride
+        )
 
         @Synchronized
         fun configureIdentity(directory: File) {

@@ -73,7 +73,7 @@ class BridgeActivity : Activity() {
         private set
     private var pulseChipUpdater: ((ConnectionPulseState) -> Unit)? = null
     private val inputQueue = Channel<Pair<TvConnection, TvConnection.() -> Unit>>(32)
-    private var activeOperation = false
+    internal var activeOperation = false
     internal var scannerAfter: Panel = Panel.DASHBOARD
     internal var connectionStatus: ConnectionStatusState = ConnectionStatusState()
         private set
@@ -562,15 +562,16 @@ class BridgeActivity : Activity() {
             }
             page in primaryPanels -> {
                 val screenW = resources.configuration.screenWidthDp
-                val narrowHeader = screenW < 420
+                val ultraCompactHeader = screenW < 385
+                val narrowHeader = screenW < 435
                 val compactPulse = screenW < 450
-                val markSize = px(if (narrowHeader) 32 else 36)
+                val markSize = px(if (ultraCompactHeader) 28 else if (narrowHeader) 30 else 36)
                 header.addView(ImageView(this).apply {
                     setImageResource(appLogoRes())
                     contentDescription = getString(R.string.app_name)
-                }, LinearLayout.LayoutParams(markSize, markSize).apply { marginEnd = px(if (narrowHeader) 8 else 10) })
+                }, LinearLayout.LayoutParams(markSize, markSize).apply { marginEnd = px(if (narrowHeader) 6 else 10) })
                 val brandCol = column().apply {
-                    addView(text(getString(R.string.app_name), if (narrowHeader) 16 else 18, bold = true).apply {
+                    addView(text(getString(R.string.app_name), if (ultraCompactHeader) 14 else if (narrowHeader) 15 else 18, bold = true).apply {
                         isSingleLine = true
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
@@ -589,9 +590,9 @@ class BridgeActivity : Activity() {
                     pulseChipUpdater = pulseHolder.update
                     header.addView(pulseHolder.root, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(2) })
                 }
-                val actionW = px(if (narrowHeader) 40 else 48)
+                val actionW = px(if (narrowHeader) 36 else 44)
                 fun addPrimaryHeaderAction(icon: Mark, label: String, action: () -> Unit) {
-                    header.addView(Glyph(this, icon, accent, if (narrowHeader) 22 else 24).apply {
+                    header.addView(Glyph(this, icon, accent, if (narrowHeader) 20 else 24).apply {
                         contentDescription = label
                         background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 22))
                         isClickable = true

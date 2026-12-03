@@ -408,18 +408,18 @@ internal fun BridgeActivity.apps() {
     pageHeader("Apps", "Tap an app to inspect, disable, export APK, or pin to Remote")
 
     // Quick-access A4 pill strip (full-width balanced row; pull down anywhere to refresh)
-    val compactStrip = resources.configuration.screenWidthDp < 390
-    val stripGap = if (compactStrip) px(7) else px(8)
-    val chipPadH = if (compactStrip) px(6) else px(8)
-    val chipIconSize = if (compactStrip) px(15) else px(16)
-    val chipIconGap = if (compactStrip) px(4) else px(5)
-    val chipTextSp = if (compactStrip) 11.5f else 12f
+    val compactStrip = resources.configuration.screenWidthDp < 430
+    val stripGap = if (compactStrip) px(6) else px(8)
+    val chipPadH = if (compactStrip) px(5) else px(8)
+    val chipIconSize = if (compactStrip) px(14) else px(16)
+    val chipIconGap = if (compactStrip) px(3) else px(5)
+    val chipTextSp = if (compactStrip) 11f else 12f
     val quickStrip = row()
     data class QuickActionPill(val label: String, val icon: Mark, val weight: Float, val onTap: () -> Unit)
     val quickItems = listOf(
-        QuickActionPill("1-Click Install", Mark.DOWNLOAD, 1.12f) { show(Panel.INSTALL) },
-        QuickActionPill("File Manager", Mark.FOLDER, 1.02f) { show(Panel.FILES) },
-        QuickActionPill("App Tools ▾", Mark.TUNE, 0.98f) {
+        QuickActionPill("1-Click Install", Mark.DOWNLOAD, 1.08f) { show(Panel.INSTALL) },
+        QuickActionPill("File Manager", Mark.FOLDER, 1.04f) { show(Panel.FILES) },
+        QuickActionPill("App Tools ▾", Mark.TUNE, 0.94f) {
             choose("App & Sideloading Tools", listOf(
                 "Send APK / Files to TV" to { show(Panel.SEND) },
                 "Direct TV-Side URL & APK Downloader" to { show(Panel.TV_DOWNLOADER) },

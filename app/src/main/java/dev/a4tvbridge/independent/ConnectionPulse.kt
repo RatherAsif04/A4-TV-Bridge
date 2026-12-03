@@ -125,10 +125,11 @@ internal fun BridgeActivity.createConnectionPulseChip(
         isSingleLine = true
     }
     val chip = row().apply {
-        minimumHeight = px(38)
-        val padH = px(if (narrowHeader) 8 else 10)
+        minimumHeight = px(36)
+        val padH = px(if (narrowHeader) 7 else 10)
+        val dotSize = px(if (narrowHeader) 13 else 16)
         setPadding(padH, px(5), padH + px(2), px(5))
-        addView(dot, LinearLayout.LayoutParams(px(16), px(16)).apply { marginEnd = px(if (narrowHeader) 4 else 5) })
+        addView(dot, LinearLayout.LayoutParams(dotSize, dotSize).apply { marginEnd = px(if (narrowHeader) 4 else 5) })
         addView(label)
         isClickable = true
         isFocusable = true
