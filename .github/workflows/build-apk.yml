@@ -159,24 +159,30 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v${APP_VERSION}"
-          TITLE="A4 TV Bridge ${APP_VERSION} (Batch Install & Uninstall with Undo, App Categorisation, TV Setup Backup & Dynamic Layouts)"
+          TITLE="A4 TV Bridge ${APP_VERSION} — Complete Open-Source Android TV & Google TV Command Center"
           if [ "${SIGNED_RELEASE:-false}" = "true" ]; then
             INSTALL_NOTE="> **Public install:** Download and install \`A4-TV-Bridge-${APP_VERSION}-release.apk\` directly on Android phones or tablets (signed with the official release keystore). Existing users can also update in one tap via **About → Check for updates**. Debug APKs remain available under the GitHub Actions workflow artifacts."
           else
             INSTALL_NOTE="> **Install note:** Install \`A4-TV-Bridge-${APP_VERSION}-debug.apk\` directly on Android phones/tablets for testing, or add your signing secrets (\`SIGNING_KEY_BASE64\`, \`SIGNING_KEY_ALIAS\`, \`SIGNING_STORE_PASSWORD\`, \`SIGNING_KEY_PASSWORD\`) in repository Settings to auto-sign the public release APK."
           fi
           NOTES=$(cat <<EOF
-          ## A4 TV Bridge ${APP_VERSION} — Public Open-Source Release
-          Authored and licensed under **RatherAsif04 (MIT License)**. Built automatically from source via GitHub Actions.
+          ## A4 TV Bridge ${APP_VERSION} — Public Open-Source Release (MIT)
+          Authored and maintained by **RatherAsif04** under the **MIT License**. Built, tested, and checksum-verified automatically from open-source code via GitHub Actions — private local-network ADB control with zero tracking, zero ads, and zero cloud relays.
 
-          ### What's New in ${APP_VERSION}
-          - **Batch App Install & Batch Uninstall with 6s Undo Timer**: Multi-select checkboxes with **Select All / Deselect All** and **Install Selected** for 1-Click Verified TV Apps, plus multi-select **Batch Uninstall** for user-installed apps featuring an interactive **Undo Toast Notification** with a 6-second countdown timer to revert accidental removals.
-          - **Smart App Categorisation**: Horizontal category filter pills (**All**, **Media & Video**, **Launchers**, **Tools & Files**, **Games**, **System & OEM**) and color-coded category badges across **Apps** for instant filtering and bloatware recognition.
-          - **Dynamic Aspect-Ratio Layouts**: Viewport-aware bottom sheets and flexible scroll containers (`weight = 1f` + dynamic screen-height caps) so Update sheets, confirmation dialogs, and all workflows fit cleanly across compact (`16:9`) and tall (`20:9+`) displays without button clipping.
-          - **TV Setup Backup & Restore (JSON)**: Export your installed user apps (versions, enabled states, runtime permissions, installer source, and Remote shortcut pins) plus TV settings (UI animation scales, Private DNS, active & preferred launcher, custom TV name, and disabled bloatware packages) to a portable \`.json\` file on your phone, and restore your entire setup after a TV factory reset.
-          - **Live 1-Click Verified TV App States & Slimmer APK**: Accurately checks installed TV package versions against official GitHub Releases to display **Install**, **Installed**, or **Update**, consolidates duplicate license assets, and includes 10 real device screenshots.
+          ### Highlights in ${APP_VERSION}
+          - **Slimmer APK & Refined Repository**: Deduplicated adaptive launcher art, optimized bundled TV banner & mark assets (reducing the release APK to ~5.5 MB), removed unused string/file clutter, and fixed narrow-screen header and action-strip truncation.
+          - **Updated Documentation & Real UI Screenshots**: Refreshed all 12 high-DPI screenshots from the current UI and updated \`README.md\`, \`docs/FEATURES.md\`, \`docs/USAGE.md\`, and \`CHANGELOG.md\`.
 
-          Debloat app lists and safety rules are based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) (MIT License, snapshot \`be60870\`).
+          ### Complete Feature Suite
+          - **Discovery, Multi-TV Pulse & Power**: Live mDNS/5555 radar scanner, Android 11+ Wireless TLS pairing, animated **Connection Pulse** RTT pill, **Wireless ADB Auto-Heal**, **Multi-TV Switcher** with **Sleep All Online TVs**, **Wake-on-LAN**, and **Power Menu**.
+          - **Dashboard, Global Search & Now Playing**: Storage gauge, live CPU/Memory/Network tiles, interactive **Now Playing & Volume Slider**, **Universal Global Search** across 50+ tools/apps/macros, and customizable Quick Actions.
+          - **Remote, Air Mouse, Touchpad, Gamepad & Capture**: Adaptive D-Pad, **Air Mouse (Gyro)** laser pointer, **Virtual Touchpad & 2-Finger Scroll**, **Family Remote**, **Virtual Gamepad**, **Channels 0–9 Zapper**, **Button Remapper**, **Scan TV Screen (QR/Activation Reader)**, **Snippets & 15s Auto-Wipe Vault**, **Screen Mirror (1×–3× Magnifier & Pixel Inspector)**, configurable **Screen Record Studio**, **Quick Settings Tile**, and **Home Screen Widget**.
+          - **Apps Manager & 11-App Verified Installer**: Smart category pills, **Batch Uninstall with 6s Undo**, **App Usage Dashboard**, local/split APK sideloading, **APK Extractor**, and 1-Click verified installs (**SmartTube**, **Jellyfin**, **Aerial Views**, **Projectivy Launcher**, **Moonlight**, **Nova**, **VLC**, **Kodi**, **FLauncher**, **Tubular**, **LocalSend**) with `Select All` batch install.
+          - **Files, Media Casting & USB Storage**: `/sdcard` **File Manager**, direct TV-side URL/APK downloader, HTTP `Range` **Local Media Caster**, **LAN SMB/NAS/Jellyfin/Plex Scanner**, subtitle/M3U pusher, **USB Drive / Adoptable Storage ("Move Apps to USB")**, and read/write speed benchmark.
+          - **Clean Up TV, Check my TV, Sweepers & Backups**: Auto-matched **518 CleanYourTV lists** with Safety Guards, OTA drift verification & post-reboot check, **Junk Sweeper**, **Media Cache Optimizer**, **Restore**, **App Config Migrator**, and portable JSON **Backup & Restore**.
+          - **Routines, Smart Home & Calibration**: **TV Routines**, **Live Macro Recorder**, **Scheduled Automations**, **Home Assistant / WLED / Hue Webhooks**, **Home Launchers & 1080p Theme Studio**, **HDMI/120Hz Switcher**, **Overscan & OLED Test Slides**, **4K HDR & Widevine L1/L3 Inspector**, **Bluetooth A2DP Codec/Battery & Lip-Sync EQ**, **ZRAM/Task Manager/Thermal FPS**, **OTA & Play Store Update Blockers**, **Kids Mode/Guest Profiles/Privacy Kill-Switch**, **Private DNS/DNS Benchmark/VPN Kill-Switch/Wi-Fi/Captive Portal**, **ADB Shell**, **Logcat Inspector**, **TV Health Dossier**, and **SHA-256 Verified In-App Updates**.
+
+          Debloat app lists and safety rules are powered by [CleanYourTV](https://github.com/Gathin23/cleanyourtv) (MIT License, snapshot \`be60870\`).
 
           $INSTALL_NOTE
           EOF

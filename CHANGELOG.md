@@ -4,6 +4,15 @@ All notable changes to **A4 TV Bridge** (`dev.a4tvbridge.app`) are documented in
 
 ---
 
+## [v1.4.7]
+
+### Public & Open-Source Release
+- **Repository & APK Size Optimization**: Removed ~13 MB of unused leftover temporary image attachments, eliminated the unused `status_connected` string resource, deduplicated adaptive launcher artwork (`ic_launcher_foreground.xml` now reuses `a4_mark.webp` instead of a duplicate 512×512 PNG), and optimized bundled graphic assets (`a4_mark.webp` and `a4_tv.png`), shrinking the release APK to ~5.5 MB.
+- **Responsive Header & Action Strip Refinements**: Tuned narrow-screen header brand sizing, `ConnectionPulse` chip padding, Apps quick-strip spacing, and Remote capture labels to eliminate text truncation across compact (`16:9`) and modern (`20:9`) displays.
+- **Complete Public Documentation & 12 Refreshed App Screenshots**: Updated `README.md`, `docs/FEATURES.md`, and `docs/USAGE.md` to showcase every current tool and workflow across discovery, remote/Air Mouse/gamepad/touchpad control, screen mirroring/recording, 11-app 1-Click verified installer, CleanYourTV 518-list cleanup, routines & smart-home webhooks, display/audio/Widevine calibration, performance/thermal/ZRAM monitors, security/OTA/privacy guards, and network/VPN/DNS utilities, accompanied by 12 freshly rendered UI screenshots in `docs/screenshots/`.
+
+---
+
 ## [v1.4.6]
 
 ### Added & Refined for Public Release
