@@ -224,9 +224,12 @@ internal fun BridgeActivity.dashboard() {
 
     val monitors = row()
     fun metricCard(label: String, dotColor: Int, initialSub: String, isLast: Boolean = false): Pair<TextView, TextView> {
+        val screenW = resources.configuration.screenWidthDp
+        val compactMetrics = screenW < 360
+        val padH = px(if (compactMetrics) 8 else 12)
         val box = outlinedCard(field, radius = 16, stroke = 1).apply {
             background = interactiveBackground(card(field, 16, outlined = true), radius = 16)
-            setPadding(px(12), px(11), px(10), px(11))
+            setPadding(padH, px(11), padH, px(11))
             isClickable = true
             isFocusable = true
             contentDescription = "$label live metric — open Device Info"
@@ -235,10 +238,10 @@ internal fun BridgeActivity.dashboard() {
         val titleRow = row()
         val dot = View(this).apply { background = rounded(dotColor, 8) }
         titleRow.addView(dot, LinearLayout.LayoutParams(px(7), px(7)).apply { marginEnd = px(6) })
-        titleRow.addView(text(label, 12, muted, true))
+        titleRow.addView(text(label, if (compactMetrics) 11 else 12, muted, true))
         box.addView(titleRow)
 
-        val value = text("—", 20, bold = true).apply {
+        val value = text("—", if (compactMetrics) 17 else 20, bold = true).apply {
             setPadding(0, px(7), 0, 0)
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -414,7 +417,8 @@ internal fun BridgeActivity.dashboard() {
 
     val quickCards = userQuickCards + aboutCard
 
-    for (pair in quickCards.chunked(2)) {
+    val quickCols = if (resources.configuration.screenWidthDp < 320 || resources.configuration.fontScale > 1.25f) 1 else 2
+    for (pair in quickCards.chunked(quickCols)) {
         val gridRow = row()
         for ((idx, item) in pair.withIndex()) {
             val cardView = column().apply {

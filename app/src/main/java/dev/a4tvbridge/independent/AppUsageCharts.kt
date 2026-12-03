@@ -17,6 +17,7 @@ import kotlin.math.hypot
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -115,6 +116,19 @@ internal class UsageDonutChartView(private val activity: BridgeActivity) : View(
         totalFormatted = centerFormatted
         totalValue = totalRaw
         invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val availW = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(activity.px(160))
+        val screenHDp = activity.resources.configuration.screenHeightDp
+        val maxH = (activity.px(screenHDp) * 0.32f).roundToInt().coerceIn(activity.px(150), activity.px(220))
+        val targetH = (availW * 0.52f).roundToInt().coerceIn(activity.px(150), maxH)
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.getSize(heightMeasureSpec)
+        } else {
+            resolveSize(targetH, heightMeasureSpec)
+        }
+        setMeasuredDimension(resolveSize(availW, widthMeasureSpec), h)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -435,6 +449,19 @@ internal class UsageScatterChartView(private val activity: BridgeActivity) : Vie
         colorsByPkg = colorMap
         selectedKey = selected
         invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val availW = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(activity.px(180))
+        val screenHDp = activity.resources.configuration.screenHeightDp
+        val maxH = (activity.px(screenHDp) * 0.35f).roundToInt().coerceIn(activity.px(160), activity.px(240))
+        val targetH = (availW * 0.56f).roundToInt().coerceIn(activity.px(160), maxH)
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.getSize(heightMeasureSpec)
+        } else {
+            resolveSize(targetH, heightMeasureSpec)
+        }
+        setMeasuredDimension(resolveSize(availW, widthMeasureSpec), h)
     }
 
     override fun onDraw(canvas: Canvas) {

@@ -19,6 +19,7 @@ import android.widget.TextView
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private enum class MonitorPage(val label: String) { OVERVIEW("Overview"), CPU("CPU"), MEMORY("Memory"), NETWORK("Network") }
 private data class MonitorPoint(val cpu: Int?, val ram: Int?, val incoming: Long?, val outgoing: Long?)
@@ -326,7 +327,7 @@ private fun BridgeActivity.buildReport(
     }
 
     val chart = MonitorTrend(this)
-    summary.addView(chart, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(122)).apply { topMargin = px(10) })
+    summary.addView(chart, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(10) })
     val range = row()
     range.addView(text("60s ago", 11, dim).apply { typeface = monoTypeface }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
     range.addView(rangeRight)
@@ -1009,6 +1010,19 @@ private class MonitorTrend(private val activity: BridgeActivity) : View(activity
         colors = palette
         peak = limit ?: series.flatten().filterNotNull().maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
         invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val availW = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(activity.px(160))
+        val screenHDp = activity.resources.configuration.screenHeightDp
+        val maxH = (activity.px(screenHDp) * 0.22f).roundToInt().coerceIn(activity.px(88), activity.px(130))
+        val targetH = (availW * 0.28f).roundToInt().coerceIn(activity.px(88), maxH)
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.getSize(heightMeasureSpec)
+        } else {
+            resolveSize(targetH, heightMeasureSpec)
+        }
+        setMeasuredDimension(resolveSize(availW, widthMeasureSpec), h)
     }
 
     override fun onDraw(canvas: Canvas) {

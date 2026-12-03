@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.LinearLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 internal data class ThermalSensorReading(val label: String, val celsius: Float)
 
@@ -116,6 +117,19 @@ internal class ThermalSparklineView(private val activity: BridgeActivity) : View
         invalidate()
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val availW = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(activity.px(160))
+        val screenHDp = activity.resources.configuration.screenHeightDp
+        val maxH = (activity.px(screenHDp) * 0.24f).roundToInt().coerceIn(activity.px(96), activity.px(140))
+        val targetH = (availW * 0.32f).roundToInt().coerceIn(activity.px(96), maxH)
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.getSize(heightMeasureSpec)
+        } else {
+            resolveSize(targetH, heightMeasureSpec)
+        }
+        setMeasuredDimension(resolveSize(availW, widthMeasureSpec), h)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
@@ -208,7 +222,7 @@ internal fun BridgeActivity.thermalFpsPage() {
     val chartCard = outlinedCard(field, radius = 18, stroke = 1)
     chartCard.addView(text("LIVE THERMAL TIMELINE (°C)", 11, dim, bold = true).apply { letterSpacing = 0.08f })
     val sparkline = ThermalSparklineView(this)
-    chartCard.addView(sparkline, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(130)).apply { topMargin = px(8) })
+    chartCard.addView(sparkline, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
     val sensorsRow = text("Waiting for thermal sensor probe…", 11, muted).apply {
         typeface = monoTypeface
         setPadding(0, px(8), 0, 0)

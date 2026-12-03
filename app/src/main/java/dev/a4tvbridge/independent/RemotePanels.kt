@@ -1365,7 +1365,7 @@ private class RemotePad(
         brush.color = Color.WHITE
         brush.textAlign = Paint.Align.CENTER
         brush.typeface = Typeface.DEFAULT_BOLD
-        brush.textSize = (centerRadius * 0.56f).coerceIn(activity.px(13).toFloat(), activity.px(20).toFloat())
+        brush.textSize = (centerRadius * 0.56f).coerceIn(activity.px(10).toFloat(), activity.px(20).toFloat())
         canvas.drawText("OK", cx, cy + brush.textSize * 0.35f, brush)
     }
 
@@ -1476,7 +1476,9 @@ private class TouchPreview(
         } else {
             9f / 16f
         }
-        val targetH = (availW * aspect).roundToInt().coerceIn(activity.px(160), activity.px(380))
+        val screenHDp = activity.resources.configuration.screenHeightDp
+        val maxH = (activity.px(screenHDp) * 0.44f).roundToInt().coerceIn(activity.px(140), activity.px(380))
+        val targetH = (availW * aspect).roundToInt().coerceIn(activity.px(140), maxH)
         val w = resolveSize(availW, widthMeasureSpec)
         val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
             MeasureSpec.getSize(heightMeasureSpec)

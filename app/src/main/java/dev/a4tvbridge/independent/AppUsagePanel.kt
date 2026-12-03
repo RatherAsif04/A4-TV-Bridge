@@ -480,9 +480,9 @@ internal fun BridgeActivity.appUsagePage() {
                 chartCard.addView(text("X: Launch frequency  ·  Y: Screen time  ·  Bubble size: Avg session", 11, muted).apply {
                     setPadding(0, 0, 0, px(6))
                 })
-                chartCard.addView(scatterView, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(220)))
+                chartCard.addView(scatterView, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
             } else {
-                chartCard.addView(donutView, LinearLayout.LayoutParams(BridgeActivity.MATCH, px(198)))
+                chartCard.addView(donutView, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
                 chartCard.addView(HorizontalScrollView(this).apply {
                     isHorizontalScrollBarEnabled = false
                     addView(legendRow)

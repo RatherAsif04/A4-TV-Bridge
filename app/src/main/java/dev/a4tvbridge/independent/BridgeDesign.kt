@@ -128,15 +128,18 @@ internal fun BridgeActivity.tile(tile: Tile): View = row().apply {
 }
 
 internal fun BridgeActivity.tiles(parent: LinearLayout, columns: Int = 2, vararg items: Tile, gap: Int = 10) {
-    val colGap = px(if (resources.configuration.screenWidthDp < 360) 8 else 10)
-    for (chunk in items.toList().chunked(columns)) {
+    val screenWDp = resources.configuration.screenWidthDp
+    val fontScale = resources.configuration.fontScale
+    val effectiveCols = if (columns > 1 && (screenWDp < 320 || (screenWDp < 350 && fontScale > 1.2f))) 1 else columns
+    val colGap = px(if (screenWDp < 360) 8 else 10)
+    for (chunk in items.toList().chunked(effectiveCols)) {
         val strip = row()
         for ((index, item) in chunk.withIndex()) {
             strip.addView(tile(item), LinearLayout.LayoutParams(0, BridgeActivity.MATCH, 1f).apply {
                 if (index > 0) marginStart = colGap
             })
         }
-        repeat(columns - chunk.size) {
+        repeat(effectiveCols - chunk.size) {
             strip.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
                 if (chunk.isNotEmpty()) marginStart = colGap
             })
@@ -154,9 +157,15 @@ internal fun BridgeActivity.adaptiveGrid(
     rowGapDp: Int = 6,
     compactThresholdDp: Int = 420
 ) {
-    val useCompact = resources.configuration.screenWidthDp < compactThresholdDp ||
-        resources.configuration.fontScale > 1.12f
-    val cols = (if (useCompact) compactCols else wideCols).coerceAtLeast(1)
+    val screenWDp = resources.configuration.screenWidthDp
+    val fontScale = resources.configuration.fontScale
+    val useCompact = screenWDp < compactThresholdDp || fontScale > 1.12f
+    val baseCols = if (useCompact) compactCols else wideCols
+    val cols = if (screenWDp < 330 && fontScale > 1.15f && baseCols > 1) {
+        (baseCols - 1).coerceAtLeast(1)
+    } else {
+        baseCols
+    }.coerceAtLeast(1)
     val hGap = px(gapDp)
     val chunks = views.chunked(cols)
     chunks.forEachIndexed { rowIdx, chunk ->
@@ -362,8 +371,11 @@ internal fun BridgeActivity.showSheet(
             } else {
                 (dm.heightPixels - statusInset - maxOf(navInset, imeInset) - px(12)).coerceAtLeast(px(240))
             }
+            val isLandscape = dm.widthPixels > dm.heightPixels
             val ratio = dm.heightPixels.toFloat() / dm.widthPixels.coerceAtLeast(1).toFloat()
             val maxSheetFraction = when {
+                isLandscape -> 0.92f
+                ratio < 1.45f -> 0.90f
                 ratio < 1.85f -> 0.88f
                 ratio < 2.05f -> 0.85f
                 else -> 0.82f
@@ -425,7 +437,13 @@ internal fun BridgeActivity.showSheet(
         }
         androidx.core.view.WindowCompat.getInsetsController(this, decorView).isAppearanceLightNavigationBars = !dark
         setGravity(Gravity.BOTTOM)
-        val widthLimit = if (resources.configuration.screenWidthDp >= 680) px(600) else BridgeActivity.MATCH
+        val dm = resources.displayMetrics
+        val screenWDp = resources.configuration.screenWidthDp
+        val widthLimit = when {
+            screenWDp >= 900 -> px(640)
+            screenWDp >= 600 -> minOf(px(580), (dm.widthPixels * 0.90f).toInt())
+            else -> BridgeActivity.MATCH
+        }
         setLayout(widthLimit, BridgeActivity.WRAP)
     }
     androidx.core.view.ViewCompat.requestApplyInsets(sheet)

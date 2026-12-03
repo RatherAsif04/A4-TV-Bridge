@@ -1840,13 +1840,30 @@ class BridgeActivity : Activity() {
             LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(8) })
     }
     internal fun actions(vararg buttons: Pair<String, () -> Unit>) {
-        val line = row()
-        buttons.forEachIndexed { i, (name, action) ->
-            line.addView(button(name, action = action), LinearLayout.LayoutParams(0, WRAP, 1f).apply {
-                if (i > 0) marginStart = px(8)
-            })
+        val screenW = resources.configuration.screenWidthDp
+        val fontScale = resources.configuration.fontScale
+        val needsStacked = screenW < 360 || fontScale > 1.15f || (buttons.size > 2 && screenW < 440) || buttons.any { it.first.length > 18 }
+        if (needsStacked) {
+            val host = column()
+            adaptiveGrid(
+                parent = host,
+                views = buttons.map { (name, action) -> button(name, action = action) },
+                compactCols = 1,
+                wideCols = if (buttons.size > 2) 2 else buttons.size,
+                gapDp = 8,
+                rowGapDp = 8,
+                compactThresholdDp = 380
+            )
+            content.addView(host, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(8) })
+        } else {
+            val line = row()
+            buttons.forEachIndexed { i, (name, action) ->
+                line.addView(button(name, action = action), LinearLayout.LayoutParams(0, WRAP, 1f).apply {
+                    if (i > 0) marginStart = px(8)
+                })
+            }
+            content.addView(line, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(8) })
         }
-        content.addView(line, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(8) })
     }
     internal fun px(dp: Int) = (dp * resources.displayMetrics.density).toInt()
     internal fun rounded(color: Int, corner: Int) = android.graphics.drawable.GradientDrawable().apply {

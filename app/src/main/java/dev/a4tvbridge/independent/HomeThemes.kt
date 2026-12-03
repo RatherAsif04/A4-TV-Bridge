@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import java.io.File
+import kotlin.math.roundToInt
 
 internal enum class HomeThemePreset(
     val id: String,
@@ -117,6 +118,17 @@ private class ThemePreviewCanvas(
 ) : View(activity) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val availW = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(activity.px(100))
+        val targetH = (availW * (9f / 16f)).roundToInt().coerceIn(activity.px(64), activity.px(118))
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.getSize(heightMeasureSpec)
+        } else {
+            resolveSize(targetH, heightMeasureSpec)
+        }
+        setMeasuredDimension(resolveSize(availW, widthMeasureSpec), h)
+    }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
@@ -238,7 +250,7 @@ internal fun BridgeActivity.homeScreenPage() {
                     )
                     setPadding(px(10), px(10), px(10), px(12))
                     addView(ThemePreviewCanvas(this@homeScreenPage, preset),
-                        LinearLayout.LayoutParams(BridgeActivity.MATCH, px(96)).apply { bottomMargin = px(10) })
+                        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
                     val titleRow = row()
                     titleRow.addView(text(preset.title, 14, bold = true).apply {
                         isSingleLine = true

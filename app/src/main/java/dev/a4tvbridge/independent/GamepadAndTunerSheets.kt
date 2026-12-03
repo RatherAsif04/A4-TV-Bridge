@@ -167,8 +167,15 @@ internal fun BridgeActivity.showVirtualGamepadSheet(onSendKey: ((Int) -> Unit)? 
         abxyCard.addView(abxyMid, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(5) })
         abxyCard.addView(abxyBot, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
-        clusterRow.addView(dpadCard, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-        clusterRow.addView(abxyCard, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(10) })
+        val narrowGamepad = resources.configuration.screenWidthDp < 350
+        if (narrowGamepad) {
+            clusterRow.orientation = LinearLayout.VERTICAL
+            clusterRow.addView(dpadCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+            clusterRow.addView(abxyCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+        } else {
+            clusterRow.addView(dpadCard, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+            clusterRow.addView(abxyCard, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(10) })
+        }
         body.addView(clusterRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
         attachSheetBody(frame, body)
