@@ -14,7 +14,6 @@
     <string name="action_close">Close</string>
     <string name="action_back">Back</string>
     <string name="status_working">Working…</string>
-    <string name="status_connected">Connected</string>
     <string name="screen_record_title">Screen Record</string>
     <string name="screen_record_one_tap_title">Start recording with one tap.</string>
     <string name="screen_record_one_tap_subtitle">Long press Record to configure.</string>
