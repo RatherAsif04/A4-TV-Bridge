@@ -419,7 +419,7 @@ internal fun BridgeActivity.dashboard() {
 
     val quickCols = if (resources.configuration.screenWidthDp < 320 || resources.configuration.fontScale > 1.25f) 1 else 2
     for (pair in quickCards.chunked(quickCols)) {
-        val gridRow = row()
+        val gridRow = equalHeightRow()
         for ((idx, item) in pair.withIndex()) {
             val cardView = column().apply {
                 background = interactiveBackground(card(field, 18, outlined = true), radius = 18)

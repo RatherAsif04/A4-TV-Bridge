@@ -127,15 +127,50 @@ internal fun BridgeActivity.tile(tile: Tile): View = row().apply {
     }
 }
 
+internal class EqualHeightRow(context: android.content.Context) : LinearLayout(context) {
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
+        var maxChildH = 0
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility != GONE && c.measuredHeight > maxChildH) {
+                maxChildH = c.measuredHeight
+            }
+        }
+        if (maxChildH <= 0) return
+        var remeasured = false
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility != GONE && c.measuredHeight in 2 until maxChildH) {
+                val cwSpec = MeasureSpec.makeMeasureSpec(c.measuredWidth, MeasureSpec.EXACTLY)
+                val chSpec = MeasureSpec.makeMeasureSpec(maxChildH, MeasureSpec.EXACTLY)
+                c.measure(cwSpec, chSpec)
+                remeasured = true
+            }
+        }
+        if (remeasured) {
+            setMeasuredDimension(measuredWidth, maxChildH + paddingTop + paddingBottom)
+        }
+    }
+}
+
+internal fun BridgeActivity.equalHeightRow(): LinearLayout = EqualHeightRow(this)
+
 internal fun BridgeActivity.tiles(parent: LinearLayout, columns: Int = 2, vararg items: Tile, gap: Int = 10) {
     val screenWDp = resources.configuration.screenWidthDp
     val fontScale = resources.configuration.fontScale
     val effectiveCols = if (columns > 1 && (screenWDp < 320 || (screenWDp < 350 && fontScale > 1.2f))) 1 else columns
     val colGap = px(if (screenWDp < 360) 8 else 10)
     for (chunk in items.toList().chunked(effectiveCols)) {
-        val strip = row()
+        val strip = equalHeightRow()
         for ((index, item) in chunk.withIndex()) {
-            strip.addView(tile(item), LinearLayout.LayoutParams(0, BridgeActivity.MATCH, 1f).apply {
+            strip.addView(tile(item), LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
                 if (index > 0) marginStart = colGap
             })
         }
@@ -169,7 +204,7 @@ internal fun BridgeActivity.adaptiveGrid(
     val hGap = px(gapDp)
     val chunks = views.chunked(cols)
     chunks.forEachIndexed { rowIdx, chunk ->
-        val line = row()
+        val line = equalHeightRow()
         chunk.forEachIndexed { idx, v ->
             line.addView(v, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
                 if (idx > 0) marginStart = hGap
@@ -375,10 +410,9 @@ internal fun BridgeActivity.showSheet(
             val ratio = dm.heightPixels.toFloat() / dm.widthPixels.coerceAtLeast(1).toFloat()
             val maxSheetFraction = when {
                 isLandscape -> 0.92f
-                ratio < 1.45f -> 0.90f
-                ratio < 1.85f -> 0.88f
-                ratio < 2.05f -> 0.85f
-                else -> 0.82f
+                ratio < 1.45f -> 0.92f
+                ratio < 1.85f -> 0.90f
+                else -> 0.90f
             }
             (usableScreenH * maxSheetFraction).toInt().coerceAtMost(usableScreenH)
         }

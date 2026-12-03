@@ -152,7 +152,8 @@ internal class VirtualTrackpadView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val availW = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(activity.px(220))
-        val targetH = (availW * 9f / 16f).roundToInt().coerceIn(activity.px(150), activity.px(260))
+        val maxDp = if (activity.resources.configuration.screenHeightDp < 700) 168 else 184
+        val targetH = (availW * 9f / 16f).roundToInt().coerceIn(activity.px(150), activity.px(maxDp))
         val resolvedW = resolveSize(availW, widthMeasureSpec)
         val resolvedH = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
             MeasureSpec.getSize(heightMeasureSpec)
