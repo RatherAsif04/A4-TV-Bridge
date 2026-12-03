@@ -1,12 +1,12 @@
-# How to Use A4 TV Bridge (v1.4.6)
+# How to Use A4 TV Bridge
 
-This step-by-step guide walks through installing **A4 TV Bridge**, connecting your TV, running CleanYourTV automatic debloating, verifying changes after a reboot, backing up and restoring your TV setup, sideloading apps, transferring files, and updating the app directly from GitHub Releases.
+This step-by-step guide walks through installing **A4 TV Bridge**, connecting your TV, running CleanYourTV automatic debloating, verifying changes after a reboot, using the adaptive Remote/Touchpad/Air Mouse, sideloading apps, transferring/streaming media, automating routines, tuning display/audio/network settings, and updating the app directly from GitHub Releases.
 
 ---
 
 ## 1. Install the Controller App
 
-1. Download **`A4-TV-Bridge-1.4.6-release.apk`** from the [Latest GitHub Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) on the Android phone or tablet (Android 8.0+) you will use as your TV controller.
+1. Download the signed release APK from the [Latest GitHub Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) on the Android phone or tablet (Android 8.0+) you will use as your TV controller.
 2. Open the downloaded APK. If Android prompts you, grant your browser or file manager permission to install unknown apps (you can turn this back off afterward).
 3. *(Recommended)* Verify the APK checksum and signature before installing — see [Verify your download](../SECURITY.md#verify-your-download).
 
@@ -25,95 +25,71 @@ This step-by-step guide walks through installing **A4 TV Bridge**, connecting yo
 
 ## 3. Connect Your TV
 
-Open **A4 TV Bridge** and tap **Connect your TV**, then pick the method supported by your TV:
+Open **A4 TV Bridge** and tap **Connect your TV** (or tap a **Saved TV** card to **Connect** or **Wake** via Wake-on-LAN):
 
 | Method | Best For | Steps |
 | --- | --- | --- |
-| **Find TVs on this network** | Most modern Android TV / Google TV devices | Wait a few seconds for your TV to appear in the list, tap it, and approve **Allow debugging** on your TV screen. |
+| **Find TVs on this network** | Most modern Android TV / Google TV devices | Wait a few seconds for your TV to appear in the live radar scanner, tap it, and approve **Allow debugging** on your TV screen. |
 | **Pair with a code** | Android 11+ Wireless Debugging | Note the IP address and **connection port** on the main Wireless Debugging screen. On the TV, open **Pair device with pairing code** and enter the separate **pairing port** and **6-digit code** in A4 TV Bridge. |
 | **Enter TV address** | Older Android TV / Fire TV / static LAN IPs | Type the TV's local IP address (e.g., `192.168.1.42`) and debugging port (commonly `5555`), then tap **Connect**. |
 
-> **Tip:** Check **"Always allow from this computer"** on your TV's debugging prompt so A4 TV Bridge can reconnect automatically on future visits and during **Restart TV & verify**.
+> **Tip:** Check **"Always allow from this computer"** on your TV's debugging prompt so A4 TV Bridge can reconnect automatically on future visits, during **Restart TV & verify**, and via **Wireless ADB Auto-Heal**.
 
 ---
 
-## 4. Clean Up TV (CleanYourTV Auto-Cleanup)
+## 4. Clean Up TV, Check my TV, Restore & Backup
 
-1. Tap **TV Care** in the bottom dock and open **Clean Up TV**.
-2. A4 TV Bridge automatically reads your TV's manufacturer, brand, model, and codename and matches it against **518 bundled CleanYourTV device profiles** (you can tap **Change list** anytime to search all 518 lists manually).
-3. Review the green **Safety Guards** summary — Home launchers, HDMI/AV inputs, Wi-Fi setup owners (`setupwraith`), keyboards, and core boot packages are automatically protected and cannot be disabled by mistake.
-4. *(Optional)* Pick a **UI Animation Speedup** (`0.5x Snappy` or `0x Instant`) to make TV menus feel noticeably faster.
-5. Review the pre-selected bloatware apps (each row shows community disable/keep counts) and tap **Turn off selected apps**. A4 TV Bridge disables them for user `0` and verifies each package live with `pm list packages -e --user 0`.
-
----
-
-## 5. Check my TV & Restore
-
+- **Clean Up TV** (`TV Care → Clean Up TV`):
+  - Automatically matches your TV against **518 CleanYourTV device profiles** with **Safety Guards** protecting Home launchers, HDMI/AV inputs, `setupwraith`, keyboards, and core Android packages.
+  - Optionally pick a **UI Animation Speedup** (`0.5x Snappy` or `0x Instant`), review recommended bloatware, and tap **Turn off selected apps & verify**.
 - **Check my TV** (`TV Care → Check my TV`):
-  - Automatically scans your TV to verify that every cleaned app stayed off, your preferred Home launcher is still active, and `ro.adb.secure` is not exposing unauthenticated ADB.
-  - If an OTA update silently re-enabled bloatware, tap **Turn off drifted apps** to clean them up in one tap.
-  - Tap **Restart TV & verify** to reboot the TV, automatically wait for port `5555` reconnect, and confirm every change survives a full restart.
-- **Restore** (`TV Care → Restore`):
-  - Re-enable any individual disabled app or tap **Turn all apps back on**.
-  - Tap **Restore animation scales** to return TV animations to their original `1.0x` setting.
-- **Backup & Restore** (`TV Care → Backup & Restore`):
-  - Tap **Export Backup to JSON** to save a full snapshot of your installed user apps, runtime permissions, Quick Launch pins, animation scales, Private DNS, preferred launcher, and disabled system packages to your phone.
-  - After a TV factory reset, tap **Import Backup JSON** to restore your settings, bloatware cleanup, and missing apps.
+  - Detects OTA drift, verifies your preferred Home launcher stayed active, checks `ro.adb.secure`, and runs **Restart TV & verify** across a full reboot.
+- **Restore & Sweepers** (`TV Care`):
+  - Use **Restore** to re-enable apps or restore animation scales, **Free up space** for app/folder breakdowns, **Orphaned .APK & Junk Sweeper**, and **Kodi / SmartTube / Jellyfin Cache Optimizer**.
+- **Backup & Restore / App Config Migrator**:
+  - Export installed apps, runtime permissions, Remote pins, animation scales, Private DNS, preferred launcher, and disabled bloatware to JSON, or clone accessible app configs across TVs.
 
 ---
 
-## 6. Remote Control, Screen Mirror & Capture
+## 5. Control, Air Mouse, Touchpad, Gamepad & Screen Capture
 
 Tap the raised center **Control** button in the bottom dock:
 
-- **Remote**: Toggle between **D-Pad** and **Touchpad** modes. Use Back, Home, Menu, Volume +/-/Mute, Power, Media controls, and the **Send Text** bar to type queries or URLs straight onto your TV.
-- **Screen Mirror**: Displays a refreshed view of your TV screen that responds to taps, swipes, and directional buttons.
-- **Screenshot & Screen Record**: Save PNG screenshots or silent MP4 screen recordings to your controller device. *(DRM-protected video streams may appear blank due to Android platform security.)*
+- **D-Pad, Touchpad & Air Mouse**: Switch between **D-Pad** (with dual Voice Mic buttons, volume, media, `-10s/+10s`, `CC/Sub`, `Audio`), **Touchpad & Scroll** (virtual cursor, click, long-press, 2-finger scroll), **Air Mouse (Gyro)** laser pointing, **Simple Family Remote**, **Virtual Gamepad**, **Channels 0–9**, or **Vol Keys: On/Off** to use phone volume hardware buttons.
+- **Keyboard, Snippets & Scan TV Screen**: Send text, paste/pull clipboard, auto-hide the on-screen TV keyboard, save reusable snippets or masked logins (with 15s auto-wipe), or use **Scan TV** to read on-screen QR/activation URLs (`youtube.com/activate`, etc.) and codes right on your phone.
+- **Screen Mirror, Screenshot & Screen Record**: Control the TV directly from a refreshed mirror with `1×/2×/3×` zoom and **Inspect Pixel**, capture PNG screenshots, or record MP4 clips (`Save to Phone` / `Keep on TV`, resolution, duration, and `2–20 Mbps` bitrate).
+- **Dashboard Search, Now Playing & Multi-TV**: Tap the top-bar **Search** icon to find any tool, app, or macro; tap the **Connected** pulse pill to switch TVs or run **Sleep All Online TVs**; and use the **Now Playing** card for live media + volume slider control.
 
 ---
 
-## 7. Install Apps, Split APKs & Transfer Files
+## 6. Install Apps, Batch Uninstall, File Manager & Media Casting
 
 Open **Apps** in the bottom dock:
 
-- **App Manager**: Switch between **Installed**, **Built-in**, and **Running** apps to launch, force-stop, clear cache/data, disable/enable, or uninstall.
-- **Install Local APKs**: Open **Install Apps → Choose APKs → Browse device**. For split APK bundles, select the base APK and all matching split APKs together.
-- **1-Click App Install**: Select a supported TV app (such as SmartTube, Projectivy Launcher, Kodi, or FLauncher). A4 TV Bridge downloads the ABI-matched official GitHub release, checks its **SHA-256 hash** and **package ID**, and installs it onto your TV.
-- **File Manager**: Browse `/sdcard` on the TV to upload, download, rename, move, create folders, or delete files.
-- **Send Files**: Quickly push media or APKs into your TV's `Downloads`, `Movies`, `Music`, `Pictures`, or `Documents` folder (saved inside an `A4TVBridge/` subfolder).
+- **Apps Manager**: Switch between **Installed**, **Built-in**, and **Running** tabs, filter by smart categories (`Media & Video`, `Launchers`, `Tools & Files`, `Games`, `System & OEM`), tap **Select** (or long-press) to batch-uninstall with a 6-second **Undo** toast, or inspect **App Usage Dashboard**.
+- **1-Click Verified App Install**: Install or update **SmartTube**, **Jellyfin**, **Aerial Views**, **Projectivy Launcher**, **Moonlight**, **Nova Video Player**, **VLC Player**, **Kodi**, **FLauncher**, **Tubular**, and **LocalSend** individually or via **Select All → Install Selected** (with ABI matching, SHA-256 checksum, and package ID checks), or sideload local `.apk` / split-APK bundles.
+- **File Manager, Direct URL Downloader, LAN Caster & USB Storage**: Browse `/sdcard`, push files into `A4TVBridge/` folders, download URLs/APKs directly on the TV, stream phone videos over HTTP `Range` LAN casting, discover local SMB/NAS/Jellyfin/Plex servers, push `.srt`/`.m3u` files, and move apps to Adoptable USB storage.
 
 ---
 
-## 8. Home Screen, 1080p Themes & Block Ads
+## 7. Home Themes, Routines, Display, Audio, Security & Network
 
-- **Home & Themes** (`TV Care → Home & Themes`):
-  - Switch your default TV Home launcher (e.g., Projectivy Launcher or FLauncher) in one tap — A4 TV Bridge remembers your preference for **Check my TV**.
-  - Choose one of the 4 clean-room `1920×1080` themes (`Nordic Slate`, `Obsidian Gold`, `Deep Ocean`, `Emerald Dusk`) and tap **Push to TV** to generate and transfer the wallpaper on-device.
-- **Block Ads (Private DNS)** (`TV Care → Block Ads`):
-  - Pick an encrypted DNS-over-TLS provider (`AdGuard DNS`, `NextDNS`, `Control D`, or a custom hostname) to reduce ad and tracker requests across apps on Android 9+ TVs.
+- **Home & Themes**: Switch default TV launchers, configure a **Startup Auto-Launch Target** (app or HDMI 1–4), push 4 on-device `1920×1080` themes, or sync up to 25 photos into **TV Photo Frame**.
+- **Routines, Live Macros, Schedules & Smart Home Webhooks**: Run built-in presets, record live button sequences (**Rec Macro**), schedule time-based automations, or trigger **Home Assistant / WLED / Hue** LAN webhooks.
+- **TV Care Toolboxes**: Access 50+ specialized utilities across **Performance, RAM & Thermal** (Task Manager, ZRAM, FPS/Thermal, Boot, Doze, CEC/WakeLock), **Security, Privacy, Updates & Profiles** (Permission Matrix, Mic/Camera Kill-Switch, OTA & Play Store Update Blockers, Kids Mode PIN Lock, Guest Profiles, Crash Doctor, Accessibility Repair), **Network, Ad-Blocking & VPN** (Private DNS, DNS Benchmark, Hosts, VPN Kill-Switch, Wi-Fi, Captive Portal, Bandwidth, NTP Clock Sync), and **Display & Audio** (HDMI/120Hz Modes, Overscan/OLED Calibration, 4K HDR & Widevine L1/L3, PiP, Force-Landscape, Split-Screen, Bluetooth A2DP Codecs & Audio Lip-Sync EQ).
 
 ---
 
-## 9. Monitor Device Info & Use the ADB Shell
+## 8. Device Info, ADB Shell, Logcat & Automatic In-App Updates
 
-- **Device Info**: Open from the Dashboard or TV Care to inspect **Overview**, **CPU**, **Memory**, and **Network** (live 1-second chart, Wi-Fi band/signal, and per-app traffic). Tap **Share Info** to export a clean diagnostic summary.
-- **ADB Shell**: Tap **Shell** in the bottom dock, enter any non-interactive command (e.g., `getprop ro.build.version.release` or `pm list packages -3`), and tap **Run command** to view output and exit code.
-
----
-
-## 10. Automatic In-App Updates
-
-A4 TV Bridge checks `RatherAsif04/A4-TV-Bridge` GitHub Releases automatically every time the app opens and manually under **About → Check for updates**:
-
-1. When a newer release is available, the update sheet opens immediately — tap **Download & install** (or **Install update** in **About**).
-2. The app downloads the APK with a live progress bar, verifies its **SHA-256 digest** and **package ID** (`dev.a4tvbridge.app`), and opens Android's installer.
-3. If Android asks for **Install unknown apps** permission for A4 TV Bridge, allow it once and press Back — the update prompt resumes automatically.
+- **Device Info, ADB Shell & Logcat**: Monitor **Overview**, **CPU**, **Memory**, and **Network** live telemetry, run commands in **ADB Shell**, filter crashes in **Logcat Inspector**, jump into 12 **Hidden TV System Menus**, or export a privacy-scrubbed Markdown **TV Diagnostic Health Report**.
+- **Automatic In-App Updates**: A4 TV Bridge checks `RatherAsif04/A4-TV-Bridge` GitHub Releases automatically on startup and under **About → Check for updates**, verifying the release **SHA-256 digest** and **package ID** (`dev.a4tvbridge.app`) before opening Android's installer.
 
 ---
 
 ## Troubleshooting
 
 - **TV does not appear in network search**: Ensure both devices are on the same subnet (disable Guest Wi-Fi / AP isolation), verify **Wireless debugging** or **Network debugging** is ON, or connect directly with **Enter TV address**.
-- **Pairing code rejected**: On Android 11+, the **pairing port** shown inside the *"Pair device with pairing code"* dialog is different from the main **connection port** and changes each time you reopen the dialog.
+- **Pairing code rejected**: On Android 11+, the **pairing port** shown inside *"Pair device with pairing code"* differs from the main **connection port** and changes each time you reopen the dialog.
 - **Connection drops while approving prompt**: Keep the TV screen awake while tapping **Allow** on the TV prompt, and select **Always allow from this computer**.
 - **Devices without ADB**: Casting-only dongles and TVs whose firmware removes ADB entirely cannot be controlled over ADB.

@@ -4,12 +4,12 @@
   <h1>A4 TV Bridge</h1>
 
   <p>
-    <strong>Private, local-network ADB command center for Android TV, Google TV, and compatible Fire TV — featuring a live TV scanner, adaptive remote &amp; screen record studio, CleanYourTV auto-debloater, real-time telemetry, app &amp; file manager, Private DNS ad blocker, and 1080p theme studio.</strong>
+    <strong>Private, local-network ADB command center for Android TV, Google TV, and compatible Fire TV — featuring live TV discovery, an adaptive D-Pad/Touchpad/Air Mouse remote, screen mirror &amp; recording studio, CleanYourTV auto-debloater, real-time telemetry, app &amp; USB storage manager, routines &amp; smart-home webhooks, display/audio calibration, VPN &amp; DNS ad-blocking, and a 1080p theme studio.</strong>
   </p>
 
   <p>
     <a href="https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest">
-      <img src="https://img.shields.io/github/v/release/RatherAsif04/A4-TV-Bridge?logo=github&label=GitHub&color=007ec6" alt="GitHub Release" />
+      <img src="https://img.shields.io/badge/GitHub-Latest%20Release-007ec6?logo=github" alt="Latest Release" />
     </a>
     <a href="https://github.com/RatherAsif04/A4-TV-Bridge/releases">
       <img src="https://img.shields.io/github/downloads/RatherAsif04/A4-TV-Bridge/total?logo=github&label=Downloads&color=007ec6" alt="GitHub Downloads" />
@@ -21,17 +21,28 @@
   </p>
 
   <p>
-    <a href="#screenshots">Screenshots</a> &bull;
     <a href="#about">About</a> &bull;
+    <a href="#screenshots">Screenshots</a> &bull;
     <a href="#all-features">All Features</a> &bull;
     <a href="#device-matrix">Device Matrix</a> &bull;
     <a href="#how-to-use">How to Use</a> &bull;
     <a href="#licenses--attribution">Licenses</a> &bull;
     <a href="docs/FEATURES.md">Full Feature Guide</a> &bull;
-    <a href="CHANGELOG.md">Changelog</a> &bull;
+    <a href="docs/USAGE.md">Usage Guide</a> &bull;
     <a href="SECURITY.md">Security</a>
   </p>
 </div>
+
+---
+
+## About
+
+**A4 TV Bridge** turns any Android phone or tablet (Android 8.0+ / API 26+) into a fast, private, zero-tracking local-network ADB command center for your television.
+
+- **Direct Local Control**: Commands, files, captures, LAN media streams, and live telemetry travel directly between your phone and your TV over Wi-Fi/Ethernet — no cloud relay, no account login, and no analytics or telemetry SDKs.
+- **Built for Safety**: Every system-modifying workflow includes plain-English safety guidance, live ADB readback verification, boot-loop protection (`CORE_RE` + active Home launcher/HDMI/IME/Wi-Fi setup guards), 6-second batch-uninstall undo, and one-tap recovery in **Restore**.
+- **Modern Android Craftsmanship**: Bundled **Plus Jakarta Sans** &amp; **JetBrains Mono** typography, **System Default**, **Light**, **Dark**, and **AMOLED Black** themes with **Android 12+ Material You Dynamic Color**, adaptive &amp; monochrome launcher icons, Android 13+ Predictive Back, tactile connection haptics, edge-to-edge insets, and responsive phone/tablet layouts.
+- **Independent Open Source**: Authored and maintained by [RatherAsif04](https://github.com/RatherAsif04) under the [MIT License](LICENSE), with community TV debloat profiles powered by [CleanYourTV](https://github.com/Gathin23/cleanyourtv) (MIT).
 
 ---
 
@@ -41,21 +52,21 @@
   <tr>
     <td align="center" width="33%">
       <img src="docs/screenshots/01-dashboard-dark.jpg" alt="Dashboard — Dark Mode" width="250" /><br />
-      <sub><strong>Dashboard (Dark Mode)</strong><br />Live TV storage, CPU/RAM/Network tiles, Rename TV &amp; quick tools</sub>
+      <sub><strong>Dashboard (Dark Mode)</strong><br />Live TV storage, CPU/Memory/Network tiles, Now Playing &amp; Volume slider, and customizable Quick Actions</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/02-control-remote.jpg" alt="Remote Control — Adaptive Viewport" width="250" /><br />
-      <sub><strong>Adaptive Remote Control</strong><br />Viewport-fitting D-Pad/Touchpad, capture bar, volume, media &amp; TV keyboard</sub>
+      <sub><strong>Adaptive Remote Control</strong><br />D-Pad / Touchpad / Air Mouse modes, dual mic buttons, capture bar, volume/media keys &amp; TV keyboard</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/03-apps-manager-light.jpg" alt="Apps Manager — Light Mode" width="250" /><br />
-      <sub><strong>Apps Manager (Light Mode)</strong><br />Balanced quick strip, real TV app icons, search &amp; swipe-down refresh</sub>
+      <sub><strong>Apps Manager (Light Mode)</strong><br />1-Click Install, File Manager &amp; App Tools strip, smart category pills, search &amp; swipe-down refresh</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="33%">
       <img src="docs/screenshots/04-screen-record-dark.jpg" alt="Screen Record Settings Sheet" width="250" /><br />
-      <sub><strong>Screen Record Studio</strong><br />One-tap mode, phone/TV storage, resolution, time limit &amp; bitrate slider</sub>
+      <sub><strong>Screen Record Studio</strong><br />One-tap mode, phone/TV storage, resolution limit, time limit &amp; bitrate slider</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/05-cleanup-tv.jpg" alt="Clean Up TV — 518 CleanYourTV Lists" width="250" /><br />
@@ -63,33 +74,41 @@
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/06-device-info.jpg" alt="Device Info — Live Telemetry & Connected Devices" width="250" /><br />
-      <sub><strong>Device Info (Live Telemetry)</strong><br />Live CPU/Memory/Storage gauges, 1s throughput chart &amp; Bluetooth devices</sub>
+      <sub><strong>Device Info (Live Telemetry)</strong><br />Live CPU/Memory/Storage rings, 1s throughput chart &amp; Bluetooth/audio connected devices</sub>
     </td>
   </tr>
 </table>
 
 <details>
-  <summary><strong>More screenshots (Check my TV, Home &amp; Themes, 1-Click Install Apps &amp; ADB Shell)</strong></summary>
+  <summary><strong>More screenshots (Check my TV, Home &amp; Themes, 1-Click Install Apps, ADB Shell, TV Care Toolboxes &amp; Air Mouse)</strong></summary>
   <br />
   <table>
     <tr>
-      <td align="center" width="50%">
+      <td align="center" width="33%">
         <img src="docs/screenshots/07-check-my-tv.jpg" alt="Check my TV — Drift & System Health Checks" width="250" /><br />
         <sub><strong>Check my TV</strong><br />OTA drift detection, launcher lock check &amp; system health audit</sub>
       </td>
-      <td align="center" width="50%">
+      <td align="center" width="33%">
         <img src="docs/screenshots/08-home-themes.jpg" alt="Home & Themes — Launcher Switcher & 1080p Theme Studio" width="250" /><br />
         <sub><strong>Home &amp; Themes</strong><br />Default launcher switcher, 1-click Projectivy &amp; 4 clean-room 1080p wallpapers</sub>
       </td>
+      <td align="center" width="33%">
+        <img src="docs/screenshots/09-install-apps.jpg" alt="Install Apps — 1-Click Verified TV Apps" width="250" /><br />
+        <sub><strong>1-Click Verified App Installer</strong><br />Live Install / Installed / Update badges, batch Select All &amp; local APK sideloading</sub>
+      </td>
     </tr>
     <tr>
-      <td align="center" width="50%">
-        <img src="docs/screenshots/09-install-apps.jpg" alt="Install Apps — 1-Click Verified TV Apps" width="250" /><br />
-        <sub><strong>Install Apps</strong><br />1-Click Verified GitHub releases (Install / Installed / Update) &amp; APK sideloading</sub>
-      </td>
-      <td align="center" width="50%">
+      <td align="center" width="33%">
         <img src="docs/screenshots/10-adb-shell.jpg" alt="ADB Shell / Terminal" width="250" /><br />
-        <sub><strong>ADB Shell / Terminal</strong><br />Quick command preset chips, JetBrains Mono input &amp; non-interactive shell runner</sub>
+        <sub><strong>ADB Shell / Terminal</strong><br />Quick command preset chips, JetBrains Mono runner &amp; Logcat/Diagnostics toolbox</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/screenshots/11-tv-care-toolbox.jpg" alt="TV Care & Specialized Toolboxes" width="250" /><br />
+        <sub><strong>TV Care Hub</strong><br />Cleanup, junk sweepers, media cache optimizer &amp; specialized toolboxes</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/screenshots/12-air-mouse-touchpad.jpg" alt="Air Mouse & Virtual Touchpad" width="250" /><br />
+        <sub><strong>Air Mouse &amp; Virtual Touchpad</strong><br />Gyro laser pointer, two-finger scroll pad, click/right-back &amp; browser tab keys</sub>
       </td>
     </tr>
   </table>
@@ -97,75 +116,68 @@
 
 ---
 
-## About
-
-**A4 TV Bridge** turns any Android phone or tablet (Android 8.0+ / API 26+) into a fast, private, zero-tracking local-network ADB command center for your television.
-
-- **Direct Local Control**: Commands, files, captures, and live telemetry travel directly between your phone and your TV over your local Wi-Fi/LAN — no cloud relay, no account login, and no analytics or telemetry SDKs.
-- **Built for Safety**: Every system-modifying workflow includes plain-English safety guidance, live ADB readback verification, boot-loop protection (`CORE_RE` + Home/HDMI/Wi-Fi setup guards), and one-tap undo in **Restore**.
-- **Modern Android Polish**: Bundled **Plus Jakarta Sans** &amp; **JetBrains Mono** typography, **System Default**, **Light**, and **Dark** themes with **Android 12+ Material You Dynamic Color**, adaptive &amp; monochrome launcher icons, Android 13+ Predictive Back, tactile connection haptics, edge-to-edge insets, and responsive phone/tablet layouts.
-- **Independent Open Source**: Authored and maintained by [RatherAsif04](https://github.com/RatherAsif04) under the [MIT License](LICENSE), with community TV debloat profiles powered by [CleanYourTV](https://github.com/Gathin23/cleanyourtv) (MIT).
-
----
-
 ## All Features
 
-> For technical details, ADB commands, and every screen breakdown, see **[docs/FEATURES.md](docs/FEATURES.md)**.
+> For technical details, ADB commands, and per-screen breakdowns, see **[docs/FEATURES.md](docs/FEATURES.md)**.
 
-### 1. Radar TV Scanner, TLS Pairing, Saved TVs &amp; Tactile Haptics
-- **Live Radar Pulse Scanner**: Scans your LAN via mDNS (`_adb-tls-connect._tcp`, `_adb-tls-pairing._tcp`, `_adb._tcp`) and legacy port `5555` with a live 3-step connection stepper (`Scan → Connect → Approve on TV`).
-- **1-Tap Saved TVs, Wake-on-LAN &amp; Quick Rename**: Previously connected TVs appear directly on the Welcome screen with **Wake** (local-network Wake-on-LAN using auto-saved TV MAC addresses) and **Connect** buttons, plus **Power Menu** and **Rename** right on the Dashboard.
-- **Android 11+ Wireless Pairing &amp; Setup Guide**: Supports TLS 6-digit pairing codes, manual IP:port entry, and an interactive **ADB Debugging Guide** covering Google TV, Android TV, and Fire TV.
-- **Tactile Connection Haptics &amp; Live Drop Detection**: Delivers distinct haptic pulses when a TV connection is established (including automatic post-reboot reconnect) or lost/disconnected, respecting system haptic settings and automatically detecting live socket drops across polling, remote input, tasks, and screen recording.
+### 1. Discovery, Connection Pulse, Pairing & Multi-TV Control
+- **Live Radar Pulse Scanner & Stepped Connection**: Discovers TVs on your LAN via mDNS (`_adb-tls-connect._tcp`, `_adb-tls-pairing._tcp`, `_adb._tcp`) and legacy port `5555` with a live 3-step stepper (`Scan → Connect → Approve on TV`) and an interactive **ADB Debugging Guide** for Google TV, Android TV, and Fire TV.
+- **Connection Pulse & Auto-Heal (Port 5555 Lock)**: Top-bar animated sonar health pill (`Connected`, `Slow link`, `Reconnecting`) backed by a lightweight heartbeat, paired with **Wireless ADB Auto-Heal** to recover rotated Android 11–14+ ports or lock persistent port `5555`.
+- **Multi-TV Switcher, Room Controls & Wake-on-LAN**: Parallel LAN reachability probes (`Online` / `Sleeping`) across all saved TVs, 1-tap switching, **Wake** via auto-saved MAC addresses (Wake-on-LAN), quick **Rename**, and a **Sleep All Online TVs** room action.
+- **Tactile Connection Haptics & Drop Detection**: Distinct haptic pulses on connect (including post-reboot auto-reconnect) and disconnect, respecting Android system haptic settings.
 
-### 2. Clean Up TV (Powered by CleanYourTV — 518 Device Lists)
-- **Automatic TV Profile Matching**: Reads TV `manufacturer`, `brand`, `model`, `device`, and `board` properties on connect and matches against **518 community device profiles** (`profiles.json` + `profiles_meta.json`, synced from `Gathin23/cleanyourtv`) with universal consensus fallback and a searchable 518-list picker.
-- **Boot-Loop &amp; Lock-Out Safety Guards**: Automatically protects active Home launchers, HDMI/AV &amp; `TvInputService` packages, `setupwraith` Wi-Fi owners, Settings, keyboards, and critical Android core packages (`CORE_RE` with `CORE_OK` allowlist).
-- **1-Tap Batch Disable &amp; Live Readback**: Shows community disable percentages, runs batch `pm disable-user --user 0` with live progress, and verifies every package immediately via `pm list packages -e --user 0`.
-- **Undoable UI Animation Speedup**: Switch window, transition, and animator scales between `1.0x Normal`, `0.5x Snappy`, and `0x Instant` — restorable anytime in **Restore**.
+### 2. Dashboard, Global Search, Now Playing & Quick Actions
+- **TV Overview & Storage Bar**: Live TV model, codename, OS version, IP:port, transport badge, right-anchored `df -Pk` storage gauge, **Power Menu** button, and **Rename**.
+- **Live Now Playing & Volume Slider**: Reads active TV media sessions (`dumpsys media_session`) to show track/title/app, **Play/Pause**, **Next**, **Mute**, and an interactive TV volume slider right on the Dashboard.
+- **Universal Global Search**: Header **Search** icon and Dashboard search bar spanning all 50+ tools (with smart synonyms like `dpi`, `ping`, `headphones`, `pip`, `adguard`, `gamepad`, `ntp`), installed TV apps (1-tap launch), saved routines/macros, and direct **"Search `<query>` on TV"**.
+- **Customizable Quick Actions, Favourites & All Tools**: Pin your favorite tools directly to the Dashboard (`+ Add / Remove`) or browse every capability in **All Tools**.
 
-### 3. Check my TV, Free Up Space, Backup &amp; Restore
-- **Automatic Drift Detection**: Detects if any previously cleaned bloatware was silently re-enabled by an OTA update and lets you re-disable drifted packages in one tap.
-- **Launcher &amp; ADB Security Audit**: Verifies your preferred Home launcher stayed active, checks Private DNS status, and warns if `ro.adb.secure=0` (unauthenticated network ADB) is exposed on your TV.
-- **Post-Reboot Persistence Verification**: Reboots the TV, waits for port `5555` auto-reconnect, and re-runs the full health check automatically.
-- **Free Up Space, Storage Breakdown &amp; 1-Tap Restore**: Visual **TV Storage Overview** card, ranked **Largest TV Apps** (App/Data/Cache breakdown) and **Largest `/sdcard` Folders** analyzer, cache trimming (`pm trim-caches`), plus **Restore** to re-enable individual apps, **Turn all apps back on**, reinstall removed system apps, or revert animation scales.
-- **JSON Setup Backup &amp; Post-Reset Restore**: Export your TV's installed user apps (versions, enabled states, runtime permissions, and Remote pins) alongside animation scales, Private DNS, active launcher, and disabled bloatware to a portable `.json` file on your phone. After a TV factory reset, import the JSON file to preview differences, re-apply settings and bloatware cleanup with Safety Guards, restore permissions on reinstalled apps, and reinstall missing apps via 1-Click Install, Google Play, or local APKs.
+### 3. Adaptive Remote, Air Mouse, Touchpad, Gamepad & Keyboard Tools
+- **D-Pad, Touchpad & Air Mouse (Gyro)**: Viewport-fitting remote supporting **D-Pad**, **Touchpad** (single-finger cursor drag, tap-to-click, long-press, two-finger scroll, sensitivity tiers, and Browser Tab key), and phone-gyroscope **Air Mouse** laser pointing with **Recenter Laser**, plus **Phone Hardware Volume Keys (`Vol Keys: On/Off`)**.
+- **Simple Family / Guest Remote & Dual Corner Mics**: Clutter-free high-contrast **Family Remote** with oversized Power, Volume, D-Pad + OK, and 4 customizable app tiles; dual corner microphone buttons on the main D-Pad trigger Voice Dictation / TV Voice Search.
+- **Virtual Gamepad & Channel Zapper**: Tactile **Gamepad** sheet (`L1/R1/L2/R2`, `A/B/X/Y`, D-Pad, `Select/Start/Guide`) for Moonlight and Android TV games, plus a **TV Channels & IPTV Keypad** (`0–9`, `CH+/CH−`, `Guide/EPG`, `Last Ch`, and color teletext keys).
+- **Physical Remote Button Remapper**: Captures live hardware key presses (`getevent -lt`) and lets you remap sponsored buttons (**Netflix**, **Prime Video**, **Disney+**, **YouTube**) to SmartTube, Jellyfin, Kodi, Projectivy, or custom routines with 1-tap **Freeze Original App**.
+- **TV Keyboard (IME), Snippets, 15s Auto-Wipe Vault & Clipboard Sync**: Auto-hide the giant on-screen TV keyboard while typing (`show_ime_with_hard_keyboard`), switch TV IMEs, beam reusable snippets or masked passwords with **15-second automatic clipboard wipe**, **Paste Clip**, **Pull TV**, and voice-to-TV input.
+- **Scan TV Screen (QR, URL & Activation Code Reader)** & **Android Share Sheet → Open on TV**: Decode on-screen activation URLs (`youtube.com/activate`, `plex.tv/link`, `trakt.tv/activate`) and 6–8 character login codes directly on your phone without pointing your camera, or share any URL from phone apps straight to SmartTube/TV.
+- **Quick Settings Tile & Home Screen Widget**: Open the Remote from Android Quick Settings or tap **Power** (with automatic WoL fallback), **Mute**, **Vol −**, **Vol +**, and pinned TV app shortcuts straight from your phone home screen.
 
-### 4. Adaptive Remote Control, Power Menu, Now Playing, Voice &amp; Clipboard Sync
-- **Dynamic Viewport-Fitting Remote &amp; Phone Volume Keys**: Adapts spacing, button heights, and D-Pad proportions dynamically across compact (`16:9`) and tall (`19.5:9` / `20:9+`) displays, with a **Vol Keys: On/Off** toggle that maps your phone's physical Volume Up/Down buttons directly to TV volume.
-- **TV Power Menu &amp; Direct HDMI Input Switcher**: Dedicated **Power Menu** (**Toggle Power**, **Sleep**, **Wake**, **Restart TV**, **Power Off**, **Wake-on-LAN**, **Recovery**, **Bootloader**) plus direct **HDMI 1 / 2 / 3 / eARC** input discovery and 1-tap port switching (also usable inside custom TV Routines).
-- **Live "Now Playing" Bar &amp; Visual Volume Slider**: Shows active TV media playback (app, title, Playing/Paused state, Play/Pause &amp; Next) paired with a real-time interactive TV volume slider and Mute button directly on the Dashboard.
-- **Phone ↔ TV Clipboard Sync &amp; Voice-to-TV**: One-tap **Paste Clip** (safe for long passwords, URLs &amp; special characters), **Pull TV** clipboard, and **Voice** dictation (tap to type on TV; long-press to trigger TV Search) right inside the Remote keyboard bar.
-- **Android Share Sheet → "Open on TV"**: Share any YouTube link, web page, or direct stream URL from any phone app straight to your TV — with automatic **SmartTube** detection for ad-free YouTube playback.
-- **TV Sleep Timer**: Schedule `15m`–`120m` (or custom) timers to pause media and/or put your TV to sleep, backed by a live in-app banner and ongoing notification with **`+15 min`** and **`Cancel`** buttons.
-- **Quick Settings Tile &amp; Home Screen Widget**: Launch the Remote from Android's Quick Settings shade or tap **Power** (with automatic Wake-on-LAN fallback for sleeping TVs), **Mute**, **Vol −**, and **Vol +** straight from the **A4 TV Remote** home screen widget.
-- **Interactive Screen Mirror &amp; Screen Record Studio**: Live-status mirror view with tap/swipe gestures, PNG screenshots, and configurable MP4 screen recording (`Save to Phone` or `Keep on TV`, resolution, time limit, `2–20 Mbps` bitrate) with an ongoing **Stop &amp; Save** notification.
+### 4. Screen Mirror (Magnifier), Screenshot, Recording Studio & TV HUD
+- **Screen Mirror with 1×/2×/3× Magnifier & Pixel Inspector**: Interactive phone-mirror view translating taps/swipes to TV input, pan/zoom magnification (`1×`, `2×`, `3×`), and an **Inspect Pixel** crosshair showing exact TV `(X, Y)` coordinates, `#RRGGBB` hex color, and luminance %.
+- **Screenshot & Configurable Screen Record Studio**: Save PNG screenshots or silent MP4 recordings (`Save to Phone` or `Keep on TV`, resolution limit, time limit, `2–20 Mbps` bitrate slider, and one-tap mode) with an ongoing **Stop & Save** notification.
+- **TV Sleep Timer, Ambient Clock HUD & Family Intercom**: Schedule countdown timers (`Sleep Only`, `Pause Only`, `Pause & Sleep`) with `+15 min`/`Cancel` notification actions, flash an ambient clock/thermal HUD, or beam household banners (*"Dinner is ready!"*, *"Check your phone"*) to the TV screen.
 
-### 5. Apps Manager, Smart Categorisation, Batch Uninstall with Undo &amp; 1-Click Verified App Installer
-- **Direct Apps Hub &amp; Smart Categorisation**: Bottom dock **Apps** tab lands directly in **Apps** with a balanced full-width quick strip (`1-Click Install`, `File Manager`, `Send Files`), **swipe-down pull-to-refresh**, original TV app icons extracted directly from installed APKs, segmented `Installed` / `Built-in` / `Running` filters, horizontal **Category Filter Pills** (`All`, `Media &amp; Video`, `Launchers`, `Tools &amp; Files`, `Games`, `System &amp; OEM`) with color-coded category badges on each row, preserved search/tab state, and smooth 60-item pagination.
-- **Batch Uninstall with 6-Second Undo Toast**: Enter **Select** mode (or long-press any user-installed app row) to choose multiple apps (or tap **Select All**) and tap **Uninstall Selected (`N`)** — queued apps hide immediately while a floating **Undo Toast Notification** above the bottom dock provides a 6-second countdown timer and **Undo (`6s`)** button to revert accidental removals before `pm uninstall --user 0` runs.
-- **A4 App Detail &amp; Safety Sheet**: Tap any app for plain-English guidance (`EASY TO UNDO` / `THINK FIRST` / `USER INSTALLED APP`), one-tap **Turn off / Turn on**, **Uninstall**, and collapsible **More app options** (`Open on TV`, `Add/Remove Shortcut`, `Permissions`, `Export APK`, `Force stop`, `Clear data`, `Open app info settings`, `Play Store`).
-- **1-Click Verified App Install &amp; Batch Multi-Install**: Fetches official GitHub releases for **SmartTube**, **Jellyfin for Android TV**, **Aerial Views**, **Projectivy Launcher**, **Moonlight**, **Nova Video Player**, and **LocalSend** with live **Install / Installed / Update** badges, multi-select checkboxes (`Select All / Deselect All` &amp; `Install Selected`), TV ABI matching, and **SHA-256 + package ID verification** before install, plus direct `.apk` and split-APK bundle sideloading.
+### 5. Apps Manager, Smart Categorisation, Batch Uninstall & 11-App 1-Click Installer
+- **Apps Hub & Smart Categorisation**: Direct bottom-dock **Apps** landing with a full-width action strip (`1-Click Install`, `File Manager`, `App Tools ▾`), swipe-down pull-to-refresh, original APK icons, `Installed` / `Built-in` / `Running` tabs, horizontal **Category Filter Pills** (`All`, `Media & Video`, `Launchers`, `Tools & Files`, `Games`, `System & OEM`), and **Quick App Launch Pad** pins.
+- **Batch Uninstall with 6-Second Undo Toast**: Long-press or tap **Select** / **Select All** on user apps to batch-uninstall while a floating 6-second countdown toast lets you revert accidental selections before `pm uninstall --user 0` runs.
+- **App Details & TV App Usage Dashboard**: Plain-English safety ratings, **Turn off/on**, **Open**, **Export APK**, **Permissions**, **Force stop**, **Clear cache/data**, **Play Store** link, plus an interactive **App Usage Dashboard** (`24h / 7d / 30d` Donut, Ranked Bar, and 2D Engagement Scatter charts).
+- **1-Click Verified App Installer (11 Apps + Batch Install)**: Live **Install / Installed / Update** status badges, `Select All` batch checkboxes, automatic TV ABI matching, and **SHA-256 + package ID verification** for **SmartTube**, **Jellyfin for Android TV**, **Aerial Views**, **Projectivy Launcher**, **Moonlight**, **Nova Video Player**, **VLC Player**, **Kodi**, **FLauncher**, **Tubular**, and **LocalSend**, plus local `.apk` & split-APK bundle sideloading.
 
-### 6. File Manager &amp; Send Files to TV
-- **Full TV Storage Browser**: Navigate `/sdcard` with **swipe-down pull-to-refresh**, quick destination pills, create folder, rename, move, delete, upload from phone, or download files back to your phone (compatible with Android 8–16 Toybox).
-- **Direct Send Files to TV**: Push APKs and media directly into `Downloads`, `Movies`, `Music`, `Pictures`, or `Documents` under an organized `A4TVBridge/` subfolder without extra popups.
+### 6. File Manager, Direct URL Downloader, LAN Media Casting & USB Storage
+- **Full TV File Manager & Send Files**: Browse `/sdcard` with swipe-down refresh, create folders, rename, move, delete, upload, download back to phone, or quickly push files into `Downloads`, `Movies`, `Music`, `Pictures`, or `Documents` under `A4TVBridge/`.
+- **Direct TV-Side URL & APK Downloader**: Download `.apk` files or media directly onto the TV (`curl`/`wget`) without the slower Phone → ADB double Wi-Fi hop.
+- **Instant Local Media Caster & LAN Server Scanner**: Stream phone videos/music/photos to your TV via an embedded HTTP/1.1 `Range` server (smooth 4K seeking), discover local **SMB**, **NAS**, **Jellyfin**, **Plex**, and **DLNA** shares, test LAN RTT, and push `.srt/.ass/.vtt` subtitles or `.m3u/.m3u8` IPTV playlists straight to VLC/Kodi/Nova.
+- **USB Drives & Adoptable Storage ("Move Apps to USB")**: Inspect USB flash drives/SSDs, safely mount/eject, toggle **Force Allow Apps on External**, partition drives as Adoptable/Mixed storage, move heavy TV apps (`pm move-package`), and benchmark internal/USB sequential Read/Write MB/s.
 
-### 7. Live Device Info, Connected Devices &amp; Network Telemetry
-- **4 Diagnostic Tabs**: `Overview` (live CPU/Memory/Storage gauges, **Connected Devices** card with category icons for paired/connected Bluetooth remotes, phones, audio, gamepads, TVs &amp; streaming sticks plus active **Audio Output**, uptime &amp; Private DNS), `CPU` (utilization, per-core metrics &amp; **CPU by Process Group**), `Memory` (RAM, reclaimable, swap, top process PSS/RSS with user-app force-stop &amp; refresh), and `Network` (1-second live Down/Up area chart, Wi-Fi band/RSSI/link speed, and per-app UID traffic attribution).
-- **Share Device Info**: Export a clean text summary of your TV's hardware, connected devices, audio route, and network profile in one tap.
+### 7. Clean Up TV (518 Lists), Check my TV, Sweepers, Restore & Backup
+- **Clean Up TV (CleanYourTV Engine)**: Auto-matches your TV (`manufacturer`, `brand`, `model`, `device`, `board`) against **518 community device profiles** with Safety Guards protecting Home launchers, HDMI/AV inputs, Settings, keyboards, `setupwraith`, and Android core packages (`CORE_RE`/`CORE_OK`), plus `1.0x / 0.5x / 0x` UI animation speedup.
+- **Check my TV & Restore**: Detects OTA-re-enabled bloatware drift, verifies your preferred launcher lock and `ro.adb.secure` safety, runs **Restart TV & verify** across reboots, and provides 1-tap undo in **Restore**.
+- **Junk Sweeper, Media Cache Optimizer, APK Extractor & JSON Backup/Migrator**: Sweep orphaned `.apk` installers and bloated thumbnails, prune Kodi/SmartTube/Jellyfin/Plex artwork caches without touching logins, batch-extract TV APKs as `.zip`, archive/clone app setups across TVs, and export/restore full TV setups (apps, permissions, launcher, DNS, scales, disabled bloatware) via portable JSON.
 
-### 8. Home Launchers, Screensaver &amp; Display Control, TV Routines &amp; Block Ads
-- **Screensaver &amp; Display Control (Aerial Views Helper)**: Inspect active display resolution, DPI, and refresh rate; switch your TV's active screensaver in one tap (highlighting **Aerial Views** with an instant **Test now** button); adjust screensaver timeout presets (`5m`–`Never`); and toggle **Stay Awake** and **HDMI-CEC**.
-- **One-Tap TV Routines &amp; Macros**: Trigger built-in or custom multi-step macros right from the Dashboard (**Switch HDMI Input**, **Movie Night**, **Ambient Art Mode**, **Quick Pause &amp; Mute**, or your own custom step sequences combining app launches, keys, URLs, delays, and screensaver/sleep).
-- **Launcher Switcher &amp; 1-Click Projectivy**: Lists real TV launchers (filtering out `FallbackHome`, `setupwraith`, and `factorytest`), switches your default Home launcher, remembers it for **Check my TV**, and offers 1-tap **Install / Update** for Projectivy Launcher.
-- **Clean-Room 1080p Theme Studio**: Generates 4 crisp `1920×1080` PNG wallpapers on-device (`Nordic Slate`, `Obsidian Gold`, `Deep Ocean`, `Emerald Dusk`) and pushes them directly to your TV — zero cloud downloads.
-- **Block Ads (Private DNS)**: Styled A4 bottom sheet with live TV DNS detection, 1-tap **AdGuard DNS**, **Mullvad Adblock**, **Control D**, **NextDNS**, or custom DoT hostname setup, and 1-tap restore of previous DNS settings.
+### 8. TV Routines, Live Macro Recorder, Schedules & Smart Home Webhooks
+- **TV Routines & Live Macro Recorder**: Built-in presets (**Switch HDMI Input**, **Movie Night**, **Ambient Art Mode**, **Quick Pause & Mute**) plus a custom multi-step routine builder and a live **Rec Macro / Stop** recorder that captures D-Pad, media, volume, HDMI, Wait/Delay, and app-launch sequences.
+- **Scheduled Routines & Smart Home LAN Webhooks**: Automate routines on chosen days/times (with optional Wake-on-LAN wake-up), and trigger custom LAN HTTP webhooks (`GET`/`POST`/`PUT` with Bearer Token/JSON) including templates for **Home Assistant**, **WLED**, and **Philips Hue**.
 
-### 9. ADB Shell, Filtered Logcat Inspector, Appearance &amp; Automatic In-App Updates
-- **ADB Shell &amp; Filtered Logcat Inspector**: Run TV commands with `13sp` **JetBrains Mono** output, quick command preset chips, and command history — plus a dedicated **Logcat Inspector** with severity filters (`All`, `Info+`, `Warn+`, `Errors`), package/tag search, crash shortcuts (`AndroidRuntime` / `FATAL`), TV buffer clear, and one-tap share export.
-- **Appearance &amp; Accessibility**: Switch instantly between **System Default**, **Light**, and **Dark**, toggle **Android 12+ Material You Dynamic Color**, and enjoy semantic auto-dismissing status banners, 48dp touch targets, and D-pad focus rings.
-- **Automatic In-App Updates**: Checks `RatherAsif04/A4-TV-Bridge` GitHub Releases automatically when the app opens (with lightweight `ETag` conditional caching) and on demand via **About → Check for updates**, verifies APK SHA-256 and package ID (`dev.a4tvbridge.app`), shows live download progress, and launches Android's installer in one tap.
+### 9. Display, Audio, Launchers, Themes & Calibration
+- **Home & Launchers + Clean-Room 1080p Theme Studio**: Switch default TV launchers, install Projectivy in one tap, configure **Startup / Boot Auto-Launch Target** (wake straight into SmartTube, Jellyfin, Kodi, or HDMI 1–4), and push 4 on-device `1920×1080` wallpapers (`Nordic Slate`, `Obsidian Gold`, `Deep Ocean`, `Emerald Dusk`) or sync phone photos into **TV Photo Frame**.
+- **Screensaver, HDMI Input, Refresh Rate & Split-Screen / PiP / Force Landscape**: Switch **Aerial Views**, toggle Stay Awake & HDMI-CEC, jump to **HDMI 1/2/3/eARC**, switch **23.976Hz / 24Hz / 50Hz / 60Hz / 120Hz** display modes, dock videos in **Picture-in-Picture**, force portrait mobile APKs into widescreen **16:9 Landscape**, or launch **2 apps side-by-side in Split-Screen**.
+- **4K HDR, Widevine L1/L3, Calibration, Captions & Comfort**: Inspect HDR10/Dolby Vision/AV1/HEVC/Atmos codecs and **Widevine DRM (`L1` vs `L3`) & HDCP 2.2** status, adjust `wm overscan` margins with lossless OLED uniformity/dead-pixel test slides, customize system Closed Captions, and toggle **Night Light / Warm Display**, Mono Audio, and Grayscale.
+- **Bluetooth Audio, A2DP Codec (`LDAC/aptX/AAC/SBC`), Battery & Lip-Sync EQ**: Connect headphones/soundbars, switch independent BT volume & low-latency A2DP offload, inspect live headset/remote/gamepad battery %, tune **−200 ms to +500 ms Audio Lip-Sync Delay** with a Flash & Click Sync Test, and apply **Dialog Enhancer** / **Late-Night** presets.
+
+### 10. Performance, Thermal/FPS, Security, OTA Guards & Network Tools
+- **Performance, RAM/ZRAM, Task Manager, FPS/Thermal & Boot/Doze**: Trim background processes (`am kill-all` + `pm trim-caches`), tune ZRAM/swappiness on 1–2 GB TVs, monitor live per-app CPU/RAM in **Task Manager**, chart live **SoC Thermals & FPS Jank** (with on-TV refresh/GPU bars), restrict boot auto-starts, whitelist apps from **Doze Sleep** (Tailscale, WireGuard, Plex), and inspect **HDMI-CEC Wake Reasons & WakeLocks**.
+- **Security, Permission Matrix, Hardware Kill-Switch, Profiles & OTA Blocker**: Run a full **TV Security & Privacy Audit**, revoke Mic/Camera/Location/Storage permissions in the **App Permission Matrix**, mute hardware TV mic/camera sensors & ad telemetry, block **OEM/Google/Fire TV OTA firmware updates**, freeze Play Store auto-updates for sideloaded APKs, enable PIN-locked **App Freeze / Kids Mode**, switch **Multi-User Guest/Kids Profiles**, auto-repair disabled **Accessibility Services** (Projectivy/Button Mapper), silence toast pop-ups with **Cinema DND**, and rescue crash loops with **Safe-Mode Doctor**.
+- **Network, Private DNS Ad-Blocker, Benchmarks, Wi-Fi, VPN & Clock/NTP**: Apply **AdGuard**, **Mullvad Adblock**, **Control D**, **NextDNS**, or custom DoT hostnames, benchmark live TV DNS speed & ad-block efficacy, inspect `/system/etc/hosts`, verify active **VPN tunnels (`tun0`/`wg0`/`tailscale0`)**, exit IP & **Kill-Switch Lockdown**, switch Wi-Fi SSIDs, open **Hotel Captive Portal** logins, inspect Ethernet/Wi-Fi IP/Gateway & flush DNS, monitor per-app bandwidth, run a **4K Streaming Diagnostics Test**, and fix TLS certificate errors via **TV Clock & NTP Sync**.
+- **Device Info, ADB Shell, Logcat, Health Dossier & Automatic Updates**: Inspect 4 live telemetry tabs (`Overview`, `CPU`, `Memory`, `Network`), jump into 12 **Hidden TV System Menus**, run commands in **ADB Shell**, filter crashes in **Logcat Inspector**, export a privacy-scrubbed Markdown **TV Diagnostic Health Report**, and receive SHA-256 verified **In-App GitHub Release Updates** automatically or via **About → Check for updates**.
 
 ---
 
@@ -173,28 +185,28 @@
 
 > **Legend:** ✅ Supported &nbsp;|&nbsp; ⚠️ Partial / Firmware-dependent &nbsp;|&nbsp; ❌ Not supported by OS
 
-### Target TV &amp; Streaming Devices
+### Target TV & Streaming Devices
 
 | Platform / Brand | OS Versions | ADB Connection | Clean Up TV | Private DNS | Launcher Switch | Live Telemetry (CPU / RAM / BT / Audio) | Notes |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Google TV / Chromecast / Streamer** | Android TV 11–14+ | ✅ TLS &amp; 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | Supports 6-digit Wireless Debugging pairing |
+| **Google TV / Chromecast / Streamer** | Android TV 11–14+ | ✅ TLS &amp; 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | Supports 6-digit Wireless Debugging pairing &amp; dynamic port auto-heal |
 | **Sony BRAVIA (Android TV / Google TV)** | Android TV 9–14 | ✅ TLS / 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | HDMI/AV `TvInputService` auto-protected |
 | **Xiaomi Mi TV / Mi Box / Mi Stick** | Android TV 9–14 | ✅ 5555 / TLS | ✅ Exact profiles | ✅ | ✅ | ✅ | PatchWall &amp; `setupwraith` guards built in |
 | **TCL / Hisense / Thomson / Vu** | Android TV 9–14 | ✅ 5555 / TLS | ✅ Exact profiles | ✅ | ✅ | ✅ | Includes 518 CleanYourTV vendor lists |
-| **NVIDIA SHIELD TV (2015–Pro)** | Android TV 9–11 | ✅ 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | Full `dumpsys` &amp; Ethernet/Wi-Fi metrics |
-| **Onn 4K / Streaming Boxes** | Android TV 10–14 | ✅ TLS / 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | Fast setup with 1-Click Projectivy install |
+| **NVIDIA SHIELD TV (2015–Pro)** | Android TV 9–11 | ✅ 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | Full `dumpsys`, Ethernet &amp; hardware codec metrics |
+| **Onn 4K / Streaming Boxes** | Android TV 10–14 | ✅ TLS / 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | Fast setup with 1-Click Projectivy &amp; OTA guard |
 | **Operator STBs (Jio / Airtel Xstream)** | Android TV 9–12 | ✅ 5555 | ⚠️ Auto-detect | ⚠️ Varies | ⚠️ OEM lock | ✅ | Some operator ROMs lock stock launcher or Private DNS |
-| **Amazon Fire TV / Fire Stick** | Fire OS 6–8 | ✅ 5555 | ⚠️ Auto-detect | ⚠️ OS 7+ | ⚠️ Blocked on newer OS | ⚠️ Limited `netstats` | Amazon blocks default launcher remap on recent Fire OS updates |
+| **Amazon Fire TV / Fire Stick** | Fire OS 6–8 | ✅ 5555 | ⚠️ Auto-detect | ⚠️ OS 7+ | ⚠️ Blocked on newer OS | ⚠️ Limited `netstats` | Amazon restricts default launcher remap on newer Fire OS builds |
 
 ### Controller App (Phone / Tablet)
 
 | Category | Support | Notes |
 | :--- | :---: | :--- |
-| **Android 8.0 – 11 (API 26–30)** | ✅ | Full feature set with System, Light, and Dark themes plus tactile connection haptics |
-| **Android 12 – 16 (API 31–36+)** | ✅ | Adds Material You Dynamic Color, Android 13+ Predictive Back, and edge-to-edge insets |
+| **Android 8.0 – 11 (API 26–30)** | ✅ | Full feature set with System, Light, Dark, AMOLED Black &amp; tactile haptics |
+| **Android 12 – 16 (API 31–36+)** | ✅ | Adds Material You Dynamic Color, Android 13+ Predictive Back &amp; edge-to-edge insets |
 | **Tablets &amp; Foldables** | ✅ | Adaptive max-width centered layouts (`640dp` content cap) and responsive touch targets |
 
-> **Have a TV model to add?** Open **Device Info → Share Info** in the app and submit a short report via [GitHub Issues](https://github.com/RatherAsif04/A4-TV-Bridge/issues) with your TV model, Android version, and what worked.
+> **Have a TV model to add?** Open **Device Info → Share Info** (or **TV Care → TV Diagnostic Health Report Exporter**) and submit a short report via [GitHub Issues](https://github.com/RatherAsif04/A4-TV-Bridge/issues).
 
 ---
 
@@ -202,23 +214,22 @@
 
 > See the complete step-by-step manual with troubleshooting in **[docs/USAGE.md](docs/USAGE.md)**.
 
-1. **Install the App**: Download the signed release APK from the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) page on your Android phone or tablet (Android 8.0+) and install it.
+1. **Install the App**: Download the signed APK from the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) page on your Android phone or tablet (Android 8.0+) and install it.
 2. **Enable Debugging on Your TV**:
-   - Open **Settings → System → About** on your TV and click the OS version/info entry 7 times to unlock Developer Options (or follow the in-app **ADB Debugging Guide** for Google TV, Android TV, and Fire TV).
+   - Open **Settings → System → About** on your TV and click the OS build entry 7 times to unlock Developer Options (or follow the in-app **ADB Debugging Guide**).
    - Open **Settings → System → Developer options** and turn on **Wireless debugging**, **Network debugging**, or **USB/ADB debugging**.
 3. **Connect Your TV**:
    - Ensure your phone and TV are on the same local Wi-Fi/LAN network.
-   - Open **A4 TV Bridge**, tap **Connect your TV** (or tap a **Saved TV** card for 1-tap reconnect), pick your discovered TV from the live scanner, **Pair with Code** (Android 11+ Wireless Debugging), or **Enter IP Manually** (e.g., `192.168.1.42:5555`).
-   - Approve the **Allow debugging** prompt on your TV screen (check *Always allow* for seamless reconnects). You'll feel a crisp tactile confirmation pulse when connected.
-4. **Control, Mirror &amp; Record**:
-   - Tap the center **Control** button to open the adaptive **Remote Control**, launch **Screen Mirror**, grab a **Screenshot**, or configure **Screen Record** (choose Save to Phone or Keep on TV, resolution, duration, and bitrate, then stop &amp; save anytime from the ongoing notification).
-5. **Clean Up, Block Ads &amp; Verify**:
-   - Open **TV Care → Clean Up TV** — your TV model is auto-matched against the 518 CleanYourTV lists with Safety Guards active. Review pre-selected apps and tap **Turn off selected apps &amp; verify**.
-   - Tap **Block Ads (Private DNS)** to apply AdGuard, Mullvad, Control D, NextDNS, or a custom DoT hostname in one tap.
-   - Open **TV Care → Check my TV** anytime (or run **Restart TV &amp; verify**) to confirm cleaned apps stayed disabled and your preferred launcher remained active.
-6. **Manage Apps, Files &amp; Appearance**:
-   - Open **Apps** from the bottom dock to inspect or disable apps (swipe down to refresh), launch **1-Click Install** (SmartTube, Jellyfin, Aerial Views, Projectivy), browse `/sdcard` in **File Manager**, or push files via **Send Files**.
-   - Open **Appearance** (gear icon) to switch between **System Default**, **Light**, **Dark**, and **Material You Dynamic Color**, or open **About → Check for updates** anytime.
+   - Open **A4 TV Bridge**, tap **Connect your TV** (or tap a **Saved TV** card for 1-tap **Connect** or **Wake**), pick your TV from the live scanner, **Pair with Code** (Android 11+ Wireless Debugging), or **Enter IP Manually** (e.g., `192.168.1.42:5555`).
+   - Approve the **Allow debugging** prompt on your TV screen (check *Always allow from this computer* for seamless reconnects).
+4. **Control, Touchpad, Air Mouse, Mirror &amp; Record**:
+   - Tap the center **Control** button to open the adaptive **Remote Control**, switch to **Touchpad &amp; Scroll** or **Air Mouse (Gyro)**, open **Screen Mirror** (with `1×/2×/3×` zoom &amp; pixel inspector), grab a **Screenshot**, or configure **Screen Record**.
+5. **Clean Up, Block Ads &amp; Customize Launchers**:
+   - Open **TV Care → Clean Up TV** to auto-match your TV against the 518 CleanYourTV lists with Safety Guards active, and use **Check my TV** anytime (or **Restart TV &amp; verify**) to verify cleaned apps stayed disabled.
+   - Open **TV Care → Block Ads** (or run the **Live DNS Speed Benchmark**) to enable Private DNS ad-blocking, and explore **Home &amp; Themes**, **Routines &amp; Macros**, **Display &amp; Audio**, **VPN**, and **Storage** toolboxes.
+6. **Manage Apps, Media, Backups &amp; Appearance**:
+   - Open **Apps** from the bottom dock to filter categories, batch-uninstall with 6s undo, launch **1-Click Install** (all 11 verified open-source TV apps), browse `/sdcard` in **File Manager**, or stream phone videos via **Local Media Caster**.
+   - Open **Appearance** (gear icon) to switch themes and Material You Dynamic Color, or open **About → Check for updates** anytime.
 
 ---
 

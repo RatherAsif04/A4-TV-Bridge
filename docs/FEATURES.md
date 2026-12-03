@@ -1,25 +1,24 @@
-# A4 TV Bridge — Complete Feature Reference (v1.4.6)
+# A4 TV Bridge — Complete Feature Reference
 
-This document describes every screen, safety mechanism, and technical capability included in **A4 TV Bridge (`v1.4.6`)**.
+This document describes every screen, safety mechanism, and technical capability included in **A4 TV Bridge**.
 
 ---
 
-## 1. TV Connection & Discovery
+## 1. TV Connection, Discovery & Connection Pulse
 
-- **Automatic LAN Discovery**: Uses Android `NsdManager` to discover `_adb-tls-connect._tcp` (Android 11+ Wireless Debugging) and `_adb._tcp` (legacy network ADB) devices on the local network.
+- **Automatic LAN Discovery & Stepped Connection**: Uses Android `NsdManager` to discover `_adb-tls-connect._tcp`, `_adb-tls-pairing._tcp`, and `_adb._tcp` devices on the local network with a live `Scan → Connect → Approve on TV` stepper and interactive **ADB Debugging Guide**.
 - **Wireless Debugging TLS Pairing**: Supports Android 11+ pairing with separate pairing IP:port + 6-digit code and main connection IP:port, using Conscrypt TLS and persistent RSA keypairs stored strictly inside app-private storage.
-- **Manual IP:Port Connect**: Direct connection to any TV IP address and debugging port (default `5555`).
-- **Device Identity Capture**: On connect, reads `ro.product.manufacturer`, `ro.product.brand`, `ro.product.model`, `ro.product.device`, `ro.product.board`, Android version, ABI, and serial number.
-- **Multi-TV Profiles & Rotation Persistence**: Remembers previously connected TVs, supports quick switching, and uses `android:configChanges` so screen rotation or Dark/Light theme changes never drop an active ADB session.
+- **Connection Pulse & Wireless ADB Auto-Heal**: Animated top-bar sonar link-health pill (`Connected`, `Slow link`, `Reconnecting`) backed by a 5-second TCP heartbeat, plus automatic mDNS port recovery when Android 11–14+ Wireless Debugging ports rotate and a 1-tap **Lock Persistent Port 5555** option.
+- **Multi-TV Switcher, Wake-on-LAN & Room Controls**: Remembers saved TVs with auto-saved MAC addresses for **Wake-on-LAN**, runs parallel reachability probes (`Online` / `Sleeping`) across all saved TVs, supports 1-tap switching, quick **Rename**, and **Sleep All Online TVs**, and preserves ADB sessions across rotation and theme changes (`android:configChanges`).
 
 ---
 
-## 2. Dashboard & Live Metrics
+## 2. Dashboard, Global Search, Now Playing & Quick Actions
 
-- **Connected TV Overview**: Displays friendly TV name, model/codename, Android TV OS version, IP:port, and connection transport badge.
-- **Storage Bar**: Right-anchored `df -Pk` parser (compatible with Android 8–15 Toybox/BusyBox) displaying free and total user storage.
-- **Live Telemetry Cards**: Real-time CPU %, RAM usage, and Wi-Fi/Ethernet network throughput tiles that link straight into **Device Info**.
-- **5-Tab Bottom Navigation Dock**: Persistent `Home`, `Apps`, raised center `Control`, `TV Care`, and `Shell` tabs with gesture-navigation inset awareness.
+- **Connected TV Overview & Storage Bar**: Displays friendly TV name, model/codename, Android TV OS version, IP:port, transport badge, right-anchored `df -Pk` storage gauge, **Power Menu** button, and **Rename**.
+- **Live Telemetry Tiles & Now Playing Bar**: Live CPU %, RAM usage, and Wi-Fi/Ethernet throughput tiles linking into **Device Info**, paired with a **Now Playing & Volume** card reading `dumpsys media_session` for track info, **Play/Pause**, **Next**, **Mute**, and an interactive TV volume slider.
+- **Universal Global Search**: Instant multi-token ranked search across all 50+ tools (with smart synonyms like `dpi`, `ping`, `headphones`, `pip`, `adguard`, `gamepad`, `ntp`), installed TV apps (1-tap launch), saved routines/macros, and direct **"Search `<query>` on TV"**.
+- **Customizable Quick Actions & All Tools**: Pin favorite tools to the Dashboard via **`+ Add / Remove`** and access every feature from **All Tools** or **TV Care**.
 
 ---
 
@@ -27,102 +26,63 @@ This document describes every screen, safety mechanism, and technical capability
 
 Powered by an independent clean-room Kotlin engine (`CleanupEngine.kt`) bundled with **518 community device profiles** (`profiles.json` + `profiles_meta.json`) synced from `Gathin23/cleanyourtv`.
 
-### Auto-Matching Pipeline
-1. Exact or normalized slug match against `brand + model + device` and `tv.json` metadata (`title`, `brand`, `codename`).
-2. Scored fallback match across model tokens and manufacturer.
-3. Universal Android TV / Google TV community consensus fallback when an unrecognized TV model is connected.
-4. Searchable manual picker allowing you to browse or switch to any of the 518 bundled lists.
-
-### Built-In Safety Guards
-Before presenting or disabling any package, `CleanupProtection` probes the live TV and locks out critical components:
-- **Core Boot-Loop Protection (`CORE_RE` + `CORE_OK`)**: Never disables `android`, `com.android.systemui`, `com.android.settings`, `com.android.providers.*`, `com.android.keychain`, `com.android.packageinstaller`, `com.google.android.gms`, or other boot-critical services.
-- **Active Home Launcher Guard**: Resolves real launchers (ignoring `FallbackHome`, `setupwraith`, `factorytest`) and protects the active launcher so you are never stranded without a home screen.
-- **HDMI / AV & Tuner Guard**: Queries `TvInputService` bindings and protects live TV input and HDMI switching packages.
-- **Wi-Fi Setup Owner Guard**: Protects `setupwraith` / OEM onboarding packages when they own network provisioning.
-- **Input Method Guard**: Protects the currently active keyboard/IME.
-
-### Execution & Speedup
-- Displays community disable/keep counts for each recommended package.
-- Executes 1-tap batch `pm disable-user --user 0` with live progress updates and verifies every package immediately via `pm list packages -e --user 0`.
-- Records disabled packages per TV serial for drift tracking and one-tap undo.
-- **Animation Speedup**: Adjusts `window_animation_scale`, `transition_animation_scale`, and `animator_duration_scale` between `1.0x`, `0.5x`, and `0x`, saving prior values so **Restore** can revert them cleanly.
+### Auto-Matching Pipeline & Safety Guards
+1. Exact or normalized slug match against `brand + model + device` and `tv.json` metadata (`title`, `brand`, `codename`), scored fallback across vendor tokens, universal consensus fallback, and a searchable 518-list picker.
+2. Live probe locks out critical packages before cleanup: `CORE_RE` / `CORE_OK` boot-critical components (`android`, `com.android.systemui`, `com.android.settings`, `com.android.providers.*`, `com.google.android.gms`), active Home launchers (filtering out `FallbackHome`, `setupwraith`, `factorytest`), `TvInputService` HDMI/AV switchers, `setupwraith` Wi-Fi owners, and active keyboards/IMEs.
+3. Batch `pm disable-user --user 0` with live `pm list packages -e --user 0` verification and undoable `1.0x / 0.5x / 0x` UI animation speedup.
 
 ---
 
-## 4. Check my TV & Restore
+## 4. Check my TV, Sweepers, Restore & Backup / Migrator
 
-### Check my TV
-- **Automatic Drift Audit**: Compares your TV's live enabled packages against your recorded cleaned packages to detect apps re-enabled by OEM or Google Play OTA updates.
-- **1-Tap Re-Disable**: Re-disables drifted packages immediately with readback verification.
-- **Home Launcher Verification**: Confirms your preferred launcher (`preferred-home-<serial>`) is still the active default home and offers 1-tap restoration if an update reset it.
-- **ADB Security Check**: Inspects `ro.adb.secure`; flags a clear warning if set to `0` (meaning network ADB accepts commands without an on-screen authorization prompt).
-- **Post-Reboot Persistence Verification**: Sends `reboot`, polls until the TV comes back online on port `5555` (auto-reconnecting the ADB session), and re-runs the full audit automatically.
-
-### Restore
-- Lists all packages disabled by A4 TV Bridge (plus any disabled packages on the TV) with one-tap individual re-enable or **Turn all apps back on**.
-- Includes one-tap **Restore animation speeds** back to your pre-cleanup scales (`1.0x`).
-
-### Backup & Restore (JSON)
-- **Export TV Setup to JSON**: Exports a portable JSON snapshot (`A4TVBridge-Backup-<model>-<timestamp>.json`) to your phone containing all installed user apps (package ID, display name, version, enabled state, installer, runtime permissions, and Quick Launch pins) plus TV settings (UI animation scales, Private DNS mode/hostname, active and preferred Home launcher, and disabled system packages).
-- **Restore TV Setup from JSON**: Imports a saved backup JSON file after a factory reset or onto a new TV, restores system settings, disabled bloatware, and Quick Launch pins, and inspects missing user apps with one-tap verified re-install or Play Store deep links.
+- **Check my TV**: Audits live enabled packages against recorded cleaned apps for OTA drift, offers 1-tap re-disable, verifies your preferred Home launcher lock (`preferred-home-<serial>`), checks `ro.adb.secure`, and runs **Restart TV & verify** across reboots.
+- **Free Up Space, Junk Sweeper & Media Cache Optimizer**: Ranks **Largest TV Apps** (App/Data/Cache splits) and **Largest `/sdcard` Folders**, trims caches (`pm trim-caches`), sweeps orphaned `.apk` installers / `.thumbnails` / `.tmp` junk, and prunes replaceable Kodi / SmartTube / Jellyfin / Plex artwork caches without touching logins.
+- **Restore**: Re-enable individual disabled apps, **Turn all apps back on**, reinstall removed system apps, or restore pre-cleanup animation scales.
+- **Backup & Restore (JSON) & App Config Migrator**: Export user apps (versions, states, runtime permissions, installer info, Remote pins) plus TV settings (animation scales, Private DNS, launcher, custom TV name, disabled bloatware) to portable JSON and restore after a factory reset; archive/clone `/sdcard/Android/data/<pkg>` app configurations (SmartTube, Kodi, VLC, Nova) across TVs.
 
 ---
 
-## 5. Remote Control, Screen Mirror & Capture
+## 5. Adaptive Remote Control, Air Mouse, Gamepad, Mirror & Capture
 
-- **Dedicated Non-Blocking Key Queue**: Remote inputs run through a dedicated coroutine `Channel` so rapid navigation never blocks or triggers UI layout jumps.
-- **D-Pad & Touchpad Modes**: Switch between a high-contrast circular D-pad and a gesture touchpad, paired with Back, Home, Menu, Power, Volume +/-/Mute, and Media Prev/Play-Pause/Next keys.
-- **Send Text to TV**: Types ASCII text straight into any focused TV search field or login box via ADB input, with dedicated Space, Enter, and Backspace actions.
-- **Interactive Screen Mirror**: Refreshed frame mirror that translates phone taps and swipe gestures into TV pointer/key events, with quick directional buttons underneath.
-- **Screenshot & Screen Record**: Saves PNG screenshots (`screencap -p`) and silent MP4 recordings (`screenrecord` with automatic bitrate fallback for older TVs) into your phone's media storage.
-
----
-
-## 6. Apps, Split APKs & 1-Click App Installer
-
-- **App Manager, Smart Categorisation & Batch Uninstall with Undo**: Segmented `Installed`, `Built-in`, and `Running` tabs (with `ps` fallback for Android 8–12 Toybox), horizontal **Category Filter Pills** (`All`, `Media & Video`, `Launchers`, `Tools & Files`, `Games`, `System & OEM`) with color-coded category badges on each app row, instant search, Launch, Force Stop, Clear Cache, Clear Data, Disable/Enable, single Uninstall, and multi-select **Batch Uninstall** (`Select`, `Select All / Deselect All`, and `Uninstall Selected`) with a 6-second floating **Undo Toast Notification** to revert accidental batch removals before `pm uninstall --user 0` executes.
-- **Local APK & Split APK Sideload**: Select one `.apk` or multiple split APKs (base + config/density/ABI splits) from phone storage; streams them into a staged `pm install-create` / `pm install-write` / `pm install-commit` session on the TV.
-- **1-Click App Install & Batch Multi-Install**: Curated catalog of popular open-source/community TV apps fetched directly from their official GitHub Releases with:
-  - Live **Install / Installed / Update** status badges comparing installed TV package versions against the latest GitHub Release.
-  - **Select All & Install Selected**: Multi-select checkboxes and a one-tap **Select All / Deselect All** toggle to download, verify, and install multiple TV apps in a single batch operation.
-  - Automatic TV CPU ABI selection (`armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`, or universal).
-  - Pre-install **SHA-256 checksum** verification against the release digest.
-  - Pre-install **expected Android package ID** verification via `PackageManager.getPackageArchiveInfo`.
+- **Dedicated Non-Blocking Key Queue & Adaptive Layout**: Uses a coroutine `Channel` for rapid input and dynamically adapts across compact and tall phone displays, with **Vol Keys: On/Off** mapping phone hardware volume keys directly to TV volume.
+- **D-Pad, Touchpad & Air Mouse (Gyro)**: Switch between circular **D-Pad** (with dual corner Mic buttons), **Touchpad & Scroll** (cursor drag, tap-to-click, long-press, two-finger swipe scroll, sensitivity tiers, Browser Tab key), and **Air Mouse (Gyro)** laser pointer with **Recenter Laser**.
+- **Simple Family Remote, Virtual Gamepad & Channel Zapper**: Big-button high-contrast **Family** remote with 4 customizable app tiles; **Gamepad** (`L1/R1/L2/R2`, `A/B/X/Y`, D-Pad, `Select/Start/Guide`) for Moonlight and Android TV games; **Channels 0–9** Live TV & IPTV Zapper (`0–9`, `CH+/CH−`, `Guide/EPG`, `Last Ch`, color teletext keys).
+- **Physical Remote Button Remapper**: Captures live hardware scancodes (`getevent -lt`) to remap sponsored buttons (**Netflix**, **Prime Video**, **Disney+**, **YouTube**) with 1-tap **Freeze Original App**.
+- **TV Keyboard (IME), Snippets, Vault, Scan TV & Clipboard Sync**: Toggle `show_ime_with_hard_keyboard` to auto-hide the giant on-screen TV keyboard, switch TV IMEs, type reusable snippets or masked passwords with **15s auto-clearing TV clipboard**, **Paste Clip**, **Pull TV**, **Voice** dictation/search, **Scan TV Screen** (decodes on-screen QR/activation URLs like `youtube.com/activate` & 6–8 char codes), and Android Share Sheet **Open on TV** (with automatic SmartTube routing).
+- **Interactive Screen Mirror (1×/2×/3× Magnifier & Pixel Inspector)**: Refreshed frame mirror supporting tap/swipe gestures, pan/zoom magnification, and an `Inspect Pixel` crosshair showing exact `(X, Y)` coordinates, `#RRGGBB` hex color, and luminance %.
+- **Screenshot, Screen Record Studio, Sleep Timer & TV HUD / Intercom**: Save PNG screenshots or configurable MP4 recordings (`Save to Phone` or `Keep on TV`, resolution, duration, `2–20 Mbps` bitrate, ongoing notification); schedule **Sleep Timers**; flash a live **Ambient Clock/Thermal HUD** or **Family Intercom** note banner; and access **Quick Settings Tile** + **Home Screen Remote Widget**.
 
 ---
 
-## 7. File Manager & Send Files
+## 6. Apps Manager, Batch Uninstall with Undo & 11-App 1-Click Installer
 
-- **TV File Manager**: Browse `/sdcard` and subfolders on the TV, inspect file sizes/timestamps, create directories, rename or move items (`mv --` safe syntax with `readlink -f`/`pwd -P` fallback), delete with confirmation, upload from controller, or download any file to your phone.
-- **Send Files**: Fast media/APK transfer shortcut targeting TV `Downloads`, `Movies`, `Music`, `Pictures`, or `Documents` under an organized `A4TVBridge/` subfolder.
-
----
-
-## 8. Device Info & Live Telemetry
-
-- **Overview**: Manufacturer, model, codename, board, Android version, API level, security patch, kernel, ABI, uptime, and storage capacity.
-- **CPU**: Live total utilization, per-core frequencies, architecture, and thermal zone temperature (when exposed by the TV kernel).
-- **Memory**: Live RAM used/available/total, cached buffers, and swap/ZRAM usage.
-- **Network**: 1-second live Download/Upload throughput chart, active interface (`wlan0`/`eth0`), IPv4 address, Wi-Fi band, RSSI signal quality, link speed, Private DNS status, and per-app / shared-UID traffic breakdown.
-- **Share Device Info**: Generates a clean plain-text hardware/network diagnostic report for Android's system share sheet.
+- **Smart Categorisation, Search & Pull-to-Refresh**: Segmented `Installed`, `Built-in`, and `Running` tabs (`ps` fallback for Toybox), horizontal **Category Filter Pills** (`All`, `Media & Video`, `Launchers`, `Tools & Files`, `Games`, `System & OEM`), extracted APK icons, **Quick App Launch Pad** pins, and **App Usage Dashboard** (`24h / 7d / 30d` Donut, Bar, and Scatter charts).
+- **Batch Uninstall with 6-Second Undo Toast**: Select mode (or long-press row selection) with **Select All / Deselect All** and **Uninstall Selected (`N`)** backed by a 6-second floating countdown toast to undo accidental removals before `pm uninstall --user 0` runs.
+- **1-Click Verified App Installer (11 Apps + Batch Install)** & **APK Extractor**: Live **Install / Installed / Update** badges, `Select All` batch install, ABI matching, and **SHA-256 + package ID verification** for **SmartTube**, **Jellyfin for Android TV**, **Aerial Views**, **Projectivy Launcher**, **Moonlight**, **Nova Video Player**, **VLC Player**, **Kodi**, **FLauncher**, **Tubular**, and **LocalSend**, plus local `.apk`/split-APK sideloading and batch-ZIP **TV APK Extractor**.
 
 ---
 
-## 9. Home Screen Launchers, 1080p Theme Studio & Block Ads
+## 7. File Manager, Direct URL Downloader, LAN Caster & USB Storage
 
-- **Launcher Switcher**: Enumerates real TV launchers (filtering out system fallbacks), lets you set your preferred Home launcher, and saves it for **Check my TV** drift monitoring.
-- **Clean-Room 1080p Theme Studio**: Procedurally renders 4 high-contrast `1920×1080` PNG wallpapers directly on your phone (`Nordic Slate`, `Obsidian Gold`, `Deep Ocean`, `Emerald Dusk`) and transfers them to `/sdcard/Pictures/A4TVBridge/` on your TV without requiring internet access.
-- **Block Ads (Private DNS)**: Configures Android `private_dns_mode` and `private_dns_specifier` (DNS-over-TLS) with presets for AdGuard DNS, NextDNS, Control D, or any custom DoT hostname, plus a one-tap reset to Automatic/Off.
+- **File Manager & Send Files**: Browse `/sdcard` with swipe-down refresh, create folders, rename/move/delete, upload/download, or push files into organized `A4TVBridge/` folders.
+- **Direct TV-Side URL & APK Downloader**: Fetch `.apk` installers or media directly on the TV (`curl`/`wget`) without the double Wi-Fi hop.
+- **Local Media Caster, LAN Server Scanner & Subtitle/Playlist Pusher**: Embedded HTTP/1.1 `Range` LAN media server using Android's zero-permission Photo Picker; LAN scanner for **SMB (`:445`)**, **Jellyfin (`:8096`)**, **Plex (`:32400`)**, **DLNA (`:8200`)**, and **Synology NAS (`:5000`)** with RTT test; and 1-tap `.srt/.ass/.vtt` subtitle & `.m3u/.m3u8` IPTV playlist push to VLC/Kodi/Nova.
+- **USB Drives, Adoptable Storage ("Move Apps to USB") & Speed Benchmark**: Mount/eject USB drives, enable `force_allow_on_external` / Adoptable partitioning, migrate apps (`pm move-package`), and benchmark sequential Read/Write MB/s (`dd`).
 
 ---
 
-## 10. ADB Shell, Appearance & Automatic In-App Updates
+## 8. Launchers, Themes, Routines, Display, Audio, Performance, Security & Network
 
-- **ADB Shell Terminal**: Run any non-interactive shell command on your connected TV with live output, copyable console log, and exit code indicator.
-- **Appearance System**: Supports **System Default**, **Clean Light Mode**, and **True Black Dark Mode** with properly themed dialogs, inputs, dropdowns, and edge-to-edge bottom sheets.
-- **Automatic In-App GitHub Releases Updater (`AppUpdater.kt`)**:
-  - Checks `https://api.github.com/repos/RatherAsif04/A4-TV-Bridge/releases/latest` immediately whenever the app opens (with `ETag` conditional caching) and manually via **About → Check for updates**, pushing the update sheet right away when a newer release is found.
-  - Compares semantic version tags (`v1.4.1`, etc.) against the installed `versionName`.
-  - Streams the release APK with a live progress bar in an in-app bottom sheet.
-  - Verifies the downloaded APK's **SHA-256 hash** (against `SHA256SUMS.txt` or GitHub asset `digest`) and **Android package ID** (`dev.a4tvbridge.app`) before launching Android's package installer via `FileProvider`.
-  - Guides users through Android 8+ **Install unknown apps** permission and resumes installation automatically upon return.
+- **Home & Themes + Startup Auto-Launch**: Switch default launchers, install Projectivy, pick a **Startup / Boot Auto-Launch Target** (app or HDMI 1–4), render 4 clean-room `1920×1080` PNG themes on-device, or sync up to 25 photos into **TV Photo Frame**.
+- **TV Routines, Live Macro Recorder, Schedules & Smart Home Webhooks**: Built-in macros + custom step builder + live **Rec Macro / Stop** recorder, time-based `AlarmManager` schedules (with optional Wake-on-LAN), and LAN HTTP webhooks (`GET`/`POST`/`PUT` for Home Assistant, WLED, Philips Hue).
+- **Display, Audio & Calibration**: **HDMI 1/2/3/eARC** switcher, **HDMI Resolution & Refresh Rate (`23.976Hz–120Hz`)**, **`wm overscan` & OLED Burn-In / Uniformity Test Suite**, **4K HDR & Codec Inspector**, **Widevine DRM (`L1/L3`) & HDCP 2.2 Inspector**, **Sideloaded Force-Landscape Rotator**, **Picture-in-Picture (PiP)**, **Split-Screen / Freeform Multi-Window**, **Subtitle & Caption Customizer**, **Night Comfort & Accessibility**, **Bluetooth & Audio Switcher**, **Private Listening & Low-Latency Buffer Tuner**, **A2DP Codec Inspector (`LDAC/aptX/AAC/SBC`)**, **Bluetooth Device Battery Monitor**, and **−200 ms to +500 ms Audio Lip-Sync & Dialog Enhancer EQ**.
+- **Performance, Security & OTA Protection**: **RAM/ZRAM Optimizer**, **Live CPU/RAM Task Manager**, **FPS, Frame-Drop & Thermal Monitor** (with on-TV refresh/GPU overlays), **Boot Manager**, **Doze Keep-Alive Whitelist**, **HDMI-CEC & WakeLock Inspector**, **TV Security & Privacy Audit**, **Installed App Permission Matrix**, **Hardware Mic/Camera Privacy Kill-Switch**, **OTA Firmware Blocker**, **Play Store Auto-Update Blocker**, **PIN-locked Kids Mode**, **Multi-User Guest Profiles**, **Accessibility Auto-Repair**, **Notifications & Cinema DND**, and **Crash Loop Rescue Doctor**.
+- **Network, Ad-Blocking & VPN**: **Private DNS (`AdGuard`, `Mullvad Adblock`, `Control D`, `NextDNS`, custom DoT)**, **Live DNS Speed Benchmark**, **Hosts File Inspector**, **TV VPN Tunnel Monitor & Kill-Switch (`tun0`/`wg0`/`tailscale0`)**, **TV Wi-Fi Manager**, **Captive Portal Helper**, **Ethernet/Wi-Fi IP & DNS Flush**, **Network & Streaming Test**, **Per-App Bandwidth Monitor**, and **TV Clock / NTP Sync Fixer**.
+
+---
+
+## 9. Device Info, ADB Shell, Logcat, Health Dossier & Automatic In-App Updates
+
+- **Device Info & Connected Devices**: `Overview`, `CPU`, `Memory`, and `Network` tabs with 1-second Down/Up chart, paired/connected Bluetooth devices + Audio output, per-app UID traffic, and **Share Info**.
+- **ADB Shell, Logcat Inspector, Hidden Menus & Health Dossier**: Quick command chips, history, `13sp` JetBrains Mono runner, filtered **Logcat Inspector**, 12 **Hidden TV System Menus**, and a privacy-scrubbed Markdown **TV Diagnostic Health Report Exporter**.
+- **Appearance & Automatic In-App GitHub Updater**: **System Default**, **Light**, **Dark**, **AMOLED Black**, and **Material You Dynamic Color**; checks `RatherAsif04/A4-TV-Bridge` GitHub Releases (`ETag` cached) and verifies APK SHA-256 + package ID (`dev.a4tvbridge.app`) before installing via `FileProvider`.

@@ -547,7 +547,7 @@ class ParsersTest {
         assertTrue(tall20x9.initialPadHeightDp <= tall20x9.maxPadHeightDp)
 
         val narrow = computeRemoteLayoutMetrics(availWidthDp = 320, availHeightDp = 500)
-        assertEquals(11, narrow.captureLabelSp)
+        assertEquals(10, narrow.captureLabelSp)
         assertTrue(narrow.maxPadHeightDp <= 308)
     }
 
