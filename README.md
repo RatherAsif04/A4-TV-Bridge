@@ -4,7 +4,7 @@
   <h1>A4 TV Bridge</h1>
 
   <p>
-    <a href="https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest/download/A4-TV-Bridge-latest.apk">
+    <a href="https://github.com/RatherAsif04/A4-TV-Bridge/releases/download/v1.4.7/A4-TV-Bridge-1.4.7-release.apk">
       <img src="https://img.shields.io/badge/Direct%20Download-Latest%20APK-007ec6?style=for-the-badge&logo=android&logoColor=white&labelColor=005a9e" alt="Direct Download Latest APK" />
     </a>
   </p>
@@ -220,7 +220,7 @@
 
 > See the complete step-by-step manual with troubleshooting in **[docs/USAGE.md](docs/USAGE.md)**.
 
-1. **Install the App**: Tap **[Direct Download Latest APK](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest/download/A4-TV-Bridge-latest.apk)** above (or choose an asset from the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) page) on your Android phone or tablet (Android 8.0+) and install it.
+1. **Install the App**: Tap **[Direct Download Latest APK](https://github.com/RatherAsif04/A4-TV-Bridge/releases/download/v1.4.7/A4-TV-Bridge-1.4.7-release.apk)** above (or choose an asset from the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) page) on your Android phone or tablet (Android 8.0+) and install it.
 2. **Enable Debugging on Your TV**:
    - Open **Settings → System → About** on your TV and click the OS build entry 7 times to unlock Developer Options (or follow the in-app **ADB Debugging Guide**).
    - Open **Settings → System → Developer options** and turn on **Wireless debugging**, **Network debugging**, or **USB/ADB debugging**.

@@ -133,14 +133,12 @@ jobs:
             rm -f ci-apks/*.idsig
             "$APKSIGNER" verify --print-certs "ci-apks/A4-TV-Bridge-${APP_VERSION}-release.apk"
             cp "ci-apks/A4-TV-Bridge-${APP_VERSION}-release.apk" "public-release/A4-TV-Bridge-${APP_VERSION}-release.apk"
-            cp "ci-apks/A4-TV-Bridge-${APP_VERSION}-release.apk" "public-release/A4-TV-Bridge-latest.apk"
             SIGNED_RELEASE=true
           else
             echo "Signing secrets not configured; falling back to debug + unsigned release APKs."
             cp app/build/outputs/apk/release/app-release-unsigned.apk "ci-apks/A4-TV-Bridge-${APP_VERSION}-release-unsigned.apk"
             cp "ci-apks/A4-TV-Bridge-${APP_VERSION}-debug.apk" "public-release/A4-TV-Bridge-${APP_VERSION}-debug.apk"
             cp "ci-apks/A4-TV-Bridge-${APP_VERSION}-release-unsigned.apk" "public-release/A4-TV-Bridge-${APP_VERSION}-release-unsigned.apk"
-            cp "ci-apks/A4-TV-Bridge-${APP_VERSION}-debug.apk" "public-release/A4-TV-Bridge-latest.apk"
           fi
 
           echo "SIGNED_RELEASE=$SIGNED_RELEASE" >> "$GITHUB_ENV"
@@ -214,6 +212,7 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" public-release/* --clobber
+            gh release delete-asset "$TAG" "A4-TV-Bridge-latest.apk" -y >/dev/null 2>&1 || true
             gh release delete-asset "$TAG" "A4-TV-Bridge-${APP_VERSION}-release.apk.idsig" -y >/dev/null 2>&1 || true
             if [ "${SIGNED_RELEASE:-false}" = "true" ]; then
               gh release delete-asset "$TAG" "A4-TV-Bridge-${APP_VERSION}-debug.apk" -y >/dev/null 2>&1 || true
@@ -222,4 +221,47 @@ jobs:
             gh release edit "$TAG" --draft=false --title "$TITLE" --notes-file "$NOTES_FILE" --latest
           else
             gh release create "$TAG" public-release/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file "$NOTES_FILE" --latest
+          fi
+
+      - name: Update README Direct Download Link
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${SIGNED_RELEASE:-false}" = "true" ]; then
+            ASSET_NAME="A4-TV-Bridge-${APP_VERSION}-release.apk"
+          else
+            ASSET_NAME="A4-TV-Bridge-${APP_VERSION}-debug.apk"
+          fi
+          DIRECT_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${APP_VERSION}/${ASSET_NAME}"
+
+          python3 - "$DIRECT_URL" <<'PY'
+          import pathlib, re, sys
+
+          direct_url = sys.argv[1]
+          readme = pathlib.Path("README.md")
+          text = readme.read_text(encoding="utf-8")
+          pattern = re.compile(
+              r'https://github\.com/[^/]+/[^/]+/releases/(?:latest/download/A4-TV-Bridge-latest\.apk|download/v[^/]+/A4-TV-Bridge-[^")]+?\.apk)'
+          )
+          updated, count = pattern.subn(direct_url, text)
+          if count == 0:
+              print("No README direct APK link found to update.")
+              sys.exit(0)
+          if updated != text:
+              readme.write_text(updated, encoding="utf-8")
+              print(f"Updated {count} README direct APK link(s) to {direct_url}")
+          else:
+              print("README direct APK link already up to date.")
+          PY
+
+          if ! git diff --quiet -- README.md; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add README.md
+            git commit -m "docs: point README direct download to ${APP_VERSION} APK [skip ci]"
+            git fetch origin main
+            git rebase origin/main || true
+            git push origin HEAD:refs/heads/main
           fi
