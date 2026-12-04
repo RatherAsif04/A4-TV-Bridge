@@ -133,12 +133,14 @@ jobs:
             rm -f ci-apks/*.idsig
             "$APKSIGNER" verify --print-certs "ci-apks/A4-TV-Bridge-${APP_VERSION}-release.apk"
             cp "ci-apks/A4-TV-Bridge-${APP_VERSION}-release.apk" "public-release/A4-TV-Bridge-${APP_VERSION}-release.apk"
+            cp "ci-apks/A4-TV-Bridge-${APP_VERSION}-release.apk" "public-release/A4-TV-Bridge-latest.apk"
             SIGNED_RELEASE=true
           else
             echo "Signing secrets not configured; falling back to debug + unsigned release APKs."
             cp app/build/outputs/apk/release/app-release-unsigned.apk "ci-apks/A4-TV-Bridge-${APP_VERSION}-release-unsigned.apk"
             cp "ci-apks/A4-TV-Bridge-${APP_VERSION}-debug.apk" "public-release/A4-TV-Bridge-${APP_VERSION}-debug.apk"
             cp "ci-apks/A4-TV-Bridge-${APP_VERSION}-release-unsigned.apk" "public-release/A4-TV-Bridge-${APP_VERSION}-release-unsigned.apk"
+            cp "ci-apks/A4-TV-Bridge-${APP_VERSION}-debug.apk" "public-release/A4-TV-Bridge-latest.apk"
           fi
 
           echo "SIGNED_RELEASE=$SIGNED_RELEASE" >> "$GITHUB_ENV"
