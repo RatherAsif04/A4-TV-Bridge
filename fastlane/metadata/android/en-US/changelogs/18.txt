@@ -1,0 +1,3 @@
+* Slimmer ~5.5 MB release APK: deduplicated adaptive launcher artwork, optimized bundled graphic assets, and omitted Google dependency metadata block (dependenciesInfo) for open-source store compliance.
+* Responsive header, Connection Pulse pill, Apps action strip, and narrow-screen remote capture bar refinements.
+* Refreshed documentation and 12 UI screenshots covering all discovery, remote/Air Mouse/touchpad/gamepad, screen mirror/record, 11-app 1-Click verified installer, CleanYourTV 518-profile cleanup, routines/webhooks, calibration, thermal/FPS, security/OTA guards, and network/VPN/DNS tools.

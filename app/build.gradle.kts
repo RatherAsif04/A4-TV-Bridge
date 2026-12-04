@@ -31,6 +31,10 @@ android {
     }
 
     buildFeatures { buildConfig = true }
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
     testOptions.unitTests.isIncludeAndroidResources = true
     packaging {
         jniLibs {
