@@ -174,8 +174,9 @@ jobs:
           Authored and maintained by **RatherAsif04** under the **MIT License**. Built, tested, and checksum-verified automatically from open-source code via GitHub Actions — private local-network ADB control with zero tracking, zero ads, and zero cloud relays.
 
           ### Highlights in __APP_VERSION__
-          - **Slimmer APK & Refined Repository**: Deduplicated adaptive launcher art, optimized bundled TV banner & mark assets (reducing the release APK to ~5.5 MB), removed unused string/file clutter, and fixed narrow-screen header and action-strip truncation.
-          - **Updated Documentation & Real UI Screenshots**: Refreshed all 12 high-DPI screenshots from the current UI and updated `README.md`, `docs/FEATURES.md`, `docs/USAGE.md`, and `CHANGELOG.md`.
+          - **Rock-Solid TV Connection & Auto-Reconnect**: Added a persistent foreground connection service (`TvConnectionService`) with a low-latency Wi-Fi lock, network recovery callback, lightweight in-session ADB keep-alive pings (replacing conflicting raw-socket probes), session preservation across screen locks, and transparent inline socket auto-reconnect with Android 11–14+ dynamic port recovery.
+          - **Ongoing Connection Status Notification**: Displays a clean **Device connected** notification on the shade and lock screen showing your connected TV, with 1-tap **Remote** and **Disconnect** actions (and live **Reconnecting to device…** status during recovery).
+          - **Open-Source Community & Store Ready**: Includes `fastlane/metadata/android/en-US/` store metadata & changelogs, omits Google dependency metadata (`dependenciesInfo`) from release APKs for IzzyOnDroid / F-Droid compatibility, updates the repository branding logo, and publishes verified signed release APKs with `SHA256SUMS.txt`.
 
           ### Complete Feature Suite
           - **Discovery, Multi-TV Pulse & Power**: Live mDNS/5555 radar scanner, Android 11+ Wireless TLS pairing, animated **Connection Pulse** RTT pill, **Wireless ADB Auto-Heal**, **Multi-TV Switcher** with **Sleep All Online TVs**, **Wake-on-LAN**, and **Power Menu**.
