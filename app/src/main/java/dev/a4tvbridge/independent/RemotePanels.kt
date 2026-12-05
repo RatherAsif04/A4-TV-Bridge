@@ -138,7 +138,7 @@ internal fun BridgeActivity.remote() {
             macroRecorder.recordKey(code)
             syncMacroUi?.invoke()
         }
-        sendInput { key(code) }
+        sendKey(code)
     }
 
     val density = resources.displayMetrics.density.coerceAtLeast(1f)
@@ -286,7 +286,7 @@ internal fun BridgeActivity.remote() {
             } else if (idx == 3) {
                 isLongClickable = true
                 setOnLongClickListener {
-                    sendInput { key(26) }
+                    sendKey(26)
                     report("Sent Power toggle to TV.", NoticeTone.SUCCESS)
                     true
                 }
@@ -1021,7 +1021,7 @@ private fun BridgeActivity.remoteKeySurface(radius: Int = 14) = RippleDrawable(
 private fun BridgeActivity.remoteKeyRow(parent: LinearLayout, keys: List<RemoteKey>) {
     val line = row()
     for ((index, key) in keys.withIndex()) {
-        val send = { sendInput { key(key.code) } }
+        val send = { sendKey(key.code) }
         val view = if (key.label.isEmpty() && key.mark != null) remoteIcon(key.mark, key.name, action = send)
         else button(key.label, key.name, action = send).apply {
             setTextColor(accent)

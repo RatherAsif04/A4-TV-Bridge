@@ -6,7 +6,8 @@ All notable changes to **A4 TV Bridge** (`dev.a4tvbridge.app`) are documented in
 
 ## [v1.4.7.1]
 
-### Connection Stability, Persistent Notification & Open-Source Store Readiness
+### Connection Stability, Low-Latency Input, Persistent Notification & Open-Source Store Readiness
+- **Ultra-Low-Latency Multiplexed ADB Channels & Key Coalescing**: Removed global lock contention across concurrent ADB streams, added warm persistent `exec:sh` channels for instant RTT pings and zero-fork remote input, switched `shell_v2` commands to native exit codes (eliminating extra subshell forks), coalesced rapid consecutive remote key presses into batched `input keyevent` calls on Android 9+, and eased Dashboard background polling (`2.5s`) to keep latency low on rock-solid Wi-Fi.
 - **Persistent Foreground Connection Service & Notification**: Added `TvConnectionService` (`dataSync` foreground service) with a lock-screen-visible **Device connected** ongoing notification displaying your TV name, address, and quick **Remote** / **Disconnect** actions (switching automatically to **Reconnecting to device…** during link recovery).
 - **Fixed Frequent ADB Disconnections**: Replaced conflicting 5-second raw TCP probe sockets with lightweight in-session ADB keep-alive pings over the existing authenticated connection, added a low-latency `WifiLock` and `ConnectivityManager` network recovery listener, preserved live sessions across screen locks and Activity recreation, and added transparent inline socket auto-reconnect with dynamic Android 11–14+ Wireless ADB port recovery.
 - **Open-Source Market Readiness (IzzyOnDroid / F-Droid Compatible)**: Added `fastlane/metadata/android/en-US/` store metadata & per-version changelogs, disabled Google dependency metadata (`dependenciesInfo`) in release APKs/AABs, updated the README logo to the current transparent brand mark, and kept release artifacts clean (`A4-TV-Bridge-1.4.7.1-release.apk` + `SHA256SUMS.txt`).

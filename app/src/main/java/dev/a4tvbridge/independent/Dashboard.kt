@@ -464,11 +464,11 @@ internal fun BridgeActivity.dashboard() {
         content.addView(gridRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
     }
 
-    // Live 1s TV polling loop (Now Playing & Volume refreshed every 2 ticks)
+    // Live 2.5s TV polling loop (Now Playing & Volume refreshed every 5s)
     var previous: DeviceReading? = null
     var previousAt = 0L
     var pollTick = 0
-    watch {
+    watch(intervalMs = 2_500L) {
         val snapshot = withContext(Dispatchers.IO) { tv.details() }
         val mediaState = if (pollTick % 2 == 0) {
             withContext(Dispatchers.IO) { runCatching { tv.readNowPlayingAndVolume() }.getOrNull() }

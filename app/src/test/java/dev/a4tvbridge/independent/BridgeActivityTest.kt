@@ -107,8 +107,8 @@ class BridgeActivityTest {
     }
 
     @Test fun supportsDarkLightSystemAppearanceAndVersion1471() {
-        assertEquals("1.4.7.1", BuildConfig.VERSION_NAME)
-        assertEquals(19, BuildConfig.VERSION_CODE)
+        assertEquals("1.4.7.1-dev1", BuildConfig.VERSION_NAME)
+        assertEquals(20, BuildConfig.VERSION_CODE)
         assertEquals(Appearance.DARK, Appearance.read("AMOLED"))
         val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
         controller.use {
@@ -620,6 +620,32 @@ class BridgeActivityTest {
             assertTrue(pingMs >= 1L)
         } finally {
             tv.close()
+        }
+    }
+
+    @Test fun batchesRapidKeyEventsByAndroidVersion() {
+        val sentModern = mutableListOf<String>()
+        val modernTv = TvConnection.createForTest(androidVersion = "12") { cmd ->
+            sentModern += cmd
+            TerminalResult(0, "")
+        }
+        val sentLegacy = mutableListOf<String>()
+        val legacyTv = TvConnection.createForTest(androidVersion = "8.0.0") { cmd ->
+            sentLegacy += cmd
+            TerminalResult(0, "")
+        }
+        try {
+            assertTrue(modernTv.supportsMultiKeyEvent)
+            assertTrue(!legacyTv.supportsMultiKeyEvent)
+
+            modernTv.keys(listOf(20, 20, 23))
+            assertEquals(listOf("input keyevent 20 20 23"), sentModern)
+
+            legacyTv.keys(listOf(20, 20))
+            assertEquals(listOf("input keyevent 20; input keyevent 20"), sentLegacy)
+        } finally {
+            modernTv.close()
+            legacyTv.close()
         }
     }
 

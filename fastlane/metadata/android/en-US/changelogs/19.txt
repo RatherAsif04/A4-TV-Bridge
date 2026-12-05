@@ -1,3 +1,3 @@
-* Fixed frequent TV disconnections with a persistent foreground connection service, low-latency Wi-Fi lock, in-session ADB keep-alive pings, and automatic background reconnection.
-* Added a clean ongoing "Device connected" notification on the shade and lock screen with quick Remote and Disconnect actions (switching to "Reconnecting to device..." during link recovery).
-* Updated README branding, Fastlane open-source store metadata, and signed public release artifacts.
+* Slashed remote & ping latency with warm persistent ADB channels, multiplexed concurrency, native shell_v2 exit codes, rapid key-event batching, and lighter Dashboard polling.
+* Fixed frequent TV disconnections via a foreground connection service, low-latency Wi-Fi lock, in-session keep-alive, and automatic reconnect.
+* Added an ongoing "Device connected" notification with Remote and Disconnect actions, updated README logo, and Fastlane store metadata.

@@ -73,7 +73,12 @@ class BridgeActivity : Activity() {
     internal var connectionPulseState: ConnectionPulseState = ConnectionPulseState()
         private set
     private var pulseChipUpdater: ((ConnectionPulseState) -> Unit)? = null
-    private val inputQueue = Channel<Pair<TvConnection, TvConnection.() -> Unit>>(32)
+    private sealed interface QueuedInput {
+        val tv: TvConnection
+        data class Key(override val tv: TvConnection, val code: Int) : QueuedInput
+        data class Action(override val tv: TvConnection, val work: TvConnection.() -> Unit) : QueuedInput
+    }
+    private val inputQueue = Channel<QueuedInput>(64)
     internal var activeOperation = false
     internal var scannerAfter: Panel = Panel.DASHBOARD
     internal var connectionStatus: ConnectionStatusState = ConnectionStatusState()
@@ -244,10 +249,32 @@ class BridgeActivity : Activity() {
         connection?.let { ensureConnectionNotificationStarted(it) }
         handleLaunchIntents(intent)
         scope.launch {
-            for ((tv, action) in inputQueue) {
+            var pending: QueuedInput? = null
+            while (true) {
+                val first = pending ?: inputQueue.receiveCatching().getOrNull() ?: break
+                pending = null
+                val tv = first.tv
                 if (connection !== tv) continue
                 try {
-                    withContext(Dispatchers.IO) { tv.action() }
+                    when (first) {
+                        is QueuedInput.Key -> {
+                            val batch = mutableListOf(first.code)
+                            while (batch.size < 8) {
+                                val next = inputQueue.tryReceive().getOrNull() ?: break
+                                if (next is QueuedInput.Key && next.tv === tv) {
+                                    batch += next.code
+                                } else {
+                                    pending = next
+                                    break
+                                }
+                            }
+                            withContext(Dispatchers.IO) { tv.keys(batch) }
+                        }
+                        is QueuedInput.Action -> {
+                            val work = first.work
+                            withContext(Dispatchers.IO) { tv.work() }
+                        }
+                    }
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: Exception) {
@@ -316,13 +343,15 @@ class BridgeActivity : Activity() {
         val tv = connection ?: return
         heartbeatJob = scope.launch {
             var consecutiveFailures = 0
+            var firstTick = true
             while (connection === tv) {
-                delay(12_000)
+                delay(if (firstTick) 1_200L else 12_000L)
+                firstTick = false
                 if (connection !== tv) break
-                if (activeOperation || reconnectJob?.isActive == true) continue
+                if (reconnectJob?.isActive == true) continue
 
-                // Use the live authenticated ADB channel as both RTT probe and TCP keep-alive
-                // (avoids opening conflicting extra sockets to adbd on port 5555).
+                // Runs over the dedicated warm persistent ADB shell channel without blocking
+                // or waiting on background telemetry or screen capture commands.
                 val rttMs = try {
                     withContext(Dispatchers.IO) { tv.keepAlivePing() }
                 } catch (cancel: CancellationException) {
@@ -444,7 +473,7 @@ class BridgeActivity : Activity() {
             if (event.action == android.view.KeyEvent.ACTION_DOWN) {
                 val tvKeyCode = if (code == android.view.KeyEvent.KEYCODE_VOLUME_UP) 24 else 25
                 lastInterceptedVolumeKeyCode = tvKeyCode
-                sendInput { key(tvKeyCode) }
+                sendKey(tvKeyCode)
                 runCatching {
                     window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                 }
@@ -1075,6 +1104,7 @@ class BridgeActivity : Activity() {
             screens.clear()
             connectionPulseState = ConnectionPulseState(LinkHealth.HEALTHY, latencyMs = null)
             ensureConnectionNotificationStarted(connected)
+            scope.launch(Dispatchers.IO) { connected.warmUpFastChannels() }
             show(after, rememberPage = false)
             startConnectionHeartbeat()
             val queuedUrl = pendingSharedUrl
@@ -1546,11 +1576,12 @@ class BridgeActivity : Activity() {
 
     internal fun sendInput(action: TvConnection.() -> Unit) {
         val tv = connection ?: return report("Connect a TV first.", NoticeTone.ERROR)
-        inputQueue.trySend(tv to action)
+        inputQueue.trySend(QueuedInput.Action(tv, action))
     }
 
     internal fun sendKey(code: Int) {
-        sendInput { key(code) }
+        val tv = connection ?: return report("Connect a TV first.", NoticeTone.ERROR)
+        inputQueue.trySend(QueuedInput.Key(tv, code))
     }
 
     internal fun launchSheetTask(block: suspend () -> Unit): Job = scope.launch { block() }
@@ -1595,7 +1626,7 @@ class BridgeActivity : Activity() {
         }
     }
 
-    internal fun watch(loop: suspend () -> Unit) {
+    internal fun watch(intervalMs: Long = 1000L, loop: suspend () -> Unit) {
         polling?.cancel()
         val outside = content
         val activeTv = connection
@@ -1614,7 +1645,7 @@ class BridgeActivity : Activity() {
                         report(error.message?.take(150) ?: "The TV could not be read.", NoticeTone.ERROR)
                     }
                 }
-                delay(1000)
+                delay(intervalMs)
             }
         }
     }
