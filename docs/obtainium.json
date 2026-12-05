@@ -1,0 +1,7 @@
+{
+  "id": "dev.a4tvbridge.app",
+  "url": "https://github.com/RatherAsif04/A4-TV-Bridge",
+  "author": "RatherAsif04",
+  "name": "A4 TV Bridge",
+  "additionalSettings": "{\"includePrereleases\":false,\"apkFilterRegEx\":\"release\\\\.apk$\"}"
+}

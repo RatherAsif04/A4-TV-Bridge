@@ -7,6 +7,12 @@
     <a href="https://github.com/RatherAsif04/A4-TV-Bridge/releases/download/v1.4.7.1/A4-TV-Bridge-1.4.7.1-release.apk">
       <img src="https://img.shields.io/badge/Direct%20Download-Latest%20APK-007ec6?style=for-the-badge&logo=android&logoColor=white&labelColor=005a9e" alt="Direct Download Latest APK" />
     </a>
+    <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.a4tvbridge.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FRatherAsif04%2FA4-TV-Bridge%22%2C%22author%22%3A%22RatherAsif04%22%2C%22name%22%3A%22A4%20TV%20Bridge%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22release%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D">
+      <img src="https://img.shields.io/badge/Get%20it%20on-Obtainium-6366f1?style=for-the-badge&logo=android&logoColor=white&labelColor=4338ca" alt="Get it on Obtainium" />
+    </a>
+    <a href="https://ratherasif04.github.io/A4-TV-Bridge/">
+      <img src="https://img.shields.io/badge/F--Droid-Official%20Repo-1976d2?style=for-the-badge&logo=f-droid&logoColor=white&labelColor=0d47a1" alt="Add to F-Droid Repo" />
+    </a>
   </p>
 
   <p>
@@ -220,7 +226,10 @@
 
 > See the complete step-by-step manual with troubleshooting in **[docs/USAGE.md](docs/USAGE.md)**.
 
-1. **Install the App**: Tap **[Direct Download Latest APK](https://github.com/RatherAsif04/A4-TV-Bridge/releases/download/v1.4.7.1/A4-TV-Bridge-1.4.7.1-release.apk)** above (or choose an asset from the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) page) on your Android phone or tablet (Android 8.0+) and install it.
+1. **Install the App**: Choose any open-source install method on your Android phone or tablet (Android 8.0+):
+   - **Direct APK**: Tap **[Direct Download Latest APK](https://github.com/RatherAsif04/A4-TV-Bridge/releases/download/v1.4.7.1/A4-TV-Bridge-1.4.7.1-release.apk)** above (or browse the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) page). Built-in SHA-256 verified in-app updates keep you current automatically.
+   - **Obtainium (Recommended for Auto-Updates)**: Tap **Get it on Obtainium** above (or import [`docs/obtainium.json`](docs/obtainium.json)) to track and auto-update stable signed releases straight from GitHub.
+   - **Self-Hosted F-Droid Repo (`F-Droid` / `Droid-ify` / `Neo Store`)**: Open **[ratherasif04.github.io/A4-TV-Bridge](https://ratherasif04.github.io/A4-TV-Bridge/)** to scan the repo QR code or tap **Add to F-Droid / Droid-ify** in one click (repo URL: `https://ratherasif04.github.io/A4-TV-Bridge/fdroid/repo`).
 2. **Enable Debugging on Your TV**:
    - Open **Settings → System → About** on your TV and click the OS build entry 7 times to unlock Developer Options (or follow the in-app **ADB Debugging Guide**).
    - Open **Settings → System → Developer options** and turn on **Wireless debugging**, **Network debugging**, or **USB/ADB debugging**.

@@ -1,0 +1,366 @@
+name: Publish Self-Hosted F-Droid Repo
+
+on:
+  workflow_run:
+    workflows: ["Build Android APK"]
+    types: [completed]
+    branches: [ main ]
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "fdroid-pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install fdroidserver & QR tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq apksigner > /dev/null
+          pip install --quiet --upgrade pip
+          pip install --quiet fdroidserver qrcode pillow
+
+      - name: Download latest stable signed release APKs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p fdroid-work/repo
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess, urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/releases?per_page=15",
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {token}",
+                  "User-Agent": "A4-TV-Bridge-FDroid-Publisher",
+              },
+          )
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              releases = json.loads(resp.read().decode("utf-8"))
+
+          stable = [
+              r for r in releases
+              if not r.get("draft", False) and not r.get("prerelease", False)
+          ]
+
+          downloaded = []
+          for rel in stable:
+              if len(downloaded) >= 3:
+                  break
+              tag = rel.get("tag_name", "")
+              apk = next(
+                  (
+                      a for a in rel.get("assets", [])
+                      if a.get("name", "").endswith("-release.apk")
+                      and "unsigned" not in a.get("name", "").lower()
+                  ),
+                  None,
+              )
+              if not apk:
+                  continue
+              name = apk["name"]
+              url = apk["browser_download_url"]
+              dest = pathlib.Path("fdroid-work/repo") / name
+              print(f"Downloading {name} from {tag}...")
+              dl_req = urllib.request.Request(
+                  url, headers={"User-Agent": "A4-TV-Bridge-FDroid-Publisher"}
+              )
+              with urllib.request.urlopen(dl_req, timeout=120) as r, open(dest, "wb") as f:
+                  f.write(r.read())
+              downloaded.append((tag, name, url))
+
+          if not downloaded:
+              raise SystemExit("ERROR: No stable signed *-release.apk found in GitHub Releases.")
+
+          latest_tag, latest_apk, latest_url = downloaded[0]
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_f:
+              env_f.write(f"LATEST_STABLE_TAG={latest_tag}\n")
+              env_f.write(f"LATEST_STABLE_APK={latest_apk}\n")
+              env_f.write(f"LATEST_STABLE_URL={latest_url}\n")
+          print(f"Prepared {len(downloaded)} stable APK(s); latest={latest_tag} ({latest_apk})")
+          PY
+
+      - name: Build signed F-Droid repository index
+        env:
+          FDROID_KEYSTORE_BASE64: ${{ secrets.FDROID_KEYSTORE_BASE64 }}
+          FDROID_STORE_PASSWORD: ${{ secrets.FDROID_STORE_PASSWORD }}
+          FDROID_KEY_ALIAS: ${{ secrets.FDROID_KEY_ALIAS }}
+          FDROID_KEY_PASSWORD: ${{ secrets.FDROID_KEY_PASSWORD }}
+          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          OWNER_LOWER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          PAGES_BASE="https://${OWNER_LOWER}.github.io/${REPO_NAME}"
+          FDROID_REPO_URL="${PAGES_BASE}/fdroid/repo"
+          echo "PAGES_BASE=${PAGES_BASE}" >> "$GITHUB_ENV"
+          echo "FDROID_REPO_URL=${FDROID_REPO_URL}" >> "$GITHUB_ENV"
+
+          KS_B64="${FDROID_KEYSTORE_BASE64:-${SIGNING_KEY_BASE64:-}}"
+          KS_PASS="${FDROID_STORE_PASSWORD:-${SIGNING_STORE_PASSWORD:-}}"
+          KS_ALIAS="${FDROID_KEY_ALIAS:-${SIGNING_KEY_ALIAS:-}}"
+          KEY_PASS="${FDROID_KEY_PASSWORD:-${SIGNING_KEY_PASSWORD:-$KS_PASS}}"
+
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ] || [ -z "$KS_ALIAS" ]; then
+            echo "ERROR: Missing keystore signing secrets (SIGNING_KEY_BASE64 / SIGNING_STORE_PASSWORD / SIGNING_KEY_ALIAS)."
+            exit 1
+          fi
+
+          mkdir -p fdroid-work/metadata/dev.a4tvbridge.app fdroid-work/repo/icons fdroid-work/archive
+          cp -r fastlane/metadata/android/en-US fdroid-work/metadata/dev.a4tvbridge.app/en-US
+          cp fastlane/metadata/android/en-US/images/icon.png fdroid-work/icon.png
+          cp fastlane/metadata/android/en-US/images/icon.png fdroid-work/repo/icon.png
+          cp fastlane/metadata/android/en-US/images/icon.png fdroid-work/repo/icons/icon.png
+
+          cat <<EOF > fdroid-work/metadata/dev.a4tvbridge.app.yml
+          Categories:
+            - System
+            - Multimedia
+            - Connectivity
+          License: MIT
+          AuthorName: RatherAsif04
+          WebSite: https://github.com/${GITHUB_REPOSITORY}
+          SourceCode: https://github.com/${GITHUB_REPOSITORY}
+          IssueTracker: https://github.com/${GITHUB_REPOSITORY}/issues
+          Changelog: https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md
+          AutoName: A4 TV Bridge
+          Summary: Private local-network ADB remote, debloater & manager for Android TV & Google TV
+          EOF
+
+          KEYSTORE_RAW="$(mktemp)"
+          trap 'rm -f "$KEYSTORE_RAW" fdroid-work/keystore.jks fdroid-work/keystore.p12 fdroid-work/config.yml' EXIT
+          printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_RAW"
+          MAGIC="$(od -An -tx1 -N4 "$KEYSTORE_RAW" | tr -d ' \n')"
+          if [ "$MAGIC" = "feedfeed" ]; then
+            KS_FILE="keystore.jks"
+          else
+            KS_FILE="keystore.p12"
+          fi
+          cp "$KEYSTORE_RAW" "fdroid-work/${KS_FILE}"
+          chmod 600 "fdroid-work/${KS_FILE}"
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+
+          KS_FILE="$KS_FILE" KS_PASS="$KS_PASS" KS_ALIAS="$KS_ALIAS" KEY_PASS="$KEY_PASS" \
+          FDROID_REPO_URL="$FDROID_REPO_URL" SDK_ROOT="$SDK_ROOT" python3 - <<'PY'
+          import json, os, pathlib
+
+          cfg = {
+              "sdk_path": os.environ["SDK_ROOT"],
+              "repo_url": os.environ["FDROID_REPO_URL"],
+              "repo_name": "A4 TV Bridge Official Repo",
+              "repo_icon": "icon.png",
+              "repo_description": "Official self-hosted F-Droid repository for A4 TV Bridge — private local-network ADB remote, debloater, screen mirror, and system manager for Android TV & Google TV.",
+              "archive_older": 0,
+              "keystore": os.environ["KS_FILE"],
+              "keystorepass": os.environ["KS_PASS"],
+              "repo_keyalias": os.environ["KS_ALIAS"],
+              "keypass": os.environ["KEY_PASS"],
+          }
+          lines = [f"{k}: {json.dumps(v)}" for k, v in cfg.items()]
+          path = pathlib.Path("fdroid-work/config.yml")
+          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          os.chmod(path, 0o600)
+          PY
+
+          (cd fdroid-work && fdroid update --pretty)
+
+          # Extract exact uppercase SHA-256 fingerprint from the signed F-Droid index
+          FINGERPRINT=""
+          for JAR in fdroid-work/repo/index-v1.jar fdroid-work/repo/entry.jar fdroid-work/repo/index.jar; do
+            if [ -f "$JAR" ]; then
+              FINGERPRINT="$(keytool -printcert -jarfile "$JAR" | awk '/SHA-?256:/ {gsub(":", "", $2); print toupper($2); exit}')"
+              if [ -n "$FINGERPRINT" ]; then
+                break
+              fi
+            fi
+          done
+          if [ -z "$FINGERPRINT" ]; then
+            echo "ERROR: Could not extract SHA-256 fingerprint from signed F-Droid index."
+            exit 1
+          fi
+          echo "F-Droid repo SHA-256 fingerprint: $FINGERPRINT"
+          echo "FDROID_FINGERPRINT=${FINGERPRINT}" >> "$GITHUB_ENV"
+
+          rm -f "fdroid-work/${KS_FILE}" fdroid-work/config.yml
+
+      - name: Assemble GitHub Pages site with live QR code & landing page
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf pages-dist
+          mkdir -p pages-dist/fdroid
+          cp -r fdroid-work/repo pages-dist/fdroid/repo
+          cp docs/screenshots/a4-logo.png pages-dist/logo.png
+          touch pages-dist/.nojekyll
+
+          python3 - <<'PY'
+          import html, json, os, pathlib, urllib.parse
+          import qrcode
+          import qrcode.image.svg
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          repo_url = os.environ["FDROID_REPO_URL"]
+          fingerprint = os.environ["FDROID_FINGERPRINT"]
+          latest_tag = os.environ["LATEST_STABLE_TAG"]
+          latest_url = os.environ["LATEST_STABLE_URL"]
+
+          add_https = f"{repo_url}?fingerprint={fingerprint}"
+          add_fdroid = f"{repo_url.replace('https://', 'fdroidrepos://', 1)}?fingerprint={fingerprint}"
+
+          # Generate crisp SVG QR code for F-Droid / Droid-ify / Neo Store scanners
+          qr = qrcode.QRCode(border=2, box_size=8)
+          qr.add_data(add_https)
+          qr.make(fit=True)
+          img = qr.make_image(image_factory=qrcode.image.svg.SvgPathImage)
+          img.save("pages-dist/qr.svg")
+
+          obt_cfg = {
+              "id": "dev.a4tvbridge.app",
+              "url": f"https://github.com/{repo}",
+              "author": repo.split("/")[0],
+              "name": "A4 TV Bridge",
+              "additionalSettings": json.dumps(
+                  {"includePrereleases": False, "apkFilterRegEx": "release\\.apk$"},
+                  separators=(",", ":"),
+              ),
+          }
+          obtainium_url = (
+              "https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/"
+              + urllib.parse.quote(json.dumps(obt_cfg, separators=(",", ":")), safe="")
+          )
+
+          spaced_fp = " ".join(fingerprint[i:i+4] for i in range(0, len(fingerprint), 4))
+
+          page = f"""<!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>A4 TV Bridge — Official F-Droid Repo &amp; Obtainium</title>
+            <style>
+              :root {{ color-scheme: dark; }}
+              body {{
+                margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+                background: #070b14; color: #e5eefb; display: flex; justify-content: center;
+                padding: 32px 16px; line-height: 1.5;
+              }}
+              .card {{
+                max-width: 640px; width: 100%; background: #0f172a;
+                border: 1px solid #1e293b; border-radius: 20px; padding: 28px;
+                box-shadow: 0 20px 50px rgba(0,0,0,0.45); text-align: center;
+              }}
+              .logo {{ width: 112px; height: auto; margin-bottom: 8px; }}
+              h1 {{ margin: 6px 0 6px; font-size: 1.8rem; }}
+              .sub {{ color: #94a3b8; margin: 0 0 20px; font-size: 0.96rem; }}
+              .pill {{
+                display: inline-block; background: #0c2b46; color: #67d4ff;
+                border: 1px solid #155e75; border-radius: 999px;
+                padding: 4px 12px; font-size: 0.84rem; font-weight: 600; margin-bottom: 20px;
+              }}
+              .qr-wrap {{
+                display: inline-block; background: #ffffff; padding: 14px;
+                border-radius: 16px; margin: 4px 0 18px;
+              }}
+              .qr-wrap img {{ width: 200px; height: 200px; display: block; }}
+              .actions {{ display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 22px; }}
+              .btn {{
+                display: inline-block; padding: 12px 18px; border-radius: 12px;
+                font-weight: 700; text-decoration: none; font-size: 0.95rem;
+              }}
+              .btn-primary {{ background: #0ea5e9; color: #041322; }}
+              .btn-obt {{ background: #6366f1; color: #ffffff; }}
+              .btn-ghost {{ background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }}
+              .box {{
+                text-align: left; background: #090f1d; border: 1px solid #1e293b;
+                border-radius: 12px; padding: 12px 14px; margin-bottom: 12px;
+              }}
+              .label {{ font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 4px; }}
+              code {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; word-break: break-all; color: #bae6fd; }}
+              .foot {{ margin-top: 16px; font-size: 0.82rem; color: #64748b; }}
+              .foot a {{ color: #38bdf8; text-decoration: none; }}
+            </style>
+          </head>
+          <body>
+            <main class="card">
+              <img class="logo" src="logo.png" alt="A4 TV Bridge Logo" />
+              <h1>A4 TV Bridge</h1>
+              <p class="sub">Official Self-Hosted F-Droid Repository &amp; Obtainium Channel</p>
+              <div class="pill">Latest Stable: {html.escape(latest_tag)} &bull; Signed Release APK</div>
+              <div>
+                <div class="qr-wrap"><img src="qr.svg" alt="F-Droid Repository QR Code" /></div>
+              </div>
+              <div class="actions">
+                <a class="btn btn-primary" href="{html.escape(add_fdroid)}">Add to F-Droid / Droid-ify</a>
+                <a class="btn btn-obt" href="{html.escape(obtainium_url)}">Get it on Obtainium</a>
+                <a class="btn btn-ghost" href="{html.escape(latest_url)}">Direct Download APK</a>
+              </div>
+              <div class="box">
+                <div class="label">F-Droid Repository URL (Scan QR or Paste in F-Droid / Droid-ify / Neo Store)</div>
+                <code>{html.escape(repo_url)}</code>
+              </div>
+              <div class="box">
+                <div class="label">SHA-256 Signing Fingerprint</div>
+                <code>{html.escape(spaced_fp)}</code>
+              </div>
+              <p class="foot">
+                MIT Licensed &bull; Zero tracking &bull;
+                <a href="https://github.com/{html.escape(repo)}">Source Code on GitHub</a>
+              </p>
+            </main>
+          </body>
+          </html>
+          """
+          pathlib.Path("pages-dist/index.html").write_text(page, encoding="utf-8")
+          PY
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages-dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
