@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/screenshots/a4-logo.png" alt="A4 TV Bridge Logo" width="96" height="96" />
+  <img src="docs/screenshots/a4-logo.png" alt="A4 TV Bridge Logo" width="136" />
 
   <h1>A4 TV Bridge</h1>
 
