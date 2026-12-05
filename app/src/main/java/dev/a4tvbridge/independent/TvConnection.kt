@@ -1,5 +1,6 @@
 package dev.a4tvbridge.independent
 
+import android.content.Context
 import com.flyfishxu.kadb.Kadb
 import com.flyfishxu.kadb.cert.KadbCert
 import com.flyfishxu.kadb.cert.OkioFilePrivateKeyStore
@@ -75,8 +76,8 @@ internal fun packageId(input: String): String {
 }
 
 internal class TvConnection private constructor(
-    private val client: Kadb?,
-    val address: TvAddress,
+    @Volatile private var client: Kadb?,
+    @Volatile var address: TvAddress,
     val model: String,
     val androidVersion: String,
     val serial: String,
@@ -85,24 +86,130 @@ internal class TvConnection private constructor(
     val device: String = "",
     val board: String = "",
     private val shellOverride: ((String) -> TerminalResult)? = null,
+    private val reconnectOverride: (() -> Boolean)? = null,
 ) : AutoCloseable {
     val identity: TvIdentity
         get() = TvIdentity(manufacturer, brand, model, device, board, androidVersion)
     private val commandLock = Any()
+    @Volatile
+    internal var lastActivityMs: Long = System.currentTimeMillis()
+        private set
+    @Volatile
+    private var closedByUser: Boolean = false
+
+    private fun executeShellOnce(adb: Kadb, line: String): TerminalResult {
+        // Some TVs expose only the legacy shell service, which has no exit-status channel.
+        val marker = "a4-status-${UUID.randomUUID()}:"
+        val result = adb.shell("(\n$line\n)\nprintf '\n%s%d\n' '$marker' \"\$?\"")
+        val combined = result.allOutput.trimEnd()
+        val code = combined.lineSequence().lastOrNull { it.startsWith(marker) }
+            ?.removePrefix(marker)?.toIntOrNull()
+            ?: throw IOException("The TV connection ended before reporting the command status.")
+        lastActivityMs = System.currentTimeMillis()
+        return TerminalResult(code, combined.lineSequence().filterNot { it.startsWith(marker) }.joinToString("\n").trimEnd())
+    }
+
+    private fun reconnectSocketLocked(target: TvAddress = address): Boolean {
+        if (closedByUser) return false
+        reconnectOverride?.let { override ->
+            val ok = runCatching { override() }.getOrDefault(false)
+            if (ok) {
+                address = target
+                lastActivityMs = System.currentTimeMillis()
+            }
+            return ok
+        }
+        if (shellOverride != null) return false
+        val previous = client
+        client = null
+        runCatching { previous?.close() }
+        return try {
+            KadbCert.ensureReady()
+            val fresh = Kadb.create(target.host, target.port, connectTimeout = 7000, socketTimeout = 120_000)
+            val probe = fresh.shell("echo a4ok").allOutput
+            if ("a4ok" !in probe) {
+                runCatching { fresh.close() }
+                false
+            } else {
+                client = fresh
+                address = target
+                lastActivityMs = System.currentTimeMillis()
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    internal fun keepAlivePing(): Long {
+        val startedNs = System.nanoTime()
+        shellOverride?.let { override ->
+            val res = override("echo a4ok")
+            if (res.status != 0) throw IOException("Keep-alive ping failed.")
+            lastActivityMs = System.currentTimeMillis()
+            return ((System.nanoTime() - startedNs) / 1_000_000L).coerceAtLeast(1L)
+        }
+        return synchronized(commandLock) {
+            if (closedByUser) throw IOException("The TV connection was closed.")
+            val adb = client ?: if (reconnectSocketLocked()) {
+                checkNotNull(client)
+            } else {
+                throw IOException("No active ADB client.")
+            }
+            val reply = adb.shell("echo a4ok").allOutput
+            if ("a4ok" !in reply) throw IOException("The TV connection ended during keep-alive.")
+            lastActivityMs = System.currentTimeMillis()
+            ((System.nanoTime() - startedNs) / 1_000_000L).coerceAtLeast(1L)
+        }
+    }
+
+    internal suspend fun reconnectTransport(context: Context? = null): Boolean {
+        if (closedByUser) return false
+        val directOk = synchronized(commandLock) { reconnectSocketLocked(address) }
+        if (directOk) return true
+        if (context == null || shellOverride != null || reconnectOverride != null) return false
+        val healed = runCatching {
+            discoverDynamicAdbPortForHost(context, address.host, address.port, timeoutMs = 1500L)
+        }.getOrNull()
+        val recoveredPort = healed?.recoveredPort
+        if (recoveredPort != null && recoveredPort != address.port) {
+            return synchronized(commandLock) {
+                reconnectSocketLocked(TvAddress(address.host, recoveredPort))
+            }
+        }
+        return false
+    }
 
     fun command(line: String): TerminalResult {
         require(line.isNotBlank() && '\u0000' !in line && line.length <= 16_384) { "Enter a valid command." }
-        shellOverride?.let { return it(line) }
-        val adb = checkNotNull(client) { "No active ADB client." }
+        shellOverride?.let { override ->
+            return try {
+                override(line).also { lastActivityMs = System.currentTimeMillis() }
+            } catch (error: Exception) {
+                if (!closedByUser && reconnectOverride != null && isConnectionLostError(error) &&
+                    synchronized(commandLock) { reconnectSocketLocked() }
+                ) {
+                    override(line).also { lastActivityMs = System.currentTimeMillis() }
+                } else {
+                    throw error
+                }
+            }
+        }
         return synchronized(commandLock) {
-            // Some TVs expose only the legacy shell service, which has no exit-status channel.
-            val marker = "a4-status-${UUID.randomUUID()}:"
-            val result = adb.shell("(\n$line\n)\nprintf '\n%s%d\n' '$marker' \"\$?\"")
-            val combined = result.allOutput.trimEnd()
-            val code = combined.lineSequence().lastOrNull { it.startsWith(marker) }
-                ?.removePrefix(marker)?.toIntOrNull()
-                ?: throw IOException("The TV connection ended before reporting the command status.")
-            TerminalResult(code, combined.lineSequence().filterNot { it.startsWith(marker) }.joinToString("\n").trimEnd())
+            val adb = client ?: if (reconnectSocketLocked()) {
+                checkNotNull(client)
+            } else {
+                throw IOException("The TV connection ended before running the command.")
+            }
+            try {
+                executeShellOnce(adb, line)
+            } catch (error: Exception) {
+                if (!closedByUser && isConnectionLostError(error) && reconnectSocketLocked()) {
+                    executeShellOnce(checkNotNull(client), line)
+                } else {
+                    throw error
+                }
+            }
         }
     }
 
@@ -296,7 +403,7 @@ internal class TvConnection private constructor(
     }
 
     private fun readExecBytes(shellCommand: String, limit: Int): ByteArray = synchronized(commandLock) {
-        checkNotNull(client).open("exec:$shellCommand").use { stream ->
+        fun readOnce(adb: Kadb): ByteArray = adb.open("exec:$shellCommand").use { stream ->
             val output = ByteArrayOutputStream(minOf(limit, 65_536))
             val buffer = ByteArray(8192)
             while (true) {
@@ -306,7 +413,18 @@ internal class TvConnection private constructor(
                 if (remaining <= 0) break
                 output.write(buffer, 0, minOf(count, remaining))
             }
+            lastActivityMs = System.currentTimeMillis()
             output.toByteArray()
+        }
+        val adb = client ?: if (reconnectSocketLocked()) checkNotNull(client) else throw IOException("No active ADB client.")
+        try {
+            readOnce(adb)
+        } catch (error: Exception) {
+            if (!closedByUser && isConnectionLostError(error) && reconnectSocketLocked()) {
+                readOnce(checkNotNull(client))
+            } else {
+                throw error
+            }
         }
     }
 
@@ -468,7 +586,7 @@ internal class TvConnection private constructor(
     }
 
     fun screenshot(): ByteArray = synchronized(commandLock) {
-        checkNotNull(client).open("exec:screencap -p").use { stream ->
+        fun captureOnce(adb: Kadb): ByteArray = adb.open("exec:screencap -p").use { stream ->
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
             while (true) {
@@ -479,6 +597,17 @@ internal class TvConnection private constructor(
             }
             output.toByteArray().also { bytes ->
                 check(bytes.size >= 8 && bytes[0] == 0x89.toByte()) { "The TV did not return a PNG screenshot." }
+                lastActivityMs = System.currentTimeMillis()
+            }
+        }
+        val adb = client ?: if (reconnectSocketLocked()) checkNotNull(client) else throw IOException("No active ADB client.")
+        try {
+            captureOnce(adb)
+        } catch (error: Exception) {
+            if (!closedByUser && isConnectionLostError(error) && reconnectSocketLocked()) {
+                captureOnce(checkNotNull(client))
+            } else {
+                throw error
             }
         }
     }
@@ -1230,7 +1359,10 @@ internal class TvConnection private constructor(
     }
 
     override fun close() {
-        client?.close()
+        closedByUser = true
+        val existing = client
+        client = null
+        runCatching { existing?.close() }
     }
 
     companion object {
@@ -1245,6 +1377,7 @@ internal class TvConnection private constructor(
             brand: String = "Xiaomi",
             device: String = "oneday",
             board: String = "oneday",
+            reconnectOverride: (() -> Boolean)? = null,
             shellOverride: (String) -> TerminalResult
         ): TvConnection = TvConnection(
             client = null,
@@ -1256,7 +1389,8 @@ internal class TvConnection private constructor(
             brand = brand,
             device = device,
             board = board,
-            shellOverride = shellOverride
+            shellOverride = shellOverride,
+            reconnectOverride = reconnectOverride
         )
 
         @Synchronized
@@ -1277,7 +1411,7 @@ internal class TvConnection private constructor(
 
         fun connect(address: TvAddress): TvConnection {
             KadbCert.ensureReady()
-            val adb = Kadb.create(address.host, address.port, connectTimeout = 6500, socketTimeout = 95_000)
+            val adb = Kadb.create(address.host, address.port, connectTimeout = 8000, socketTimeout = 120_000)
             try {
                 val marker = "a4-link-${UUID.randomUUID()}"
                 val reply = adb.shell(

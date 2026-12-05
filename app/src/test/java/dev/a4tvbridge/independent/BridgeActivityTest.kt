@@ -563,6 +563,66 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun buildsPersistentDeviceConnectedAndReconnectingNotifications() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val connectedNotif = TvConnectionNotifications.buildStatusNotification(
+                context = app,
+                tvName = "Living Room TV",
+                address = "192.168.1.42:5555",
+                state = ConnectionNotifState.CONNECTED
+            )
+            assertEquals("Device connected", connectedNotif.extras.getString(android.app.Notification.EXTRA_TITLE))
+            assertEquals("Living Room TV · 192.168.1.42:5555", connectedNotif.extras.getString(android.app.Notification.EXTRA_TEXT))
+            assertTrue((connectedNotif.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0)
+            assertTrue(connectedNotif.actions?.any { it.title.toString() == "Remote" } == true)
+            assertTrue(connectedNotif.actions?.any { it.title.toString() == "Disconnect" } == true)
+
+            val reconnectingNotif = TvConnectionNotifications.buildStatusNotification(
+                context = app,
+                tvName = "Living Room TV",
+                address = "192.168.1.42:5555",
+                state = ConnectionNotifState.RECONNECTING
+            )
+            assertEquals("Reconnecting to device…", reconnectingNotif.extras.getString(android.app.Notification.EXTRA_TITLE))
+            assertTrue(reconnectingNotif.actions?.any { it.title.toString() == "Disconnect" } == true)
+        }
+    }
+
+    @Test fun transparentlyRetriesTransientCommandDropAndSupportsKeepAlivePing() {
+        var attempts = 0
+        var reconnects = 0
+        val tv = TvConnection.createForTest(
+            address = TvAddress("192.168.1.42", 5555),
+            model = "Living Room TV",
+            reconnectOverride = {
+                reconnects++
+                true
+            }
+        ) { cmd ->
+            if (cmd == "echo a4ok") {
+                TerminalResult(0, "a4ok")
+            } else {
+                attempts++
+                if (attempts == 1) throw java.net.SocketException("Connection reset")
+                TerminalResult(0, "ok")
+            }
+        }
+        try {
+            val result = tv.command("echo hi")
+            assertEquals(0, result.status)
+            assertEquals("ok", result.text)
+            assertEquals(2, attempts)
+            assertEquals(1, reconnects)
+
+            val pingMs = tv.keepAlivePing()
+            assertTrue(pingMs >= 1L)
+        } finally {
+            tv.close()
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

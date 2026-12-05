@@ -68,6 +68,7 @@ class BridgeActivity : Activity() {
     private var polling: Job? = null
     private var heartbeatJob: Job? = null
     private var connectJob: Job? = null
+    private var reconnectJob: Job? = null
     private var noticeJob: Job? = null
     internal var connectionPulseState: ConnectionPulseState = ConnectionPulseState()
         private set
@@ -190,9 +191,49 @@ class BridgeActivity : Activity() {
         connectionHapticHandler(event)
     }
 
+    private val connectionServiceListener = object : TvConnectionServiceListener {
+        override fun onServicePulseUpdate(state: ConnectionPulseState) {
+            runOnUiThread {
+                if (isFinishing || isDestroyed || connection == null) return@runOnUiThread
+                connectionPulseState = state
+                pulseChipUpdater?.invoke(state)
+            }
+        }
+
+        override fun onServiceReconnected(tv: TvConnection) {
+            runOnUiThread {
+                if (isFinishing || isDestroyed || connection !== tv) return@runOnUiThread
+                reconnectJob?.cancel()
+                reconnectJob = null
+                connectionPulseState = ConnectionPulseState(LinkHealth.HEALTHY, latencyMs = null)
+                pulseChipUpdater?.invoke(connectionPulseState)
+                triggerConnectionHaptic(ConnectionHapticEvent.ESTABLISHED)
+                report("Reconnected to ${tvTitle() ?: tv.model}.", NoticeTone.SUCCESS)
+                if (page in setOf(Panel.DASHBOARD, Panel.MIRROR, Panel.INFO)) draw()
+            }
+        }
+
+        override fun onServiceDisconnected(reason: String?) {
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (connection != null) {
+                    disconnect()
+                    if (!reason.isNullOrBlank()) {
+                        report(reason, NoticeTone.ERROR)
+                    }
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         TvConnection.configureIdentity(filesDir)
+        TvConnectionSessionEvents.addListener(connectionServiceListener)
+        ActiveTvConnectionHolder.current()?.let { existing ->
+            connection = existing
+            connectionPulseState = ConnectionPulseState(LinkHealth.HEALTHY, latencyMs = null)
+        }
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             window.statusBarColor = Color.TRANSPARENT
@@ -200,6 +241,7 @@ class BridgeActivity : Activity() {
         }
         registerPredictiveBack()
         draw()
+        connection?.let { ensureConnectionNotificationStarted(it) }
         handleLaunchIntents(intent)
         scope.launch {
             for ((tv, action) in inputQueue) {
@@ -251,6 +293,9 @@ class BridgeActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        connection?.let { tv ->
+            TvConnectionService.showConnected(this, tvTitle() ?: tv.model, tv.address.toString())
+        }
         startConnectionHeartbeat()
         val stagedApk = pendingUpdateApk
         if (stagedApk != null && stagedApk.isFile &&
@@ -270,16 +315,56 @@ class BridgeActivity : Activity() {
         heartbeatJob?.cancel()
         val tv = connection ?: return
         heartbeatJob = scope.launch {
+            var consecutiveFailures = 0
             while (connection === tv) {
-                val (reachable, rttMs) = probeTvReachability(tv.address, timeoutMs = 1500)
+                delay(12_000)
                 if (connection !== tv) break
-                val next = ConnectionPulseState(
-                    health = classifyLinkHealth(rttMs, reachable),
-                    latencyMs = rttMs
-                )
-                connectionPulseState = next
-                pulseChipUpdater?.invoke(next)
-                delay(5000)
+                if (activeOperation || reconnectJob?.isActive == true) continue
+
+                // Use the live authenticated ADB channel as both RTT probe and TCP keep-alive
+                // (avoids opening conflicting extra sockets to adbd on port 5555).
+                val rttMs = try {
+                    withContext(Dispatchers.IO) { tv.keepAlivePing() }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    null
+                }
+                if (connection !== tv) break
+
+                if (rttMs != null) {
+                    consecutiveFailures = 0
+                    val next = ConnectionPulseState(
+                        health = classifyLinkHealth(rttMs, reachable = true),
+                        latencyMs = rttMs
+                    )
+                    connectionPulseState = next
+                    pulseChipUpdater?.invoke(next)
+                } else {
+                    consecutiveFailures++
+                    val stale = ConnectionPulseState(LinkHealth.STALE, latencyMs = null)
+                    connectionPulseState = stale
+                    pulseChipUpdater?.invoke(stale)
+                    if (consecutiveFailures >= 2) {
+                        consecutiveFailures = 0
+                        handleConnectionLost(tv)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun ensureConnectionNotificationStarted(tv: TvConnection) {
+        val label = tvTitle() ?: tv.model
+        TvConnectionService.showConnected(this, label, tv.address.toString())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !askedNotificationPermission) {
+            val granted = checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                askedNotificationPermission = true
+                runCatching {
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), CONN_NOTIF_PERMISSION)
+                }
             }
         }
     }
@@ -376,10 +461,14 @@ class BridgeActivity : Activity() {
             pendingRecordStartSettings = null
             val tv = connection ?: return
             ScreenRecordSession.start(this, tv, pending)
+        } else if (requestCode == CONN_NOTIF_PERMISSION) {
+            val tv = connection ?: return
+            TvConnectionService.showConnected(this, tvTitle() ?: tv.model, tv.address.toString())
         }
     }
 
     override fun onDestroy() {
+        TvConnectionSessionEvents.removeListener(connectionServiceListener)
         recordBannerListener?.let(ScreenRecordSession::removeListener)
         recordBannerListener = null
         sleepBannerListener?.let(SleepTimerSession::removeListener)
@@ -390,8 +479,10 @@ class BridgeActivity : Activity() {
         if (isFinishing) {
             ScreenRecordSession.cancelForDisconnect(this)
             ActiveLocalCastHolder.stop()
+            TvConnectionService.stop(this)
             ActiveTvConnectionHolder.set(null)
             TvRemoteWidgetProvider.refreshAll(this)
+            connection?.close()
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             (backCallback as? OnBackInvokedCallback)?.let { cb ->
@@ -401,8 +492,9 @@ class BridgeActivity : Activity() {
         undoUninstallJob?.cancel()
         undoUninstallJob = null
         pendingBatchUninstall = null
+        reconnectJob?.cancel()
+        reconnectJob = null
         scope.cancel()
-        connection?.close()
         pendingSave?.delete()
         super.onDestroy()
     }
@@ -982,6 +1074,7 @@ class BridgeActivity : Activity() {
             folders.add(TvPath.root)
             screens.clear()
             connectionPulseState = ConnectionPulseState(LinkHealth.HEALTHY, latencyMs = null)
+            ensureConnectionNotificationStarted(connected)
             show(after, rememberPage = false)
             startConnectionHeartbeat()
             val queuedUrl = pendingSharedUrl
@@ -1007,6 +1100,8 @@ class BridgeActivity : Activity() {
     }
 
     internal fun disconnect() {
+        reconnectJob?.cancel()
+        reconnectJob = null
         ScreenRecordSession.cancelForDisconnect(this)
         ActiveLocalCastHolder.stop()
         undoUninstallJob?.cancel()
@@ -1021,6 +1116,7 @@ class BridgeActivity : Activity() {
         val previous = connection
         connection = null
         ActiveTvConnectionHolder.set(null)
+        TvConnectionService.stop(this)
         TvRemoteWidgetProvider.refreshAll(this)
         shellCommand = ""
         shellOutput = ""
@@ -1044,14 +1140,57 @@ class BridgeActivity : Activity() {
 
     internal fun handleConnectionLost(tv: TvConnection) {
         if (connection !== tv) return
+        if (reconnectJob?.isActive == true) return
         val label = tvTitle() ?: tv.model
-        disconnect()
-        report("Connection to $label was lost.", NoticeTone.ERROR)
+        val stale = ConnectionPulseState(LinkHealth.STALE, latencyMs = null)
+        connectionPulseState = stale
+        pulseChipUpdater?.invoke(stale)
+        report("Connection hiccup — reconnecting to $label…", NoticeTone.WORKING)
+        TvConnectionService.showReconnecting(this, label, tv.address.toString())
+
+        if (TvConnectionService.isRunning) {
+            TvConnectionService.requestReconnect(this)
+            return
+        }
+
+        reconnectJob = scope.launch {
+            val delaysMs = longArrayOf(500L, 2_000L, 4_000L, 6_000L)
+            for (waitMs in delaysMs) {
+                if (connection !== tv) return@launch
+                val restored = try {
+                    withContext(Dispatchers.IO) { tv.reconnectTransport(this@BridgeActivity) }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    false
+                }
+                if (connection !== tv) return@launch
+                if (restored) {
+                    reconnectJob = null
+                    connectionPulseState = ConnectionPulseState(LinkHealth.HEALTHY, latencyMs = null)
+                    pulseChipUpdater?.invoke(connectionPulseState)
+                    TvConnectionService.showConnected(this@BridgeActivity, tvTitle() ?: tv.model, tv.address.toString())
+                    TvDirectory(this@BridgeActivity).remember(tv)
+                    rememberDynamicAdbPort(tv.address.host, tv.address.port)
+                    triggerConnectionHaptic(ConnectionHapticEvent.ESTABLISHED)
+                    report("Reconnected to $label.", NoticeTone.SUCCESS)
+                    return@launch
+                }
+                delay(waitMs)
+            }
+            reconnectJob = null
+            if (connection === tv) {
+                disconnect()
+                report("Connection to $label was lost.", NoticeTone.ERROR)
+            }
+        }
     }
 
     internal fun replaceConnection(connected: TvConnection?) {
         polling?.cancel()
         polling = null
+        reconnectJob?.cancel()
+        reconnectJob = null
         val previous = connection
         connection = connected
         ActiveTvConnectionHolder.set(connected)
@@ -1063,9 +1202,12 @@ class BridgeActivity : Activity() {
             connected != null && previous !== connected -> {
                 TvDirectory(this).remember(connected)
                 captureMacInBackground(connected)
+                ensureConnectionNotificationStarted(connected)
+                startConnectionHeartbeat()
                 triggerConnectionHaptic(ConnectionHapticEvent.ESTABLISHED)
             }
             connected == null && previous != null -> {
+                TvConnectionService.stop(this)
                 triggerConnectionHaptic(ConnectionHapticEvent.LOST)
             }
         }
@@ -1240,6 +1382,7 @@ class BridgeActivity : Activity() {
                 report("Renamed TV to $trimmed.", NoticeTone.SUCCESS)
             }
             TvRemoteWidgetProvider.refreshAll(this)
+            TvConnectionService.showConnected(this, tvTitle() ?: tv.model, tv.address.toString())
             refresh()
         }
     }
@@ -1880,6 +2023,7 @@ class BridgeActivity : Activity() {
         private const val SAVE = 502
         internal const val NOTIF_PERMISSION = 503
         private const val SPEECH = 504
+        private const val CONN_NOTIF_PERMISSION = 505
     }
 }
 

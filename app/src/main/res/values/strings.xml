@@ -51,4 +51,9 @@
     <string name="widget_vol_up">Volume up</string>
     <string name="widget_vol_down_short">Vol −</string>
     <string name="widget_vol_up_short">Vol +</string>
+    <string name="conn_notif_channel_name">TV Connection Status</string>
+    <string name="conn_notif_connected_title">Device connected</string>
+    <string name="conn_notif_reconnecting_title">Reconnecting to device…</string>
+    <string name="conn_notif_action_remote">Remote</string>
+    <string name="conn_notif_action_disconnect">Disconnect</string>
 </resources>
