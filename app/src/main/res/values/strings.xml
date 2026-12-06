@@ -56,4 +56,12 @@
     <string name="conn_notif_reconnecting_title">Reconnecting to device…</string>
     <string name="conn_notif_action_remote">Remote</string>
     <string name="conn_notif_action_disconnect">Disconnect</string>
+    <string name="nav_files">Files</string>
+    <string name="settings_mode_section">Mode</string>
+    <string name="mode_advanced_label">Advanced</string>
+    <string name="mode_advanced_badge">Full Suite</string>
+    <string name="mode_advanced_summary">All 60+ TV tools, live telemetry metrics, ADB Shell terminal &amp; specialized toolboxes.</string>
+    <string name="mode_lite_label">Lite</string>
+    <string name="mode_lite_badge">Essential</string>
+    <string name="mode_lite_summary">Clean, fast layout with Remote, Apps, Files, Clean Up TV, Free Space &amp; Ad-Block.</string>
 </resources>

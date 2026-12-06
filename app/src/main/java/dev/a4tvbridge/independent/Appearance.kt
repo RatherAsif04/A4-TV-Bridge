@@ -28,6 +28,40 @@ internal enum class Appearance(val label: String, val summary: String) {
     }
 }
 
+internal enum class AppMode(val label: String, val badge: String, val summary: String) {
+    ADVANCED(
+        "Advanced",
+        "Full Suite",
+        "All 60+ TV tools, live telemetry metrics, ADB Shell terminal & specialized toolboxes."
+    ),
+    LITE(
+        "Lite",
+        "Essential",
+        "Clean, fast layout with Remote, Apps, Files, Clean Up TV, Free Space & Ad-Block."
+    );
+
+    companion object {
+        const val PREF_KEY = "app_mode"
+
+        fun read(value: String?): AppMode = when (value?.uppercase(java.util.Locale.ROOT)) {
+            "LITE", "SIMPLE", "BASIC" -> LITE
+            else -> ADVANCED
+        }
+    }
+}
+
+internal fun BridgeActivity.appModeChoice(): AppMode =
+    AppMode.read(preferences.getString(AppMode.PREF_KEY, null))
+
+internal fun BridgeActivity.isLiteMode(): Boolean = appModeChoice() == AppMode.LITE
+
+internal fun BridgeActivity.setAppMode(mode: AppMode) {
+    preferences.edit().putString(AppMode.PREF_KEY, mode.name).apply()
+    if (mode == AppMode.LITE) {
+        onEnteredLiteMode()
+    }
+}
+
 internal fun BridgeActivity.appearanceChoice(): Appearance {
     val saved = preferences.getString("theme", null)
         ?: getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("theme", null)
@@ -43,6 +77,7 @@ internal fun Context.systemUsesDark() =
 internal data class PhoneAppBackupSummary(
     val exportedAt: String,
     val appVersion: String,
+    val appMode: String,
     val themeMode: String,
     val dynamicColor: Boolean,
     val totalKeys: Int,
@@ -99,6 +134,7 @@ internal fun Context.inspectPhoneAppBackupJson(rawJson: String): PhoneAppBackupS
         ?: throw IllegalArgumentException("Backup file is missing settings data.")
 
     var totalKeys = 0
+    var appMode = AppMode.ADVANCED.label
     var themeMode = "System Default"
     var dynamicColor = false
     var savedTvCount = 0
@@ -112,6 +148,7 @@ internal fun Context.inspectPhoneAppBackupJson(rawJson: String): PhoneAppBackupS
             val item = arr.optJSONObject(i) ?: continue
             val key = item.optString("key", "")
             when (key) {
+                AppMode.PREF_KEY -> appMode = AppMode.read(item.optString("value", "")).label
                 "theme" -> themeMode = Appearance.read(item.optString("value", null)).label
                 "dynamic_color" -> dynamicColor = item.optBoolean("value", false)
                 "saved_tvs" -> {
@@ -132,6 +169,7 @@ internal fun Context.inspectPhoneAppBackupJson(rawJson: String): PhoneAppBackupS
     return PhoneAppBackupSummary(
         exportedAt = root.optString("exportedAt", "Unknown date"),
         appVersion = root.optString("appVersion", BuildConfig.VERSION_NAME),
+        appMode = appMode,
         themeMode = themeMode,
         dynamicColor = dynamicColor,
         totalKeys = totalKeys,
@@ -179,11 +217,97 @@ internal fun Context.restorePhoneAppBackupJson(rawJson: String, clearExisting: B
 }
 
 internal fun BridgeActivity.appearancePage() {
-    pageHeader("App Settings", "Theme & appearance, phone app backup & restore, and preferences")
+    pageHeader("App Settings", "App mode, theme & appearance, phone app backup & restore")
 
-    // 1. THEME & APPEARANCE SECTION
-    content.addView(sectionLabel("Theme & appearance"),
+    // 1. APP MODE SECTION (Advanced & Lite)
+    content.addView(sectionLabel(getString(R.string.settings_mode_section)),
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
+
+    val selectedMode = appModeChoice()
+    for (mode in AppMode.entries) {
+        val active = selectedMode == mode
+        val modeLabel = if (mode == AppMode.ADVANCED) getString(R.string.mode_advanced_label) else getString(R.string.mode_lite_label)
+        val modeBadge = if (mode == AppMode.ADVANCED) getString(R.string.mode_advanced_badge) else getString(R.string.mode_lite_badge)
+        val modeSummary = if (mode == AppMode.ADVANCED) getString(R.string.mode_advanced_summary) else getString(R.string.mode_lite_summary)
+        val modeIcon = if (mode == AppMode.ADVANCED) Mark.TUNE else Mark.SPARK
+        val modeAccent = if (mode == AppMode.ADVANCED) accent else green
+        val modeFill = if (mode == AppMode.ADVANCED) tint else greenBg
+
+        val modeTile = row().apply {
+            minimumHeight = px(74)
+            setPadding(px(14), px(12), px(14), px(12))
+            val tileSurface = card(if (active) tint else field, corner).apply {
+                if (active) setStroke(px(2), accent)
+            }
+            background = interactiveBackground(tileSurface)
+            isFocusable = true
+            isClickable = true
+            isSelected = active
+            contentDescription = modeLabel
+            setOnClickListener {
+                if (!active) {
+                    setAppMode(mode)
+                    refresh()
+                    report("Switched to $modeLabel mode.", NoticeTone.SUCCESS)
+                }
+            }
+        }
+        val iconBadge = FrameLayout(this).apply {
+            background = card(if (active) modeFill else surfaceElevated, 12, outlined = false).apply {
+                setStroke(px(1), if (active) modeAccent else edge)
+            }
+            addView(
+                Glyph(this@appearancePage, modeIcon, if (active) modeAccent else muted, 18),
+                FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER)
+            )
+        }
+        modeTile.addView(iconBadge, LinearLayout.LayoutParams(px(36), px(36)))
+
+        val legend = column().apply {
+            val titleRow = row().apply {
+                addView(text(modeLabel, 16, bold = true))
+                addView(text(modeBadge, 11, if (active) modeAccent else muted, bold = true).apply {
+                    background = card(if (active) modeFill else surfaceElevated, 8, outlined = false).apply {
+                        setStroke(px(1), if (active) modeAccent else edge)
+                    }
+                    setPadding(px(8), px(2), px(8), px(2))
+                }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+                    marginStart = px(8)
+                })
+            }
+            addView(titleRow)
+            addView(text(modeSummary, 13, muted).apply {
+                setPadding(0, px(4), 0, 0)
+                setLineSpacing(px(2).toFloat(), 1f)
+            })
+        }
+        modeTile.addView(legend, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+            marginStart = px(12)
+            marginEnd = px(10)
+        })
+
+        val radio = object : View(this) {
+            private val brush = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (active) accent else muted
+                strokeWidth = resources.displayMetrics.density * 2
+            }
+            override fun onDraw(canvas: Canvas) {
+                val center = width / 2f
+                brush.style = Paint.Style.STROKE
+                canvas.drawCircle(center, height / 2f, center - brush.strokeWidth, brush)
+                if (active) {
+                    brush.style = Paint.Style.FILL
+                    canvas.drawCircle(center, height / 2f, center * .52f, brush)
+                }
+            }
+        }
+        modeTile.addView(radio, LinearLayout.LayoutParams(px(22), px(22)).apply { gravity = Gravity.CENTER_VERTICAL })
+        content.addView(modeTile, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+    }
+
+    // 2. THEME & APPEARANCE SECTION
+    content.addView(sectionLabel("Theme & appearance"),
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })
 
     val selected = appearanceChoice()
     for (choice in Appearance.entries) {
@@ -311,7 +435,7 @@ internal fun BridgeActivity.appearancePage() {
     }
     backupCard.addView(headerRow)
 
-    val summaryStats = "Theme: ${selected.label}  ·  Saved TVs: $savedTvsCount  ·  Quick Actions: $quickActionsCount  ·  Routines: $routinesCount  ·  Settings keys: $totalPrefCount"
+    val summaryStats = "Mode: ${selectedMode.label}  ·  Theme: ${selected.label}  ·  Saved TVs: $savedTvsCount  ·  Quick Actions: $quickActionsCount  ·  Routines: $routinesCount  ·  Settings keys: $totalPrefCount"
     backupCard.addView(text(summaryStats, 11, accent).apply {
         typeface = monoTypeface
         background = card(surfaceElevated, 12, outlined = true)
@@ -342,7 +466,7 @@ internal fun BridgeActivity.appearancePage() {
                 raw to inspectPhoneAppBackupJson(raw)
             }) { (raw, summary) ->
                 val details = "Backup from ${summary.exportedAt} (v${summary.appVersion})\n" +
-                    "• Theme: ${summary.themeMode} (Dynamic Color: ${if (summary.dynamicColor) "On" else "Off"})\n" +
+                    "• Mode: ${summary.appMode}  ·  Theme: ${summary.themeMode} (Dynamic Color: ${if (summary.dynamicColor) "On" else "Off"})\n" +
                     "• Saved TVs: ${summary.savedTvCount}  ·  Quick Actions: ${summary.quickActionsCount}\n" +
                     "• Routines: ${summary.routinesCount}  ·  Settings entries: ${summary.totalKeys}\n\n" +
                     "Restore all phone app settings, theme, and saved data now?"

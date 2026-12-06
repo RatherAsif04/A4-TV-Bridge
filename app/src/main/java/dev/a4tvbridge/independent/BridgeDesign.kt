@@ -229,15 +229,26 @@ private data class DockTab(
 )
 
 internal fun BridgeActivity.dock(current: Panel, control: () -> Unit): View {
-    // 5-tab dock: Home | Apps (direct) | [Control FAB] | TV Care | Shell
+    val lite = isLiteMode()
+    // Advanced 5-tab dock: Home | Apps | [Control FAB] | TV Care | Shell
+    // Lite 5-tab dock:     Home | Apps | [Control FAB] | TV Care | Files
+    val fifthTab = if (lite) {
+        DockTab(getString(R.string.nav_files), "Files", Mark.FOLDER, Panel.FILES)
+    } else {
+        DockTab(getString(R.string.nav_shell), "ADB Shell / Terminal", Mark.SHELL, Panel.SHELL)
+    }
     val options = listOf(
         DockTab(getString(R.string.nav_home), "Dashboard", Mark.DASHBOARD, Panel.DASHBOARD),
-        DockTab(getString(R.string.nav_apps), "Apps & Files", Mark.APPS, Panel.APPS),
+        DockTab(getString(R.string.nav_apps), if (lite) "Apps" else "Apps & Files", Mark.APPS, Panel.APPS),
         DockTab(getString(R.string.nav_control), "Control", Mark.CONTROL, null),
         DockTab(getString(R.string.nav_care), "TV Care", Mark.CARE, Panel.CARE),
-        DockTab(getString(R.string.nav_shell), "ADB Shell / Terminal", Mark.SHELL, Panel.SHELL)
+        fifthTab
     )
-    val appsGroup = setOf(Panel.LIBRARY, Panel.APPS, Panel.FILES, Panel.INSTALL, Panel.SEND)
+    val appsGroup = if (lite) {
+        setOf(Panel.LIBRARY, Panel.APPS, Panel.INSTALL, Panel.SEND)
+    } else {
+        setOf(Panel.LIBRARY, Panel.APPS, Panel.FILES, Panel.INSTALL, Panel.SEND)
+    }
     val careGroup = setOf(
         Panel.CARE, Panel.CLEAN, Panel.CHECK, Panel.RESTORE, Panel.BACKUP,
         Panel.SPACE, Panel.INFO, Panel.HOME, Panel.USAGE,

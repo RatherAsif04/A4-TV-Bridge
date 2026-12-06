@@ -553,9 +553,20 @@ class BridgeActivity : Activity() {
         }
     }
 
+    private fun activePrimaryPanels(): Set<Panel> =
+        if (isLiteMode()) litePrimaryPanels else primaryPanels
+
+    internal fun onEnteredLiteMode() {
+        screens.removeAll { it == Panel.SHELL }
+        if (page == Panel.SHELL) {
+            page = Panel.DASHBOARD
+        }
+    }
+
     internal fun show(next: Panel, rememberPage: Boolean = true) {
+        val primaries = activePrimaryPanels()
         if (next != page && rememberPage) {
-            if (next in primaryPanels && page in primaryPanels) screens.clear()
+            if (next in primaries && page in primaries) screens.clear()
             if (next != Panel.DASHBOARD) screens.addLast(page)
             else screens.clear()
         }
@@ -681,7 +692,7 @@ class BridgeActivity : Activity() {
                 addHeaderAction(Mark.SETTINGS, "App Settings") { show(Panel.APPEARANCE) }
                 addHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
             }
-            page in primaryPanels -> {
+            page in activePrimaryPanels() -> {
                 val screenW = resources.configuration.screenWidthDp
                 val ultraCompactHeader = screenW < 385
                 val narrowHeader = screenW < 435
@@ -696,7 +707,8 @@ class BridgeActivity : Activity() {
                         isSingleLine = true
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
-                    addView(text("v${BuildConfig.VERSION_NAME}", 11, muted).apply {
+                    val subLabel = if (isLiteMode()) "v${BuildConfig.VERSION_NAME} · Lite" else "v${BuildConfig.VERSION_NAME}"
+                    addView(text(subLabel, 11, muted).apply {
                         typeface = monoTypeface
                         setPadding(0, px(1), 0, 0)
                         isSingleLine = true
@@ -795,7 +807,7 @@ class BridgeActivity : Activity() {
             bottomMargin = px(10)
         })
         syncUndoToastBanner()
-        if (connection != null && page in primaryPanels) {
+        if (connection != null && page in activePrimaryPanels()) {
             shell.addView(dock(page, ::controls), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(14) })
         }
         if (page !in setOf(Panel.DASHBOARD, Panel.APPEARANCE, Panel.ADB_GUIDE, Panel.SCANNER, Panel.SMART_HOME_WEBHOOKS) && connection == null) {
@@ -1343,22 +1355,24 @@ class BridgeActivity : Activity() {
                 Tile("HDMI Input", Mark.HDMI, "Switch TV port") { open { showHdmiInputSwitcherSheet() } },
                 Tile("BT & Audio", Mark.HEADPHONES, "Headphones & Late-Night") { open(::showBluetoothAudioSheet) }
             )
-            addCollapsibleToolbox(
-                body,
-                "More remote & capture modes",
-                "Family remote, touchpad, gamepad, channels, QR scan & intercom",
-                Mark.REMOTE,
-                columns = 2,
-                Tile("Family Remote", Mark.REMOTE, "Big-button guest mode") { open { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } } },
-                Tile("Air Mouse", Mark.REMOTE, "Gyroscope laser pointer") { open(::showAirMouseSheet) },
-                Tile("Touchpad", Mark.REMOTE, "Cursor & 2-finger scroll") { open(::showVirtualMouseSheet) },
-                Tile("Gamepad", Mark.GAMEPAD, "A/B/X/Y & triggers") { open(::showVirtualGamepadSheet) },
-                Tile("Channels 0–9", Mark.TV, "IPTV & tuner keypad") { open(::showChannelZapperSheet) },
-                Tile("Open Link", Mark.LINK, "YouTube / URL") { open { openLinkOnTvSheet() } },
-                Tile("Scan TV Screen", Mark.CAMERA, "QR & activation codes") { open(::showTvScreenActivationSheet) },
-                Tile("TV Intercom", Mark.TV, "Clock HUD & banner") { open(::showTvHudAndIntercomSheet) },
-                Tile("Switch TV", Mark.TV, "Multi-TV & Sleep All") { showMultiTvSwitcherSheet() }
-            )
+            if (!isLiteMode()) {
+                addCollapsibleToolbox(
+                    body,
+                    "More remote & capture modes",
+                    "Family remote, touchpad, gamepad, channels, QR scan & intercom",
+                    Mark.REMOTE,
+                    columns = 2,
+                    Tile("Family Remote", Mark.REMOTE, "Big-button guest mode") { open { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } } },
+                    Tile("Air Mouse", Mark.REMOTE, "Gyroscope laser pointer") { open(::showAirMouseSheet) },
+                    Tile("Touchpad", Mark.REMOTE, "Cursor & 2-finger scroll") { open(::showVirtualMouseSheet) },
+                    Tile("Gamepad", Mark.GAMEPAD, "A/B/X/Y & triggers") { open(::showVirtualGamepadSheet) },
+                    Tile("Channels 0–9", Mark.TV, "IPTV & tuner keypad") { open(::showChannelZapperSheet) },
+                    Tile("Open Link", Mark.LINK, "YouTube / URL") { open { openLinkOnTvSheet() } },
+                    Tile("Scan TV Screen", Mark.CAMERA, "QR & activation codes") { open(::showTvScreenActivationSheet) },
+                    Tile("TV Intercom", Mark.TV, "Clock HUD & banner") { open(::showTvHudAndIntercomSheet) },
+                    Tile("Switch TV", Mark.TV, "Multi-TV & Sleep All") { showMultiTvSwitcherSheet() }
+                )
+            }
             attachSheetBody(area, body)
         }
     }
@@ -2050,6 +2064,7 @@ class BridgeActivity : Activity() {
         internal const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         internal const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         private val primaryPanels = setOf(Panel.DASHBOARD, Panel.APPS, Panel.SHELL, Panel.CARE)
+        private val litePrimaryPanels = setOf(Panel.DASHBOARD, Panel.APPS, Panel.FILES, Panel.CARE)
         private const val PICK = 501
         private const val SAVE = 502
         internal const val NOTIF_PERMISSION = 503

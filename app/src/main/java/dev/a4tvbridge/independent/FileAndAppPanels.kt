@@ -416,29 +416,36 @@ internal fun BridgeActivity.apps() {
     val chipTextSp = if (compactStrip) 11f else 12f
     val quickStrip = row()
     data class QuickActionPill(val label: String, val icon: Mark, val weight: Float, val onTap: () -> Unit)
-    val quickItems = listOf(
-        QuickActionPill("1-Click Install", Mark.DOWNLOAD, 1.08f) { show(Panel.INSTALL) },
-        QuickActionPill("File Manager", Mark.FOLDER, 1.04f) { show(Panel.FILES) },
-        QuickActionPill("App Tools ▾", Mark.TUNE, 0.94f) {
-            choose("App & Sideloading Tools", listOf(
-                "Send APK / Files to TV" to { show(Panel.SEND) },
-                "Direct TV-Side URL & APK Downloader" to { show(Panel.TV_DOWNLOADER) },
-                "TV APK Extractor & Backup" to { show(Panel.APK_EXTRACTOR) },
-                "App Config & Profile Migrator" to { show(Panel.APP_MIGRATOR) },
-                "Play Store Auto-Update Blocker" to { show(Panel.AUTO_UPDATE_GUARD) },
-                "App Crash Loop Rescue Doctor" to { show(Panel.CRASH_DOCTOR) },
-                "Sideloaded App Force-Landscape (16:9)" to { showForceLandscapeRotatorSheet() },
-                "Installed App Permission Matrix" to { show(Panel.PERMISSION_MATRIX) },
-                "Auto-Start & Boot Manager" to { show(Panel.BOOT_MANAGER) },
-                "Per-App Doze & Standby Keep-Alive" to { show(Panel.DOZE_WHITELIST) },
-                "Adoptable Storage & Move Apps to USB" to { show(Panel.ADOPTABLE_STORAGE) },
-                "Split-Screen & Multi-Window Mode" to { show(Panel.MULTI_WINDOW) },
-                "Picture-in-Picture (PiP) Enabler" to { show(Panel.PIP_ENABLER) },
-                "App Freeze / Kids Mode" to { show(Panel.KIDS_MODE) },
-                "App Usage & Screen Time Charts" to { show(Panel.USAGE) }
-            ))
-        }
-    )
+    val quickItems = if (isLiteMode()) {
+        listOf(
+            QuickActionPill("1-Click Install", Mark.DOWNLOAD, 1.0f) { show(Panel.INSTALL) },
+            QuickActionPill("Send APK / Files", Mark.UPLOAD, 1.0f) { show(Panel.SEND) }
+        )
+    } else {
+        listOf(
+            QuickActionPill("1-Click Install", Mark.DOWNLOAD, 1.08f) { show(Panel.INSTALL) },
+            QuickActionPill("File Manager", Mark.FOLDER, 1.04f) { show(Panel.FILES) },
+            QuickActionPill("App Tools ▾", Mark.TUNE, 0.94f) {
+                choose("App & Sideloading Tools", listOf(
+                    "Send APK / Files to TV" to { show(Panel.SEND) },
+                    "Direct TV-Side URL & APK Downloader" to { show(Panel.TV_DOWNLOADER) },
+                    "TV APK Extractor & Backup" to { show(Panel.APK_EXTRACTOR) },
+                    "App Config & Profile Migrator" to { show(Panel.APP_MIGRATOR) },
+                    "Play Store Auto-Update Blocker" to { show(Panel.AUTO_UPDATE_GUARD) },
+                    "App Crash Loop Rescue Doctor" to { show(Panel.CRASH_DOCTOR) },
+                    "Sideloaded App Force-Landscape (16:9)" to { showForceLandscapeRotatorSheet() },
+                    "Installed App Permission Matrix" to { show(Panel.PERMISSION_MATRIX) },
+                    "Auto-Start & Boot Manager" to { show(Panel.BOOT_MANAGER) },
+                    "Per-App Doze & Standby Keep-Alive" to { show(Panel.DOZE_WHITELIST) },
+                    "Adoptable Storage & Move Apps to USB" to { show(Panel.ADOPTABLE_STORAGE) },
+                    "Split-Screen & Multi-Window Mode" to { show(Panel.MULTI_WINDOW) },
+                    "Picture-in-Picture (PiP) Enabler" to { show(Panel.PIP_ENABLER) },
+                    "App Freeze / Kids Mode" to { show(Panel.KIDS_MODE) },
+                    "App Usage & Screen Time Charts" to { show(Panel.USAGE) }
+                ))
+            }
+        )
+    }
     quickItems.forEachIndexed { idx, item ->
         val isAccent = idx == 0
         val chip = row().apply {

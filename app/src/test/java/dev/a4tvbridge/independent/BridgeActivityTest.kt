@@ -649,6 +649,54 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun switchesBetweenAdvancedAndLiteModeInSettingsAndAdaptsUi() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            assertEquals(AppMode.ADVANCED, app.appModeChoice())
+            assertTrue(!app.isLiteMode())
+
+            // Open App Settings and verify both Advanced and Lite options are shown
+            flatten(app.window.decorView).first { it.contentDescription == "App Settings" }.performClick()
+            val settingsViews = flatten(app.window.decorView).toList()
+            assertTrue(settingsViews.any { it.contentDescription == "Advanced" && it.isSelected })
+            assertTrue(settingsViews.any { it.contentDescription == "Lite" && !it.isSelected })
+
+            // Switch to Lite mode
+            settingsViews.first { it.contentDescription == "Lite" }.performClick()
+            assertEquals(AppMode.LITE, app.appModeChoice())
+            assertTrue(app.isLiteMode())
+            val afterLiteSettings = flatten(app.window.decorView).toList()
+            assertTrue(afterLiteSettings.any { it.contentDescription == "Lite" && it.isSelected })
+
+            // Dock replaces ADB Shell with Files in Lite mode
+            val liteDock = flatten(app.dock(Panel.DASHBOARD, app::controls)).mapNotNull { it.contentDescription }.toList()
+            assertTrue("Files" in liteDock)
+            assertTrue("ADB Shell / Terminal" !in liteDock)
+
+            // Control sheet omits advanced collapsible drawer in Lite mode
+            app.controls()
+            val liteSheet = ShadowDialog.getLatestDialog()
+            val liteSheetTexts = flatten(liteSheet.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+            assertTrue(liteSheetTexts.none { it.contains("More remote & capture modes") })
+            liteSheet.dismiss()
+
+            // Phone app backup & restore preserves Lite mode
+            val backupJson = app.exportPhoneAppBackupJson()
+            val summary = app.inspectPhoneAppBackupJson(backupJson)
+            assertEquals("Lite", summary.appMode)
+            app.setAppMode(AppMode.ADVANCED)
+            assertEquals(AppMode.ADVANCED, app.appModeChoice())
+            app.restorePhoneAppBackupJson(backupJson, clearExisting = true)
+            assertEquals(AppMode.LITE, app.appModeChoice())
+
+            // Switch back to Advanced mode and verify Shell returns to dock
+            app.setAppMode(AppMode.ADVANCED)
+            val advDock = flatten(app.dock(Panel.DASHBOARD, app::controls)).mapNotNull { it.contentDescription }.toList()
+            assertTrue("ADB Shell / Terminal" in advDock)
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

@@ -117,14 +117,22 @@ internal fun BridgeActivity.dashboard() {
             }
         }
 
-        tiles(content, 1,
-            Tile("Wireless ADB Auto-Heal & Port Recovery", Mark.WIFI, "Recover rotated Android 11–14+ Wireless Debugging ports automatically") {
-                showAdbAutoHealSheet()
-            },
-            Tile("ADB Debugging Guide", Mark.INFO, "4-step setup for Google TV, Android TV, Fire TV & Xiaomi") {
-                show(Panel.ADB_GUIDE)
-            }
-        )
+        if (isLiteMode()) {
+            tiles(content, 1,
+                Tile("ADB Debugging Guide", Mark.INFO, "4-step setup for Google TV, Android TV, Fire TV & Xiaomi") {
+                    show(Panel.ADB_GUIDE)
+                }
+            )
+        } else {
+            tiles(content, 1,
+                Tile("Wireless ADB Auto-Heal & Port Recovery", Mark.WIFI, "Recover rotated Android 11–14+ Wireless Debugging ports automatically") {
+                    showAdbAutoHealSheet()
+                },
+                Tile("ADB Debugging Guide", Mark.INFO, "4-step setup for Google TV, Android TV, Fire TV & Xiaomi") {
+                    show(Panel.ADB_GUIDE)
+                }
+            )
+        }
         return
     }
 
@@ -218,50 +226,66 @@ internal fun BridgeActivity.dashboard() {
     tvCard.addView(storageContainer, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(10) })
     content.addView(tvCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
-    // 2. LIVE TV METRICS (3 accent-dotted cards)
-    content.addView(sectionLabel("Live TV metrics", "Device Info") { show(Panel.INFO) },
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
+    val liteMode = isLiteMode()
+    var cpuVal: TextView? = null
+    var cpuSub: TextView? = null
+    var ramVal: TextView? = null
+    var ramSub: TextView? = null
+    var netVal: TextView? = null
+    var netSub: TextView? = null
 
-    val monitors = row()
-    fun metricCard(label: String, dotColor: Int, initialSub: String, isLast: Boolean = false): Pair<TextView, TextView> {
-        val screenW = resources.configuration.screenWidthDp
-        val compactMetrics = screenW < 360
-        val padH = px(if (compactMetrics) 8 else 12)
-        val box = outlinedCard(field, radius = 16, stroke = 1).apply {
-            background = interactiveBackground(card(field, 16, outlined = true), radius = 16)
-            setPadding(padH, px(11), padH, px(11))
-            isClickable = true
-            isFocusable = true
-            contentDescription = "$label live metric — open Device Info"
-            setOnClickListener { show(Panel.INFO) }
-        }
-        val titleRow = row()
-        val dot = View(this).apply { background = rounded(dotColor, 8) }
-        titleRow.addView(dot, LinearLayout.LayoutParams(px(7), px(7)).apply { marginEnd = px(6) })
-        titleRow.addView(text(label, if (compactMetrics) 11 else 12, muted, true))
-        box.addView(titleRow)
+    if (!liteMode) {
+        // 2. LIVE TV METRICS (3 accent-dotted cards — Advanced mode)
+        content.addView(sectionLabel("Live TV metrics", "Device Info") { show(Panel.INFO) },
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
 
-        val value = text("—", if (compactMetrics) 17 else 20, bold = true).apply {
-            setPadding(0, px(7), 0, 0)
-            isSingleLine = true
-            ellipsize = android.text.TextUtils.TruncateAt.END
+        val monitors = row()
+        fun metricCard(label: String, dotColor: Int, initialSub: String, isLast: Boolean = false): Pair<TextView, TextView> {
+            val screenW = resources.configuration.screenWidthDp
+            val compactMetrics = screenW < 360
+            val padH = px(if (compactMetrics) 8 else 12)
+            val box = outlinedCard(field, radius = 16, stroke = 1).apply {
+                background = interactiveBackground(card(field, 16, outlined = true), radius = 16)
+                setPadding(padH, px(11), padH, px(11))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "$label live metric — open Device Info"
+                setOnClickListener { show(Panel.INFO) }
+            }
+            val titleRow = row()
+            val dot = View(this).apply { background = rounded(dotColor, 8) }
+            titleRow.addView(dot, LinearLayout.LayoutParams(px(7), px(7)).apply { marginEnd = px(6) })
+            titleRow.addView(text(label, if (compactMetrics) 11 else 12, muted, true))
+            box.addView(titleRow)
+
+            val value = text("—", if (compactMetrics) 17 else 20, bold = true).apply {
+                setPadding(0, px(7), 0, 0)
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            val sub = text(initialSub, 11, dim).apply {
+                setPadding(0, px(4), 0, 0)
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            box.addView(value)
+            box.addView(sub)
+            monitors.addView(box, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+                if (!isLast) marginEnd = px(8)
+            })
+            return value to sub
         }
-        val sub = text(initialSub, 11, dim).apply {
-            setPadding(0, px(4), 0, 0)
-            isSingleLine = true
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        box.addView(value)
-        box.addView(sub)
-        monitors.addView(box, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
-            if (!isLast) marginEnd = px(8)
-        })
-        return value to sub
+        val cpuPair = metricCard("CPU", accentBright, "Reading…")
+        val ramPair = metricCard("Memory", purple, "Reading…")
+        val netPair = metricCard("Network", green, "Live rate", isLast = true)
+        cpuVal = cpuPair.first
+        cpuSub = cpuPair.second
+        ramVal = ramPair.first
+        ramSub = ramPair.second
+        netVal = netPair.first
+        netSub = netPair.second
+        content.addView(monitors, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
     }
-    val (cpuVal, cpuSub) = metricCard("CPU", accentBright, "Reading…")
-    val (ramVal, ramSub) = metricCard("Memory", purple, "Reading…")
-    val (netVal, netSub) = metricCard("Network", green, "Live rate", isLast = true)
-    content.addView(monitors, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
     // 2b. LIVE NOW PLAYING & TV VOLUME SLIDER
     content.addView(sectionLabel("Now playing & volume", "HDMI") { showHdmiInputSwitcherSheet() },
@@ -271,32 +295,37 @@ internal fun BridgeActivity.dashboard() {
         bottomMargin = px(18)
     })
 
-    // 3. QUICK ACTIONS (Customizable 2-column feature cards + About & Updates always locked at last)
+    // 3. QUICK ACTIONS
     val selectedQuickActionIds = loadQuickActionFeatureIds()
-    val quickHeaderRow = row().apply {
-        setPadding(px(2), 0, px(2), 0)
-        addView(text("QUICK ACTIONS", 11, dim, bold = true).apply {
-            letterSpacing = 0.08f
-        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-        addView(text("+ Add / Remove (${selectedQuickActionIds.size})", 12, accent, bold = true).apply {
-            background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 8))
-            setPadding(px(8), px(4), px(8), px(4))
-            isClickable = true
-            isFocusable = true
-            contentDescription = "Add or remove Quick Actions"
-            setOnClickListener { showManageQuickActionsSheet { refresh() } }
-        }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
-        addView(text("All Tools ›", 12, accent, bold = true).apply {
-            background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 8))
-            setPadding(px(6), px(4), px(6), px(4))
-            isClickable = true
-            isFocusable = true
-            contentDescription = "All Tools"
-            setOnClickListener { show(Panel.CARE) }
-        })
+    if (liteMode) {
+        content.addView(sectionLabel("Essential actions", "Mode: Lite") { show(Panel.APPEARANCE) },
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
+    } else {
+        val quickHeaderRow = row().apply {
+            setPadding(px(2), 0, px(2), 0)
+            addView(text("QUICK ACTIONS", 11, dim, bold = true).apply {
+                letterSpacing = 0.08f
+            }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+            addView(text("+ Add / Remove (${selectedQuickActionIds.size})", 12, accent, bold = true).apply {
+                background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 8))
+                setPadding(px(8), px(4), px(8), px(4))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Add or remove Quick Actions"
+                setOnClickListener { showManageQuickActionsSheet { refresh() } }
+            }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
+            addView(text("All Tools ›", 12, accent, bold = true).apply {
+                background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 8))
+                setPadding(px(6), px(4), px(6), px(4))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "All Tools"
+                setOnClickListener { show(Panel.CARE) }
+            })
+        }
+        content.addView(quickHeaderRow,
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
     }
-    content.addView(quickHeaderRow,
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
 
     val savedOffCount = savedChanges(tv).size
     val updateHint = availableUpdate?.let { "Update ${it.tagName} available" }
@@ -415,7 +444,32 @@ internal fun BridgeActivity.dashboard() {
         locked = true
     ) { openAbout() }
 
-    val quickCards = userQuickCards + aboutCard
+    val quickCards = if (liteMode) {
+        listOf(
+            QuickCardSpec(
+                "lite_remote",
+                "Remote Control",
+                "D-Pad, Touchpad & Voice",
+                "Instant TV control",
+                Mark.REMOTE,
+                purple,
+                purpleFill,
+                locked = true
+            ) { show(Panel.REMOTE) },
+            defaultCardById.getValue("tool_cleanup").copy(locked = true),
+            defaultCardById.getValue("tool_install").copy(locked = true),
+            defaultCardById.getValue("tool_space").copy(locked = true),
+            defaultCardById.getValue("tool_dns").copy(
+                title = "Block Ads",
+                subtitle = "Private DNS ad-block",
+                status = "1-tap DNS guard",
+                locked = true
+            ),
+            aboutCard
+        )
+    } else {
+        userQuickCards + aboutCard
+    }
 
     val quickCols = if (resources.configuration.screenWidthDp < 320 || resources.configuration.fontScale > 1.25f) 1 else 2
     for (pair in quickCards.chunked(quickCols)) {
@@ -464,50 +518,56 @@ internal fun BridgeActivity.dashboard() {
         content.addView(gridRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
     }
 
-    // Live 2.5s TV polling loop (Now Playing & Volume refreshed every 5s)
+    // Live TV polling loop (Lite mode uses lighter 5s polling; Advanced polls telemetry every 2.5s)
     var previous: DeviceReading? = null
     var previousAt = 0L
     var pollTick = 0
-    watch(intervalMs = 2_500L) {
-        val snapshot = withContext(Dispatchers.IO) { tv.details() }
-        val mediaState = if (pollTick % 2 == 0) {
+    watch(intervalMs = if (liteMode) 5_000L else 2_500L) {
+        val readMetrics = !liteMode || pollTick % 4 == 0
+        val snapshot = if (readMetrics) withContext(Dispatchers.IO) { tv.details() } else null
+        val mediaState = if (liteMode || pollTick % 2 == 0) {
             withContext(Dispatchers.IO) { runCatching { tv.readNowPlayingAndVolume() }.getOrNull() }
         } else null
         pollTick++
         mediaState?.let(nowPlayingHolder.update)
-        val now = SystemClock.elapsedRealtime()
-        val total = snapshot.diskTotal
-        val free = snapshot.diskFree
-        storageText.text = if (total != null && free != null) "${formatBytes(free)} free of ${formatBytes(total)}" else "—"
-        bar.progress = snapshot.diskUsage ?: 0
-        cpuVal.text = percent(snapshot.cpuUsage(previous))
-        cpuSub.text = if (snapshot.cpuCores.isNotEmpty()) "${snapshot.cpuCores.size} cores" else "Processor"
+        if (snapshot != null) {
+            val now = SystemClock.elapsedRealtime()
+            val total = snapshot.diskTotal
+            val free = snapshot.diskFree
+            storageText.text = if (total != null && free != null) "${formatBytes(free)} free of ${formatBytes(total)}" else "—"
+            bar.progress = snapshot.diskUsage ?: 0
 
-        val ramTotal = snapshot.ramTotal
-        val ramAvail = snapshot.ramAvailable
-        if (ramTotal != null && ramAvail != null) {
-            val used = (ramTotal - ramAvail).coerceAtLeast(0)
-            ramVal.text = formatBytes(used)
-            ramSub.text = "${percent(snapshot.ramUsage)} of ${formatBytes(ramTotal)}"
-        } else {
-            ramVal.text = percent(snapshot.ramUsage)
-        }
+            if (!liteMode) {
+                cpuVal?.text = percent(snapshot.cpuUsage(previous))
+                cpuSub?.text = if (snapshot.cpuCores.isNotEmpty()) "${snapshot.cpuCores.size} cores" else "Processor"
 
-        val old = previous
-        if (old != null && now > previousAt) {
-            val incoming = snapshot.received
-            val outgoing = snapshot.transmitted
-            val previousRx = old.received
-            val previousTx = old.transmitted
-            if (incoming != null && outgoing != null && previousRx != null && previousTx != null &&
-                incoming >= previousRx && outgoing >= previousTx) {
-                val bps = (incoming - previousRx + outgoing - previousTx) * 1000 / (now - previousAt)
-                netVal.text = "${formatBytes(bps)}/s"
-                netSub.text = "Live traffic"
+                val ramTotal = snapshot.ramTotal
+                val ramAvail = snapshot.ramAvailable
+                if (ramTotal != null && ramAvail != null) {
+                    val used = (ramTotal - ramAvail).coerceAtLeast(0)
+                    ramVal?.text = formatBytes(used)
+                    ramSub?.text = "${percent(snapshot.ramUsage)} of ${formatBytes(ramTotal)}"
+                } else {
+                    ramVal?.text = percent(snapshot.ramUsage)
+                }
+
+                val old = previous
+                if (old != null && now > previousAt) {
+                    val incoming = snapshot.received
+                    val outgoing = snapshot.transmitted
+                    val previousRx = old.received
+                    val previousTx = old.transmitted
+                    if (incoming != null && outgoing != null && previousRx != null && previousTx != null &&
+                        incoming >= previousRx && outgoing >= previousTx) {
+                        val bps = (incoming - previousRx + outgoing - previousTx) * 1000 / (now - previousAt)
+                        netVal?.text = "${formatBytes(bps)}/s"
+                        netSub?.text = "Live traffic"
+                    }
+                }
+                previous = snapshot
+                previousAt = now
             }
         }
-        previous = snapshot
-        previousAt = now
     }
 }
 

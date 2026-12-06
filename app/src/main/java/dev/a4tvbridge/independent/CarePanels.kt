@@ -122,6 +122,54 @@ internal fun BridgeActivity.rememberEnabled(tv: TvConnection, id: String) {
 internal fun BridgeActivity.care() {
     val tv = connection ?: return
     val changes = savedChanges(tv).size
+    if (isLiteMode()) {
+        val sleepSnap = SleepTimerSession.snapshot
+        val sleepDetail = if (sleepSnap.active) {
+            "Active · ${formatSleepCountdown(sleepSnap.remainingSeconds)} remaining"
+        } else {
+            "Auto-pause & sleep TV on a countdown"
+        }
+        pageHeader("TV Care", "Essential TV cleanup, storage, ad-blocking & comfort controls")
+        content.addView(sectionLabel("Essential TV tools"),
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(2); bottomMargin = px(8) })
+        tiles(content, 1,
+            Tile("Clean Up TV", Mark.CLEAN, if (changes > 0) "$changes off · CleanYourTV (518 lists)" else "CleanYourTV auto-scan & safety guards") { show(Panel.CLEAN) },
+            Tile("Free up space", Mark.STORAGE, "Clear app caches & check storage") { show(Panel.SPACE) },
+            Tile("Block Ads", Mark.SHIELD, "Private DNS ad blocking") { showDnsOptions() },
+            Tile("Restore", Mark.RESTORE, if (changes > 0) "$changes recorded" else "Undo cleanup & animation changes") { show(Panel.RESTORE) },
+            Tile("Home & Themes", Mark.HOME, "Launchers & 4 clean-room 1080p themes") { show(Panel.HOME) },
+            Tile("Screensaver & Display", Mark.DISPLAY, "Aerial Views switcher, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },
+            Tile("TV Sleep Timer", Mark.TIMER, sleepDetail, selected = sleepSnap.active) { showSleepTimerSheet() },
+            Tile("Power Menu", Mark.POWER, "Sleep, Wake, Restart & Power Off") { showPowerMenuSheet() }
+        )
+
+        val switchCard = outlinedCard(field, radius = 18, stroke = 1)
+        val switchRow = row().apply {
+            val iconBox = FrameLayout(this@care).apply {
+                background = card(tint, 11, outlined = false).apply { setStroke(px(1), accent) }
+                addView(Glyph(this@care, Mark.TUNE, accent, 18),
+                    FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+            }
+            addView(iconBox, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(12) })
+            val copy = column().apply {
+                addView(text("Lite Mode Active", 15, ink, bold = true))
+                addView(text("Switch to Advanced mode in Settings to unlock all 60+ power tools, diagnostics & ADB Shell.", 12, muted).apply {
+                    setPadding(0, px(2), 0, 0)
+                    setLineSpacing(px(2).toFloat(), 1f)
+                })
+            }
+            addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        }
+        switchCard.addView(switchRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+        switchCard.addView(button("Switch to Advanced Mode") {
+            setAppMode(AppMode.ADVANCED)
+            refresh()
+            report("Switched to Advanced mode.", NoticeTone.SUCCESS)
+        }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+        content.addView(switchCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(14) })
+        return
+    }
+
     pageHeader("TV Care", "Clean bloatware, verify drift, block ads & restore changes")
     content.addView(sectionLabel("Cleanup, storage and backups"),
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(2); bottomMargin = px(8) })
