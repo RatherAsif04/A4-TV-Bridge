@@ -385,13 +385,16 @@ internal class VirtualTrackpadView(
 }
 
 internal fun BridgeActivity.showAirMouseSheet() {
-    showVirtualMouseSheet(initialAirMouse = true)
+    showVirtualMouseSheet(initialAirMouse = true, airMouseOnly = true)
 }
 
-internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = false) {
+internal fun BridgeActivity.showVirtualMouseSheet(
+    initialAirMouse: Boolean = false,
+    airMouseOnly: Boolean = false
+) {
     val tv = connection ?: return
 
-    showSheet("Air Mouse & Virtual Touchpad", icon = Mark.REMOTE) { popup, frame ->
+    showSheet(if (airMouseOnly) "Air Mouse" else "Air Mouse & Virtual Touchpad", icon = Mark.REMOTE) { popup, frame ->
         val body = column()
 
         val sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -401,7 +404,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
         val accelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         val hasHardwareMotion = gyroSensor != null || accelSensor != null
 
-        var airMouseMode = initialAirMouse && hasHardwareMotion
+        var airMouseMode = if (airMouseOnly) true else (initialAirMouse && hasHardwareMotion)
         var holdToMoveOnly = false
 
         // Live kernel UHID USB mouse session (renders the real system USB mouse cursor on TV)
@@ -414,13 +417,9 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
         var connectJob: Job? = null
         val sheetClosed = AtomicBoolean(false)
 
-        // 1. Mode Switcher Bar: Touchpad & Scroll | Air Mouse (Gyro)
-        val modeSwitchRow = row().apply {
-            setPadding(px(4), px(4), px(4), px(4))
-            background = card(field, 14, outlined = true)
-        }
-        lateinit var touchpadTabBtn: android.widget.Button
-        lateinit var airMouseTabBtn: android.widget.Button
+        // 1. Optional Mode Switcher Bar (only shown in Virtual Touchpad mode, hidden for dedicated Air Mouse)
+        var touchpadTabBtn: android.widget.Button? = null
+        var airMouseTabBtn: android.widget.Button? = null
 
         // Live TV USB Cursor & Sensor Status Banner
         val sensorStatusCard = row().apply {
@@ -673,10 +672,10 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
                 currentTransport == TvCursorTransportMode.UHID_USB_CURSOR
             trackpad.airMouseActive = airMouseMode
             trackpad.hardwareCursorActive = hardwareCursor
-            touchpadTabBtn.background = if (!airMouseMode) card(accentPill, 10, outlined = false) else null
-            touchpadTabBtn.setTextColor(if (!airMouseMode) Color.WHITE else dim)
-            airMouseTabBtn.background = if (airMouseMode) card(purple, 10, outlined = false) else null
-            airMouseTabBtn.setTextColor(if (airMouseMode) Color.WHITE else dim)
+            touchpadTabBtn?.background = if (!airMouseMode) card(accentPill, 10, outlined = false) else null
+            touchpadTabBtn?.setTextColor(if (!airMouseMode) Color.WHITE else dim)
+            airMouseTabBtn?.background = if (airMouseMode) card(purple, 10, outlined = false) else null
+            airMouseTabBtn?.setTextColor(if (airMouseMode) Color.WHITE else dim)
 
             sensorStatusCard.visibility = View.VISIBLE
             val statusBorderColor = when {
@@ -847,32 +846,38 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
             }
         }
 
-        touchpadTabBtn = textButton("Touchpad & Scroll") {
-            airMouseMode = false
-            syncModeUi()
-        }.apply {
-            textSize = 13f
-            minHeight = px(38)
-            minimumHeight = px(38)
-        }
-        airMouseTabBtn = textButton("Air Mouse (Gyro)") {
-            if (!hasHardwareMotion) {
-                report("This device does not report a Gyroscope or Accelerometer sensor.", NoticeTone.ERROR)
-                return@textButton
+        if (!airMouseOnly) {
+            val modeSwitchRow = row().apply {
+                setPadding(px(4), px(4), px(4), px(4))
+                background = card(field, 14, outlined = true)
             }
-            airMouseMode = true
-            syncModeUi()
-        }.apply {
-            textSize = 13f
-            minHeight = px(38)
-            minimumHeight = px(38)
-        }
+            touchpadTabBtn = textButton("Touchpad & Scroll") {
+                airMouseMode = false
+                syncModeUi()
+            }.apply {
+                textSize = 13f
+                minHeight = px(38)
+                minimumHeight = px(38)
+            }
+            airMouseTabBtn = textButton("Air Mouse (Gyro)") {
+                if (!hasHardwareMotion) {
+                    report("This device does not report a Gyroscope or Accelerometer sensor.", NoticeTone.ERROR)
+                    return@textButton
+                }
+                airMouseMode = true
+                syncModeUi()
+            }.apply {
+                textSize = 13f
+                minHeight = px(38)
+                minimumHeight = px(38)
+            }
 
-        modeSwitchRow.addView(touchpadTabBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-        modeSwitchRow.addView(airMouseTabBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-        body.addView(modeSwitchRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-            bottomMargin = px(6)
-        })
+            modeSwitchRow.addView(touchpadTabBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+            modeSwitchRow.addView(airMouseTabBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+            body.addView(modeSwitchRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                bottomMargin = px(6)
+            })
+        }
         body.addView(sensorStatusCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(6)
         })

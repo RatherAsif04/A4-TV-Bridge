@@ -884,6 +884,18 @@ class BridgeActivityTest {
                 val advRemoteViews = flatten(app.window.decorView).toList()
                 assertTrue(advRemoteViews.any { it.contentDescription == "Open Air Mouse & Virtual Touchpad" })
 
+                // Dedicated Air Mouse sheet omits the redundant Touchpad & Scroll mode switcher
+                app.showAirMouseSheet()
+                val airDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                assertNotNull(airDialog)
+                val airTexts = flatten(airDialog.window!!.decorView)
+                    .filterIsInstance<TextView>()
+                    .map { it.text.toString() }
+                    .toList()
+                assertTrue(airTexts.any { it == "Air Mouse" })
+                assertTrue(airTexts.none { it == "Touchpad & Scroll" })
+                airDialog.dismiss()
+
                 // In-app Release Highlights sheet opens cleanly for Stable 1.4.7.2
                 app.openReleaseHighlights()
             } finally {
