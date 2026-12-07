@@ -1468,6 +1468,30 @@ internal class TvConnection private constructor(
         return parseTvMacAddress(raw)
     }
 
+    fun readBluetoothIdentity(): TvBluetoothIdentity {
+        val raw = command("""
+            echo __bt_addr
+            settings get secure bluetooth_address 2>/dev/null || true
+            echo __bt_name
+            settings get secure bluetooth_name 2>/dev/null || true
+            echo __bt_dump
+            dumpsys bluetooth_manager 2>/dev/null | grep -iE '^[[:space:]]*(enabled|state|address|name):' | head -n 14 || true
+        """.trimIndent()).text
+        return parseTvBluetoothIdentity(raw)
+    }
+
+    fun ensureBluetoothEnabledAndOpenPairing(openAccessoryScreen: Boolean = true) {
+        if (openAccessoryScreen) {
+            command(
+                "svc bluetooth enable 2>/dev/null || true; " +
+                    "am start -a com.android.tv.settings.ACTION_CONNECT_ACCESSORY 2>/dev/null " +
+                    "|| am start -a android.settings.BLUETOOTH_SETTINGS 2>/dev/null || true"
+            )
+        } else {
+            command("svc bluetooth enable 2>/dev/null || true")
+        }
+    }
+
     fun powerOff() {
         val primary = command("reboot -p 2>&1 || true")
         if (primary.status != 0 || primary.text.contains("Permission denied", ignoreCase = true)) {

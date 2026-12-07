@@ -1020,15 +1020,86 @@ class BridgeActivityTest {
         assertEquals(0x23.toByte(), cons[0])
         assertEquals(0x02.toByte(), cons[1])
 
-        // Mouse 6-byte signed 16-bit LE report (left button + dx=-300, dy=180, wheel=-4)
-        val mouse = buildBtMouseReport(buttons = 0x01, dx = -300, dy = 180, wheel = -4)
-        assertEquals(6, mouse.size)
+        // Mouse 4-byte universal 8-bit signed report (buttons + dx + dy + wheel)
+        val mouse = buildBtMouseReport(buttons = 0x01, dx = -80, dy = 64, wheel = -4)
+        assertEquals(4, mouse.size)
         assertEquals(0x01.toByte(), mouse[0])
-        val decodedDx = ((mouse[2].toInt() shl 8) or (mouse[1].toInt() and 0xFF)).toShort().toInt()
-        val decodedDy = ((mouse[4].toInt() shl 8) or (mouse[3].toInt() and 0xFF)).toShort().toInt()
-        assertEquals(-300, decodedDx)
-        assertEquals(180, decodedDy)
-        assertEquals((-4).toByte(), mouse[5])
+        assertEquals((-80).toByte(), mouse[1])
+        assertEquals(64.toByte(), mouse[2])
+        assertEquals((-4).toByte(), mouse[3])
+
+        // Large deltas clamp cleanly to signed 8-bit [-127, 127] (chunked by controller)
+        val clamped = buildBtMouseReport(buttons = 0x02, dx = -300, dy = 180, wheel = 200)
+        assertEquals(4, clamped.size)
+        assertEquals(0x02.toByte(), clamped[0])
+        assertEquals((-127).toByte(), clamped[1])
+        assertEquals(127.toByte(), clamped[2])
+        assertEquals(127.toByte(), clamped[3])
+
+        // GET_REPORT handshake zero-report lengths match descriptor report IDs
+        assertEquals(8, zeroReportForHidId(BT_HID_REPORT_KEYBOARD).size)
+        assertEquals(2, zeroReportForHidId(BT_HID_REPORT_CONSUMER).size)
+        assertEquals(4, zeroReportForHidId(BT_HID_REPORT_MOUSE).size)
+    }
+
+    @Test fun bluetoothTvIdentityParsingAndHostMatchingWorkSeamlessly() {
+        val raw = """
+            __bt_addr
+            02:00:00:00:00:00
+            __bt_name
+            Android TV Box
+            __bt_dump
+              enabled: true
+              address: b8:59:ce:96:4f:85
+              name: Living Room TV
+        """.trimIndent()
+        val parsed = parseTvBluetoothIdentity(raw)
+        assertEquals("B8:59:CE:96:4F:85", parsed.address)
+        assertEquals("Android TV Box", parsed.name)
+        assertTrue(parsed.enabled)
+
+        val disabledRaw = """
+            __bt_addr
+            null
+            __bt_name
+            null
+            __bt_dump
+              enabled: false
+              address: 00:00:00:00:00:00
+        """.trimIndent()
+        val disabled = parseTvBluetoothIdentity(disabledRaw)
+        org.junit.Assert.assertNull(disabled.address)
+        org.junit.Assert.assertNull(disabled.name)
+        assertTrue(!disabled.enabled)
+
+        val hosts = listOf(
+            BtPairedHost("Echo Dot-37H", "68:B6:91:2E:39:E2"),
+            BtPairedHost("Android TV Box", "B8:59:CE:96:4F:85"),
+            BtPairedHost("Bedroom Shield", "AA:BB:CC:DD:EE:FF")
+        )
+        // Live TV BT MAC takes precedence over saved address and name
+        assertEquals(
+            "B8:59:CE:96:4F:85",
+            findMatchingPairedTvHost(hosts, "b8:59:ce:96:4f:85", "Bedroom Shield", "AA:BB:CC:DD:EE:FF")?.address
+        )
+        // Saved address is used when live MAC is unavailable
+        assertEquals(
+            "AA:BB:CC:DD:EE:FF",
+            findMatchingPairedTvHost(hosts, null, "Android TV Box", "AA:BB:CC:DD:EE:FF")?.address
+        )
+        // Name fallback matches when neither MAC nor saved host is present
+        assertEquals(
+            "B8:59:CE:96:4F:85",
+            findMatchingPairedTvHost(hosts, null, "Android TV Box", null)?.address
+        )
+
+        // TV device heuristic distinguishes TVs from speakers/headphones
+        assertTrue(isLikelyTvBluetoothName("Android TV Box"))
+        assertTrue(isLikelyTvBluetoothName("Chromecast"))
+        assertTrue(isLikelyTvBluetoothName("BRAVIA 4K UR3"))
+        assertTrue(!isLikelyTvBluetoothName("Echo Dot-37H"))
+        assertTrue(!isLikelyTvBluetoothName("Echo Flex-8GL"))
+        assertTrue(!isLikelyTvBluetoothName("AirPods Pro"))
     }
 
     @Test fun bluetoothHidKeyAndAsciiMappingSupportsFallback() {

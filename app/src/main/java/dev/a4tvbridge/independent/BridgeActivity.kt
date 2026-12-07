@@ -100,6 +100,7 @@ class BridgeActivity : Activity() {
     internal var remoteDraftText = ""
     internal var importedBackupSnapshot: TvBackupSnapshot? = null
     internal var importedBackupName: String? = null
+    @Volatile internal var connectedTvBtIdentity: TvBluetoothIdentity? = null
     internal var pendingBatchUninstall: PendingBatchUninstall? = null
     internal var undoUninstallJob: Job? = null
     private var undoToastBanner: LinearLayout? = null
@@ -1424,10 +1425,36 @@ class BridgeActivity : Activity() {
     }
 
     private fun captureMacInBackground(tv: TvConnection) {
+        connectedTvBtIdentity = null
         scope.launch(Dispatchers.IO) {
-            val mac = runCatching { tv.readMacAddress() }.getOrNull() ?: return@launch
-            TvDirectory(this@BridgeActivity).saveMac(tv.address, mac)
-            TvRemoteWidgetProvider.refreshAll(this@BridgeActivity)
+            val mac = runCatching { tv.readMacAddress() }.getOrNull()
+            if (mac != null) {
+                TvDirectory(this@BridgeActivity).saveMac(tv.address, mac)
+                TvRemoteWidgetProvider.refreshAll(this@BridgeActivity)
+            }
+            val btInfo = runCatching { tv.readBluetoothIdentity() }.getOrNull()
+            if (btInfo != null) {
+                connectedTvBtIdentity = btInfo
+            }
+            // Seamlessly auto-connect Bluetooth HID if paired with this TV and Dual Mode is enabled
+            if (BluetoothHidController.isDualModeEnabled(this@BridgeActivity) &&
+                BluetoothHidController.hasConnectPermission(this@BridgeActivity) &&
+                !BluetoothHidController.isReadyForFastInput(this@BridgeActivity)
+            ) {
+                val hosts = BluetoothHidController.pairedHosts(this@BridgeActivity)
+                val target = findMatchingPairedTvHost(
+                    hosts = hosts,
+                    tvBtAddress = btInfo?.address,
+                    tvBtName = btInfo?.name ?: tv.model,
+                    savedHostAddress = BluetoothHidController.savedHostAddress(this@BridgeActivity)
+                )
+                if (target != null) {
+                    if (btInfo != null && !btInfo.enabled) {
+                        runCatching { tv.ensureBluetoothEnabledAndOpenPairing(openAccessoryScreen = false) }
+                    }
+                    BluetoothHidController.connectByAddress(this@BridgeActivity, target.address)
+                }
+            }
         }
     }
 
