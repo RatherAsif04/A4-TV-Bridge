@@ -1067,12 +1067,29 @@ class BridgeActivityTest {
                 app.setAppMode(AppMode.ADVANCED)
                 assertTrue(app.buildGlobalSearchCatalog {}.any { it.id == "tool_dual_bt_hid" })
 
-                // Remote screen & Settings surface Dual Connectivity, and setup sheet opens cleanly
+                // Dashboard displays "+Bluetooth Fast" next to ADB and About comes before Settings in header
                 app.replaceConnection(mockTv)
+                app.show(Panel.DASHBOARD)
+                val dashViews = flatten(app.window.decorView).toList()
+                val btBadge = dashViews.filterIsInstance<TextView>().first {
+                    it.contentDescription == "Configure Hybrid Dual Connectivity (Bluetooth HID + Wi-Fi)"
+                }
+                assertEquals("+Bluetooth Fast", btBadge.text.toString())
+                val aboutIdx = dashViews.indexOfFirst { it.contentDescription == "About A4 TV Bridge" }
+                val settingsIdx = dashViews.indexOfFirst { it.contentDescription == "App Settings" }
+                assertTrue(aboutIdx >= 0 && settingsIdx > aboutIdx)
+
+                // Pressing Remote when BT is not connected shows the Connect Bluetooth notification
                 app.show(Panel.REMOTE)
+                val remoteViews = flatten(app.window.decorView).toList()
                 assertTrue(
-                    flatten(app.window.decorView).any {
+                    remoteViews.any {
                         it.contentDescription == "Open Hybrid Dual Connectivity (Bluetooth HID + Wi-Fi) settings"
+                    }
+                )
+                assertTrue(
+                    remoteViews.filterIsInstance<TextView>().any {
+                        it.visibility == View.VISIBLE && it.text.toString().contains("Connect Bluetooth for ultra-fast Remote")
                     }
                 )
                 app.show(Panel.APPEARANCE)

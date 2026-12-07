@@ -608,6 +608,16 @@ class BridgeActivity : Activity() {
         }
         page = next
         draw()
+        if (next == Panel.REMOTE && connection != null && !BluetoothHidController.isReadyForFastInput(this)) {
+            report(
+                "Connect Bluetooth for ultra-fast Remote (~10ms) · Tap to setup",
+                NoticeTone.INFO,
+                onClick = {
+                    report("")
+                    showBluetoothHidSheet()
+                }
+            )
+        }
     }
 
     internal fun refreshDashboardIfVisible() {
@@ -725,8 +735,8 @@ class BridgeActivity : Activity() {
                 header.addView(topLink("Feedback") { openLink("$releaseRoot/issues") },
                     LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(12) })
                 header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-                addHeaderAction(Mark.SETTINGS, "App Settings") { show(Panel.APPEARANCE) }
                 addHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
+                addHeaderAction(Mark.SETTINGS, "App Settings") { show(Panel.APPEARANCE) }
             }
             page in activePrimaryPanels() -> {
                 val screenW = resources.configuration.screenWidthDp
@@ -770,8 +780,8 @@ class BridgeActivity : Activity() {
                     }, LinearLayout.LayoutParams(actionW, px(48)))
                 }
                 addPrimaryHeaderAction(Mark.SEARCH, "Search tools, TV apps & macros") { showGlobalSearchSheet() }
-                addPrimaryHeaderAction(Mark.SETTINGS, "App Settings") { show(Panel.APPEARANCE) }
                 addPrimaryHeaderAction(Mark.INFO, "About A4 TV Bridge", ::openAbout)
+                addPrimaryHeaderAction(Mark.SETTINGS, "App Settings") { show(Panel.APPEARANCE) }
             }
             else -> {
                 val label = if (page in setOf(
@@ -1874,12 +1884,13 @@ class BridgeActivity : Activity() {
         }
     }
 
-    internal fun report(message: String, tone: NoticeTone? = null) {
+    internal fun report(message: String, tone: NoticeTone? = null, onClick: (() -> Unit)? = null) {
         noticeJob?.cancel()
         noticeJob = null
         if (message.isBlank()) {
             notice.text = ""
             notice.visibility = View.GONE
+            notice.setOnClickListener { if (!activeOperation) report("") }
             return
         }
         val resolved = tone ?: inferNoticeTone(message)
@@ -1906,10 +1917,17 @@ class BridgeActivity : Activity() {
         notice.background = card(bgFill, 14, outlined = false).apply {
             setStroke(px(1), strokeColor)
         }
+        notice.setOnClickListener {
+            if (onClick != null) {
+                onClick()
+            } else if (!activeOperation) {
+                report("")
+            }
+        }
         notice.visibility = View.VISIBLE
         if (resolved != NoticeTone.WORKING) {
             noticeJob = scope.launch {
-                delay(4500)
+                delay(if (onClick != null) 6000 else 4500)
                 if (!activeOperation) {
                     notice.visibility = View.GONE
                 }

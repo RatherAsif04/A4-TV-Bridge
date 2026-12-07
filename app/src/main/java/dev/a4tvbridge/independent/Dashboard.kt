@@ -152,51 +152,6 @@ internal fun BridgeActivity.dashboard() {
     }
     idCol.addView(text(name, 20, bold = true))
     idCol.addView(text(modelLine, 12, muted).apply { setPadding(0, px(4), 0, 0) })
-    val linkRow = row().apply {
-        setPadding(0, px(4), 0, 0)
-    }
-    linkRow.addView(text("${tv.address} · ADB", 12, accent).apply {
-        typeface = monoTypeface
-    })
-    val btHeroBadge = text("", 10, accent, bold = true).apply {
-        gravity = Gravity.CENTER
-        minHeight = px(26)
-        setPadding(px(8), px(3), px(8), px(3))
-        isClickable = true
-        isFocusable = true
-        contentDescription = "Configure Hybrid Dual Connectivity (Bluetooth HID + Wi-Fi)"
-        setOnClickListener { showBluetoothHidSheet() }
-    }
-    fun syncBtHeroBadge() {
-        val btActive = BluetoothHidController.isReadyForFastInput(this)
-        btHeroBadge.text = if (btActive) "BT + Wi-Fi · Fast" else "+ BT Fast"
-        btHeroBadge.setTextColor(if (btActive) green else accent)
-        btHeroBadge.background = interactiveBackground(
-            card(if (btActive) greenBg else tint, 9, outlined = false).apply {
-                setStroke(px(1), if (btActive) greenStroke else accent)
-            },
-            radius = 9
-        )
-    }
-    syncBtHeroBadge()
-    val btDashListener: (BtHidStatusSnapshot) -> Unit = {
-        runOnUiThread {
-            if (!isFinishing && !isDestroyed) syncBtHeroBadge()
-        }
-    }
-    btHeroBadge.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(v: View) {
-            BluetoothHidController.addListener(btDashListener)
-            syncBtHeroBadge()
-        }
-        override fun onViewDetachedFromWindow(v: View) {
-            BluetoothHidController.removeListener(btDashListener)
-        }
-    })
-    linkRow.addView(btHeroBadge, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
-        marginStart = px(8)
-    })
-    idCol.addView(linkRow)
     topRow.addView(idCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
 
     val renameBtn = text("Rename", 12, if (dark) 0xFFB0DEFF.toInt() else accent, bold = true).apply {
@@ -233,6 +188,56 @@ internal fun BridgeActivity.dashboard() {
     topRow.addView(powerIconBtn, LinearLayout.LayoutParams(px(48), px(48)).apply { marginEnd = px(6) })
     topRow.addView(renameBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
     tvCard.addView(topRow)
+
+    val linkRow = row().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, px(8), 0, px(2))
+    }
+    linkRow.addView(text("${tv.address} · ADB", 12, accent).apply {
+        typeface = monoTypeface
+        isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+    val btHeroBadge = text("", 11, accent, bold = true).apply {
+        gravity = Gravity.CENTER
+        isSingleLine = true
+        minHeight = px(28)
+        setPadding(px(10), px(4), px(10), px(4))
+        isClickable = true
+        isFocusable = true
+        contentDescription = "Configure Hybrid Dual Connectivity (Bluetooth HID + Wi-Fi)"
+        setOnClickListener { showBluetoothHidSheet() }
+    }
+    fun syncBtHeroBadge() {
+        val btActive = BluetoothHidController.isReadyForFastInput(this)
+        btHeroBadge.text = if (btActive) "Bluetooth + Wi-Fi" else "+Bluetooth Fast"
+        btHeroBadge.setTextColor(if (btActive) green else accent)
+        btHeroBadge.background = interactiveBackground(
+            card(if (btActive) greenBg else tint, 10, outlined = false).apply {
+                setStroke(px(1), if (btActive) greenStroke else accent)
+            },
+            radius = 10
+        )
+    }
+    syncBtHeroBadge()
+    val btDashListener: (BtHidStatusSnapshot) -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) syncBtHeroBadge()
+        }
+    }
+    btHeroBadge.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            BluetoothHidController.addListener(btDashListener)
+            syncBtHeroBadge()
+        }
+        override fun onViewDetachedFromWindow(v: View) {
+            BluetoothHidController.removeListener(btDashListener)
+        }
+    })
+    linkRow.addView(btHeroBadge, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+        marginStart = px(10)
+    })
+    tvCard.addView(linkRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
     val storageContainer = column().apply {
         background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 10))
