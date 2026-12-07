@@ -63,5 +63,5 @@
     <string name="mode_advanced_summary">All 60+ TV tools, live telemetry metrics, ADB Shell terminal &amp; specialized toolboxes.</string>
     <string name="mode_lite_label">Lite</string>
     <string name="mode_lite_badge">Essential</string>
-    <string name="mode_lite_summary">Clean, fast layout with Remote, Apps, Files, Clean Up TV, Free Space &amp; Ad-Block.</string>
+    <string name="mode_lite_summary">Clean, fast layout with Remote, Apps, Files, ADB Shell, Clean Up TV, Free Space &amp; Ad-Block.</string>
 </resources>

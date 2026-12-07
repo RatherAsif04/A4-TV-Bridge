@@ -558,15 +558,7 @@ class BridgeActivity : Activity() {
         }
     }
 
-    private fun activePrimaryPanels(): Set<Panel> =
-        if (isLiteMode()) litePrimaryPanels else primaryPanels
-
-    internal fun onEnteredLiteMode() {
-        screens.removeAll { it == Panel.SHELL }
-        if (page == Panel.SHELL) {
-            page = Panel.DASHBOARD
-        }
-    }
+    private fun activePrimaryPanels(): Set<Panel> = primaryPanels
 
     internal fun show(next: Panel, rememberPage: Boolean = true) {
         val primaries = activePrimaryPanels()
@@ -1572,25 +1564,27 @@ class BridgeActivity : Activity() {
         content.addView(links, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(10) })
         content.addView(output, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(10) })
 
-        addCollapsibleToolbox(
-            content,
-            "Developer, Logcat & ADB Diagnostics",
-            "Logcat crash filter, hidden TV settings, ADB auto-heal & health report",
-            Mark.BUG,
-            columns = 1,
-            Tile("Logcat Inspector", Mark.BUG, "Filter live TV crashes, warnings & app logs by package") {
-                show(Panel.LOGCAT)
-            },
-            Tile("Hidden TV System Menus & Native Settings", Mark.SETTINGS, "Open hidden Android TV settings panels blocked by stock launchers") {
-                showHiddenTvMenusSheet()
-            },
-            Tile("Wireless ADB Auto-Heal & Port 5555 Lock", Mark.WIFI, "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") {
-                showAdbAutoHealSheet()
-            },
-            Tile("TV Diagnostic Health Report Exporter", Mark.DOCUMENT, "Export a privacy-scrubbed single-page Markdown/Text TV health dossier") {
-                showDiagnosticReportExporterSheet()
-            }
-        )
+        if (!isLiteMode()) {
+            addCollapsibleToolbox(
+                content,
+                "Developer, Logcat & ADB Diagnostics",
+                "Logcat crash filter, hidden TV settings, ADB auto-heal & health report",
+                Mark.BUG,
+                columns = 1,
+                Tile("Logcat Inspector", Mark.BUG, "Filter live TV crashes, warnings & app logs by package") {
+                    show(Panel.LOGCAT)
+                },
+                Tile("Hidden TV System Menus & Native Settings", Mark.SETTINGS, "Open hidden Android TV settings panels blocked by stock launchers") {
+                    showHiddenTvMenusSheet()
+                },
+                Tile("Wireless ADB Auto-Heal & Port 5555 Lock", Mark.WIFI, "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") {
+                    showAdbAutoHealSheet()
+                },
+                Tile("TV Diagnostic Health Report Exporter", Mark.DOCUMENT, "Export a privacy-scrubbed single-page Markdown/Text TV health dossier") {
+                    showDiagnosticReportExporterSheet()
+                }
+            )
+        }
     }
 
     internal fun sendInput(action: TvConnection.() -> Unit) {
@@ -2069,7 +2063,6 @@ class BridgeActivity : Activity() {
         internal const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         internal const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         private val primaryPanels = setOf(Panel.DASHBOARD, Panel.APPS, Panel.SHELL, Panel.CARE)
-        private val litePrimaryPanels = setOf(Panel.DASHBOARD, Panel.APPS, Panel.FILES, Panel.CARE)
         private const val PICK = 501
         private const val SAVE = 502
         internal const val NOTIF_PERMISSION = 503

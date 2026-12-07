@@ -422,7 +422,7 @@ internal fun BridgeActivity.apps() {
     val quickItems = if (isLiteMode()) {
         listOf(
             QuickActionPill("1-Click Install", Mark.DOWNLOAD, 1.0f) { show(Panel.INSTALL) },
-            QuickActionPill("Send APK / Files", Mark.UPLOAD, 1.0f) { show(Panel.SEND) }
+            QuickActionPill("File Manager", Mark.FOLDER, 1.0f) { show(Panel.FILES) }
         )
     } else {
         listOf(

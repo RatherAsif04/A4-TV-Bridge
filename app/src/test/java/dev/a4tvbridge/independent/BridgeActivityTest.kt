@@ -25,7 +25,7 @@ class BridgeActivityTest {
             val welcome = flatten(app.window.decorView)
             assertTrue(welcome.any { it.contentDescription == "Connect Your TV" })
             val controls = flatten(app.dock(Panel.DASHBOARD, app::controls)).toList()
-            for (expected in listOf("Dashboard", "Apps", "Control", "Files", "TV Care")) {
+            for (expected in listOf("Dashboard", "Apps & Files", "Control", "ADB Shell / Terminal", "TV Care")) {
                 assertTrue(controls.any { it.contentDescription == expected })
             }
             controls.first { it.contentDescription == "Control" }.performClick()
@@ -657,43 +657,68 @@ class BridgeActivityTest {
             assertEquals(AppMode.LITE, app.appModeChoice())
             assertTrue(app.isLiteMode())
 
-            // Dock replaces ADB Shell with Files in default Lite mode
+            // Dock keeps original 5 destinations including ADB Shell in default Lite mode
             val liteDock = flatten(app.dock(Panel.DASHBOARD, app::controls)).mapNotNull { it.contentDescription }.toList()
-            assertTrue("Files" in liteDock)
-            assertTrue("ADB Shell / Terminal" !in liteDock)
+            assertTrue("ADB Shell / Terminal" in liteDock)
+            assertTrue("Apps & Files" in liteDock)
 
-            // Control sheet omits advanced collapsible drawer in Lite mode
-            app.controls()
-            val liteSheet = ShadowDialog.getLatestDialog()
-            val liteSheetTexts = flatten(liteSheet.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
-            assertTrue(liteSheetTexts.none { it.contains("More remote & capture modes") })
-            liteSheet.dismiss()
+            // Shell in Lite mode hides only the 4-tools Developer/Logcat/ADB Diagnostics drawer;
+            // Apps in Lite mode keeps 1-Click Install & File Manager and hides only App Tools
+            val fakeTv = TvConnection.createForTest { TerminalResult(0, "") }
+            try {
+                app.replaceConnection(fakeTv)
+                app.show(Panel.SHELL)
+                val liteShellTexts = flatten(app.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+                assertTrue(liteShellTexts.any { it.contains("ADB Shell / Terminal") })
+                assertTrue(liteShellTexts.none { it.contains("Developer, Logcat & ADB Diagnostics") })
 
-            // Open App Settings and verify Lite is selected by default and Advanced is unselected
-            flatten(app.window.decorView).first { it.contentDescription == "App Settings" }.performClick()
-            val settingsViews = flatten(app.window.decorView).toList()
-            assertTrue(settingsViews.any { it.contentDescription == "Lite" && it.isSelected })
-            assertTrue(settingsViews.any { it.contentDescription == "Advanced" && !it.isSelected })
+                app.show(Panel.APPS)
+                val liteAppDescs = flatten(app.window.decorView).mapNotNull { it.contentDescription?.toString() }.toList()
+                assertTrue("1-Click Install" in liteAppDescs)
+                assertTrue("File Manager" in liteAppDescs)
+                assertTrue("App Tools ▾" !in liteAppDescs)
 
-            // Switch to Advanced mode
-            settingsViews.first { it.contentDescription == "Advanced" }.performClick()
-            assertEquals(AppMode.ADVANCED, app.appModeChoice())
-            assertTrue(!app.isLiteMode())
-            val afterAdvSettings = flatten(app.window.decorView).toList()
-            assertTrue(afterAdvSettings.any { it.contentDescription == "Advanced" && it.isSelected })
+                // Control sheet omits advanced collapsible drawer in Lite mode
+                app.controls()
+                val liteSheet = ShadowDialog.getLatestDialog()
+                val liteSheetTexts = flatten(liteSheet.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+                assertTrue(liteSheetTexts.none { it.contains("More remote & capture modes") })
+                liteSheet.dismiss()
 
-            // Verify ADB Shell returns to dock in Advanced mode
-            val advDock = flatten(app.dock(Panel.DASHBOARD, app::controls)).mapNotNull { it.contentDescription }.toList()
-            assertTrue("ADB Shell / Terminal" in advDock)
+                // Open App Settings and verify Lite is selected by default and Advanced is unselected
+                flatten(app.window.decorView).first { it.contentDescription == "App Settings" }.performClick()
+                val settingsViews = flatten(app.window.decorView).toList()
+                assertTrue(settingsViews.any { it.contentDescription == "Lite" && it.isSelected })
+                assertTrue(settingsViews.any { it.contentDescription == "Advanced" && !it.isSelected })
 
-            // Phone app backup & restore preserves Advanced mode over the Lite default
-            val backupJson = app.exportPhoneAppBackupJson()
-            val summary = app.inspectPhoneAppBackupJson(backupJson)
-            assertEquals("Advanced", summary.appMode)
-            app.setAppMode(AppMode.LITE)
-            assertEquals(AppMode.LITE, app.appModeChoice())
-            app.restorePhoneAppBackupJson(backupJson, clearExisting = true)
-            assertEquals(AppMode.ADVANCED, app.appModeChoice())
+                // Switch to Advanced mode
+                settingsViews.first { it.contentDescription == "Advanced" }.performClick()
+                assertEquals(AppMode.ADVANCED, app.appModeChoice())
+                assertTrue(!app.isLiteMode())
+                val afterAdvSettings = flatten(app.window.decorView).toList()
+                assertTrue(afterAdvSettings.any { it.contentDescription == "Advanced" && it.isSelected })
+
+                // Verify 4-tools Diagnostics drawer returns in Shell and App Tools returns in Apps
+                app.show(Panel.SHELL)
+                val advShellTexts = flatten(app.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+                assertTrue(advShellTexts.any { it.contains("Developer, Logcat & ADB Diagnostics") })
+
+                app.show(Panel.APPS)
+                val advAppDescs = flatten(app.window.decorView).mapNotNull { it.contentDescription?.toString() }.toList()
+                assertTrue("App Tools ▾" in advAppDescs)
+
+                // Phone app backup & restore preserves Advanced mode over the Lite default
+                val backupJson = app.exportPhoneAppBackupJson()
+                val summary = app.inspectPhoneAppBackupJson(backupJson)
+                assertEquals("Advanced", summary.appMode)
+                app.setAppMode(AppMode.LITE)
+                assertEquals(AppMode.LITE, app.appModeChoice())
+                app.restorePhoneAppBackupJson(backupJson, clearExisting = true)
+                assertEquals(AppMode.ADVANCED, app.appModeChoice())
+            } finally {
+                app.replaceConnection(null)
+                fakeTv.close()
+            }
         }
     }
 
@@ -858,6 +883,46 @@ class BridgeActivityTest {
                 app.show(Panel.REMOTE)
                 val advRemoteViews = flatten(app.window.decorView).toList()
                 assertTrue(advRemoteViews.any { it.contentDescription == "Open Air Mouse & Virtual Touchpad" })
+            } finally {
+                app.replaceConnection(null)
+                fakeTv.close()
+            }
+        }
+    }
+
+    @Test fun dashboardSupportsQuickActionsManageAndLiveMetricsToggleInLiteAndAdvancedModes() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val fakeTv = TvConnection.createForTest { TerminalResult(0, "") }
+            try {
+                app.replaceConnection(fakeTv)
+                // Default Lite mode: Dashboard shows both Quick Actions Add/Remove and Live TV Metrics toggle
+                assertTrue(app.isLiteMode())
+                assertTrue(app.liveMetricsEnabled())
+                app.show(Panel.DASHBOARD)
+                val liteViews = flatten(app.window.decorView).toList()
+                assertTrue(liteViews.any { it.contentDescription == "Add or remove Quick Actions" })
+                assertTrue(liteViews.any { it.contentDescription == "CPU live metric — open Device Info" && it.visibility == View.VISIBLE })
+
+                // Turn Off Live TV Metrics via dropdown toggle pill
+                liteViews.first { it.contentDescription == "Turn Off Live TV Metrics" }.performClick()
+                assertTrue(!app.liveMetricsEnabled())
+                val afterOffViews = flatten(app.window.decorView).toList()
+                assertTrue(afterOffViews.any { it.contentDescription == "Turn On Live TV Metrics" })
+                val cpuCardParent = afterOffViews.first { it.contentDescription == "CPU live metric — open Device Info" }.parent as View
+                assertEquals(View.GONE, cpuCardParent.visibility)
+
+                // Switch to Advanced mode: Off state persists, and turning back On restores visibility
+                app.setAppMode(AppMode.ADVANCED)
+                app.show(Panel.DASHBOARD)
+                val advOffViews = flatten(app.window.decorView).toList()
+                assertTrue(advOffViews.any { it.contentDescription == "Add or remove Quick Actions" })
+                advOffViews.first { it.contentDescription == "Turn On Live TV Metrics" }.performClick()
+                assertTrue(app.liveMetricsEnabled())
+                val advOnViews = flatten(app.window.decorView).toList()
+                val cpuCardParentOn = advOnViews.first { it.contentDescription == "CPU live metric — open Device Info" }.parent as View
+                assertEquals(View.VISIBLE, cpuCardParentOn.visibility)
             } finally {
                 app.replaceConnection(null)
                 fakeTv.close()

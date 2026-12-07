@@ -32,7 +32,7 @@ internal enum class AppMode(val label: String, val badge: String, val summary: S
     LITE(
         "Lite",
         "Essential",
-        "Clean, fast layout with Remote, Apps, Files, Clean Up TV, Free Space & Ad-Block."
+        "Clean, fast layout with Remote, Apps, Files, ADB Shell, Clean Up TV, Free Space & Ad-Block."
     ),
     ADVANCED(
         "Advanced",
@@ -55,11 +55,17 @@ internal fun BridgeActivity.appModeChoice(): AppMode =
 
 internal fun BridgeActivity.isLiteMode(): Boolean = appModeChoice() == AppMode.LITE
 
+internal const val PREF_LIVE_METRICS_ENABLED = "live_tv_metrics_enabled"
+
 internal fun BridgeActivity.setAppMode(mode: AppMode) {
     preferences.edit().putString(AppMode.PREF_KEY, mode.name).apply()
-    if (mode == AppMode.LITE) {
-        onEnteredLiteMode()
-    }
+}
+
+internal fun BridgeActivity.liveMetricsEnabled(): Boolean =
+    preferences.getBoolean(PREF_LIVE_METRICS_ENABLED, true)
+
+internal fun BridgeActivity.setLiveMetricsEnabled(enabled: Boolean) {
+    preferences.edit().putBoolean(PREF_LIVE_METRICS_ENABLED, enabled).apply()
 }
 
 internal fun BridgeActivity.appearanceChoice(): Appearance {
