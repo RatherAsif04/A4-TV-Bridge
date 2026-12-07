@@ -345,7 +345,8 @@ internal fun BridgeActivity.remote() {
     }
     content.addView(captureBar, captureBarLp)
 
-    // Sculpted Circular D-Pad / Touchpad with Left-Handed (above Back) & Right-Handed (above Menu) Mic Buttons
+    // Sculpted Circular D-Pad / Touchpad with Left-Handed (above Back) & Right-Handed (above Menu) TV Assistant Mic Buttons
+    var triggerAssistantMicTap: () -> Unit = {}
     var triggerVoiceTap: () -> Unit = {}
     var triggerVoiceLongPress: () -> Unit = {}
     fun createCornerMicButton(sideLabel: String): FrameLayout = FrameLayout(this).apply {
@@ -359,14 +360,15 @@ internal fun BridgeActivity.remote() {
         isClickable = true
         isFocusable = true
         isLongClickable = true
-        contentDescription = "Voice Mic ($sideLabel) — tap to voice type, long-press to search TV"
+        contentDescription = "TV Assistant Mic ($sideLabel) — triggers TV Assistant then listens on phone mic"
         addView(
             Glyph(this@remote, Mark.MIC, purple, 20),
             FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER)
         )
-        setOnClickListener { triggerVoiceTap() }
+        setOnClickListener { triggerAssistantMicTap() }
         setOnLongClickListener {
-            triggerVoiceLongPress()
+            sendInput { triggerTvAssistant() }
+            report("Triggered TV Assistant.", NoticeTone.INFO)
             true
         }
     }
@@ -571,6 +573,13 @@ internal fun BridgeActivity.remote() {
                 onLong()
                 true
             }
+        }
+    }
+    triggerAssistantMicTap = {
+        startAssistantWithPhoneMic { spoken ->
+            remoteDraftText = spoken
+            textField.setText(spoken)
+            textField.setSelection(spoken.length)
         }
     }
     triggerVoiceTap = {

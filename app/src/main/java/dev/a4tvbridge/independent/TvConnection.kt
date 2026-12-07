@@ -1042,6 +1042,37 @@ internal class TvConnection private constructor(
         runFastInput("input text ${shellText(safe)}")
     }
 
+    /**
+     * Wakes the TV's configured default Voice Assistant (Google Assistant, Gemini on Google TV,
+     * Alexa on Fire TV, etc.) via Android's standard KEYCODE_ASSIST (219).
+     */
+    fun triggerTvAssistant() {
+        runFastInput("input keyevent 219")
+    }
+
+    /**
+     * Submits a spoken voice query captured from the phone microphone to the TV Assistant
+     * (Google Assistant / Gemini / Android TV Global Search), falling back cleanly to typing
+     * into the already-open Assistant or Search field on Fire TV / custom OEM ROMs.
+     */
+    fun submitTvAssistantQuery(raw: String) {
+        val cleaned = raw.trim()
+        require(cleaned.isNotEmpty()) { "Speak a command or query first." }
+        val q = shellText(cleaned)
+        val probe = command(
+            "q=$q; " +
+                "out=\$(am start -a android.search.action.GLOBAL_SEARCH --es query \"\$q\" 2>&1) && " +
+                "! echo \"\$out\" | grep -qi 'Error:' && echo __ASSIST_OK__ || { " +
+                "out=\$(am start -a android.intent.action.WEB_SEARCH --es query \"\$q\" 2>&1) && " +
+                "! echo \"\$out\" | grep -qi 'Error:' && echo __ASSIST_OK__ || echo __FALLBACK_TYPE__; }"
+        ).text
+        if ("__ASSIST_OK__" !in probe) {
+            pasteClipboardText(cleaned)
+            Thread.sleep(150)
+            key(66) // KEYCODE_ENTER
+        }
+    }
+
     fun gesture(startX: Int, startY: Int, endX: Int, endY: Int, duration: Long) {
         require(listOf(startX, startY, endX, endY).all { it in 0..16_384 })
         val movement = kotlin.math.abs(endX - startX) + kotlin.math.abs(endY - startY)

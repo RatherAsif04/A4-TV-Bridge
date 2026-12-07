@@ -930,6 +930,66 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun cornerMicButtonsTriggerTvAssistantAndUsePhoneMic() {
+        val commands = mutableListOf<String>()
+        val tv = TvConnection.createForTest { cmd ->
+            commands += cmd
+            if ("GLOBAL_SEARCH" in cmd) TerminalResult(0, "__ASSIST_OK__")
+            else TerminalResult(0, "")
+        }
+        try {
+            // 1. triggerTvAssistant emits KEYCODE_ASSIST (219)
+            tv.triggerTvAssistant()
+            assertTrue(commands.any { "input keyevent 219" in it })
+
+            // 2. submitTvAssistantQuery dispatches GLOBAL_SEARCH / WEB_SEARCH intent with query
+            tv.submitTvAssistantQuery("Play Stranger Things")
+            assertTrue(commands.any { "GLOBAL_SEARCH" in it && "Play Stranger Things" in it })
+        } finally {
+            tv.close()
+        }
+
+        // 3. Fallback path types and presses Enter when TV reports __FALLBACK_TYPE__
+        val fallbackCmds = mutableListOf<String>()
+        val fallbackTv = TvConnection.createForTest { cmd ->
+            fallbackCmds += cmd
+            if ("GLOBAL_SEARCH" in cmd) TerminalResult(0, "__FALLBACK_TYPE__")
+            else TerminalResult(0, "")
+        }
+        try {
+            fallbackTv.submitTvAssistantQuery("Open YouTube")
+            assertTrue(fallbackCmds.any { "input keyevent 66" in it })
+        } finally {
+            fallbackTv.close()
+        }
+
+        // 4. Both D-Pad corner Mic buttons on Remote screen trigger TV Assistant + Phone Mic
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val mockTv = TvConnection.createForTest { TerminalResult(0, "") }
+            try {
+                app.replaceConnection(mockTv)
+                app.show(Panel.REMOTE)
+                val micButtons = flatten(app.window.decorView)
+                    .filter { it.contentDescription?.toString()?.startsWith("TV Assistant Mic") == true }
+                    .toList()
+                assertEquals(2, micButtons.size)
+                micButtons.first().performClick()
+                val launched = org.robolectric.Shadows.shadowOf(app).nextStartedActivityForResult
+                assertNotNull(launched)
+                assertEquals(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH, launched.intent.action)
+                assertTrue(
+                    launched.intent.getStringExtra(android.speech.RecognizerIntent.EXTRA_PROMPT)
+                        .orEmpty().contains("TV Assistant")
+                )
+            } finally {
+                app.replaceConnection(null)
+                mockTv.close()
+            }
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

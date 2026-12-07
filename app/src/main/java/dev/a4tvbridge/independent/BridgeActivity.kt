@@ -167,7 +167,7 @@ class BridgeActivity : Activity() {
     private var onDocuments: ((List<Uri>) -> Unit)? = null
     private var pendingSave: File? = null
     private var onSpeechResult: ((String) -> Unit)? = null
-    private var speechSearchMode = false
+    private var speechTarget = VoiceInputTarget.TYPE_TEXT
     internal var availableUpdate: AppUpdateInfo? = null
     internal var pendingUpdateApk: File? = null
     internal var updateCheckJob: Job? = null
@@ -1382,25 +1382,56 @@ class BridgeActivity : Activity() {
         }
     }
 
+    internal enum class VoiceInputTarget {
+        TYPE_TEXT,
+        TV_SEARCH,
+        TV_ASSISTANT
+    }
+
     @Suppress("DEPRECATION")
     internal fun startVoiceToTv(searchMode: Boolean = false, onRecognized: ((String) -> Unit)? = null) {
+        launchPhoneMicForTv(
+            target = if (searchMode) VoiceInputTarget.TV_SEARCH else VoiceInputTarget.TYPE_TEXT,
+            prompt = if (searchMode) "Speak to search on TV" else "Speak to type on TV",
+            onRecognized = onRecognized
+        )
+    }
+
+    /**
+     * Triggers the TV's active Voice Assistant (Google Assistant, Gemini, Alexa, etc.) right away
+     * and immediately opens the phone's microphone so the spoken command is executed on the TV.
+     */
+    internal fun startAssistantWithPhoneMic(onRecognized: ((String) -> Unit)? = null) {
+        if (connection == null) return report("Connect a TV first.", NoticeTone.ERROR)
+        sendInput { triggerTvAssistant() }
+        launchPhoneMicForTv(
+            target = VoiceInputTarget.TV_ASSISTANT,
+            prompt = "Speak to TV Assistant (Google, Gemini, Alexa…)",
+            onRecognized = onRecognized
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun launchPhoneMicForTv(
+        target: VoiceInputTarget,
+        prompt: String,
+        onRecognized: ((String) -> Unit)? = null
+    ) {
         if (connection == null) return report("Connect a TV first.", NoticeTone.ERROR)
         val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
                 android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-            putExtra(
-                android.speech.RecognizerIntent.EXTRA_PROMPT,
-                if (searchMode) "Speak to search on TV" else "Speak to type on TV"
-            )
+            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, prompt)
         }
         onSpeechResult = onRecognized
-        speechSearchMode = searchMode
+        speechTarget = target
         try {
             startActivityForResult(intent, SPEECH)
         } catch (_: android.content.ActivityNotFoundException) {
             onSpeechResult = null
+            speechTarget = VoiceInputTarget.TYPE_TEXT
             report("No speech recognizer app is installed on this phone.", NoticeTone.ERROR)
         }
     }
@@ -1745,27 +1776,37 @@ class BridgeActivity : Activity() {
             }) { report("Saved.", NoticeTone.SUCCESS) }
         } else if (requestCode == SPEECH) {
             val callback = onSpeechResult
-            val searchMode = speechSearchMode
+            val target = speechTarget
             onSpeechResult = null
-            speechSearchMode = false
+            speechTarget = VoiceInputTarget.TYPE_TEXT
             if (resultCode != RESULT_OK || data == null) return
             val spoken = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
                 ?.firstOrNull()?.trim().orEmpty()
             if (spoken.isEmpty()) return
             callback?.invoke(spoken)
-            if (searchMode) {
-                tvTask({
-                    key(84) // KEYCODE_SEARCH
-                    Thread.sleep(450)
-                    pasteClipboardText(spoken)
-                    Thread.sleep(150)
-                    key(66) // KEYCODE_ENTER
-                }) {
-                    report("Searched \"$spoken\" on TV.", NoticeTone.SUCCESS)
+            when (target) {
+                VoiceInputTarget.TV_ASSISTANT -> {
+                    tvTask({
+                        submitTvAssistantQuery(spoken)
+                    }) {
+                        report("Sent \"$spoken\" to TV Assistant.", NoticeTone.SUCCESS)
+                    }
                 }
-            } else {
-                tvTask({ pasteClipboardText(spoken) }) {
-                    report("Typed \"$spoken\" on TV.", NoticeTone.SUCCESS)
+                VoiceInputTarget.TV_SEARCH -> {
+                    tvTask({
+                        key(84) // KEYCODE_SEARCH
+                        Thread.sleep(450)
+                        pasteClipboardText(spoken)
+                        Thread.sleep(150)
+                        key(66) // KEYCODE_ENTER
+                    }) {
+                        report("Searched \"$spoken\" on TV.", NoticeTone.SUCCESS)
+                    }
+                }
+                VoiceInputTarget.TYPE_TEXT -> {
+                    tvTask({ pasteClipboardText(spoken) }) {
+                        report("Typed \"$spoken\" on TV.", NoticeTone.SUCCESS)
+                    }
                 }
             }
         }
