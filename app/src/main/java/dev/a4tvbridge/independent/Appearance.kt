@@ -311,7 +311,59 @@ internal fun BridgeActivity.appearancePage() {
         content.addView(modeTile, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
     }
 
-    // 2. THEME & APPEARANCE SECTION
+    // 2. DUAL CONNECTIVITY (BT HID + WI-FI ADB) SECTION
+    content.addView(sectionLabel("Connectivity & latency"),
+        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })
+
+    val btSnap = BluetoothHidController.currentStatus(this)
+    val btActive = BluetoothHidController.isReadyForFastInput(this)
+    val dualCard = row().apply {
+        minimumHeight = px(70)
+        setPadding(px(14), px(12), px(14), px(12))
+        val surfaceBg = card(if (btActive) greenBg else field, corner).apply {
+            if (btActive) setStroke(px(2), greenStroke)
+        }
+        background = interactiveBackground(surfaceBg)
+        isFocusable = true
+        isClickable = true
+        contentDescription = "Hybrid Dual Connectivity (Bluetooth HID + Wi-Fi)"
+        setOnClickListener { showBluetoothHidSheet() }
+    }
+    val dualIcon = FrameLayout(this).apply {
+        background = card(if (btActive) greenBg else tint, 12, outlined = false).apply {
+            setStroke(px(1), if (btActive) greenStroke else accent)
+        }
+        addView(
+            Glyph(this@appearancePage, Mark.WIFI, if (btActive) green else accent, 18),
+            FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER)
+        )
+    }
+    dualCard.addView(dualIcon, LinearLayout.LayoutParams(px(36), px(36)))
+    val dualCopy = column().apply {
+        addView(text("Dual Connectivity (BT HID + Wi-Fi)", 15, bold = true))
+        val dualSub = when {
+            btActive -> "Connected to ${btSnap.hostName ?: "TV"} · Remote, Keyboard & Mouse at ~10ms"
+            !BluetoothHidController.isDualModeEnabled(this@appearancePage) -> "Paused · Tap to enable low-latency Bluetooth HID alongside Wi-Fi ADB."
+            else -> "Pair TV over Bluetooth for ~10ms Remote & native TV mouse cursor alongside Wi-Fi ADB."
+        }
+        addView(text(dualSub, 12, muted).apply {
+            setPadding(0, px(3), 0, 0)
+            setLineSpacing(px(2).toFloat(), 1f)
+        })
+    }
+    dualCard.addView(dualCopy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+        marginStart = px(12)
+        marginEnd = px(8)
+    })
+    dualCard.addView(text(if (btActive) "Active" else "Setup", 11, if (btActive) green else accent, bold = true).apply {
+        background = card(if (btActive) greenBg else tint, 10, outlined = false).apply {
+            setStroke(px(1), if (btActive) greenStroke else accent)
+        }
+        setPadding(px(10), px(5), px(10), px(5))
+    })
+    content.addView(dualCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+
+    // 3. THEME & APPEARANCE SECTION
     content.addView(sectionLabel("Theme & appearance"),
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })
 

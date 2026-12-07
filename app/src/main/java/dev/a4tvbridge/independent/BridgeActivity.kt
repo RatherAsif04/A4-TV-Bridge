@@ -181,6 +181,7 @@ class BridgeActivity : Activity() {
     internal var pendingSharedUrl: String? = null
     internal var pendingLaunchPackage: String? = null
     internal var lastInterceptedVolumeKeyCode: Int? = null
+    private var onBtPermissionResult: ((Boolean) -> Unit)? = null
     internal fun hardwareVolumeKeysEnabled(): Boolean = preferences.getBoolean("hw_volume_keys", true)
     internal var updateFetcher: suspend () -> AppUpdateInfo? = {
         withContext(Dispatchers.IO) { fetchLatestAppReleaseCached(this@BridgeActivity) }
@@ -407,6 +408,9 @@ class BridgeActivity : Activity() {
         super.onResume()
         isActivityForeground = true
         ScreenRecordSession.attachActivity(this)
+        if (BluetoothHidController.isDualModeEnabled(this) && BluetoothHidController.hasConnectPermission(this)) {
+            BluetoothHidController.ensureInitialized(this, autoConnectSaved = true)
+        }
     }
 
     override fun onPause() {
@@ -488,6 +492,33 @@ class BridgeActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
+    internal fun requestBluetoothHidPermissions(onResult: (Boolean) -> Unit) {
+        val perms = BluetoothHidController.requiredRuntimePermissions()
+        if (perms.isEmpty() || (BluetoothHidController.hasConnectPermission(this) && BluetoothHidController.hasAdvertisePermission(this))) {
+            onResult(true)
+            return
+        }
+        onBtPermissionResult = onResult
+        runCatching {
+            requestPermissions(perms, BT_HID_PERMISSION)
+        }.onFailure {
+            onBtPermissionResult = null
+            onResult(false)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun requestBluetoothDiscoverable(durationSeconds: Int = 120) {
+        val intent = Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).apply {
+            putExtra(android.bluetooth.BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, durationSeconds)
+        }
+        runCatching {
+            startActivityForResult(intent, BT_DISCOVERABLE)
+        }.onFailure {
+            report("Could not make this phone discoverable over Bluetooth.", NoticeTone.ERROR)
+        }
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == NOTIF_PERMISSION) {
@@ -498,6 +529,14 @@ class BridgeActivity : Activity() {
         } else if (requestCode == CONN_NOTIF_PERMISSION) {
             val tv = connection ?: return
             TvConnectionService.showConnected(this, tvTitle() ?: tv.model, tv.address.toString())
+        } else if (requestCode == BT_HID_PERMISSION) {
+            val cb = onBtPermissionResult
+            onBtPermissionResult = null
+            val granted = BluetoothHidController.hasConnectPermission(this)
+            if (granted) {
+                BluetoothHidController.ensureInitialized(this, autoConnectSaved = true)
+            }
+            cb?.invoke(granted)
         }
     }
 
@@ -1624,6 +1663,7 @@ class BridgeActivity : Activity() {
     }
 
     internal fun sendKey(code: Int) {
+        if (BluetoothHidController.trySendAndroidKeyCode(this, code)) return
         val tv = connection ?: return report("Connect a TV first.", NoticeTone.ERROR)
         inputQueue.trySend(QueuedInput.Key(tv, code))
     }
@@ -1750,6 +1790,12 @@ class BridgeActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == BT_DISCOVERABLE) {
+            if (resultCode != RESULT_CANCELED) {
+                report("Phone is discoverable on Bluetooth — pair it from your TV's Remotes & Accessories menu.", NoticeTone.SUCCESS)
+            }
+            return
+        }
         if (requestCode == PICK) {
             val callback = onDocuments
             onDocuments = null
@@ -2109,6 +2155,8 @@ class BridgeActivity : Activity() {
         internal const val NOTIF_PERMISSION = 503
         private const val SPEECH = 504
         private const val CONN_NOTIF_PERMISSION = 505
+        internal const val BT_HID_PERMISSION = 506
+        private const val BT_DISCOVERABLE = 507
     }
 }
 

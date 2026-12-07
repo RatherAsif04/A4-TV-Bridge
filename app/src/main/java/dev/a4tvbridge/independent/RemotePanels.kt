@@ -192,9 +192,46 @@ internal fun BridgeActivity.remote() {
             NoticeTone.INFO
         )
     }
+    val btFastChip = text("", 11, ink, bold = true).apply {
+        gravity = Gravity.CENTER
+        minHeight = px(40)
+        minimumHeight = px(40)
+        setPadding(px(10), px(4), px(10), px(4))
+        isClickable = true
+        isFocusable = true
+        contentDescription = "Open Hybrid Dual Connectivity (Bluetooth HID + Wi-Fi) settings"
+        setOnClickListener { showBluetoothHidSheet() }
+    }
+    fun syncBtFastChip() {
+        val btActive = BluetoothHidController.isReadyForFastInput(this)
+        btFastChip.text = if (btActive) "BT + Wi-Fi" else "BT Fast"
+        btFastChip.setTextColor(if (btActive) green else muted)
+        btFastChip.background = interactiveBackground(
+            card(if (btActive) greenBg else surfaceElevated, 12, outlined = false).apply {
+                setStroke(px(1), if (btActive) greenStroke else edge)
+            },
+            radius = 12
+        )
+    }
+    syncBtFastChip()
+    val btHeaderListener: (BtHidStatusSnapshot) -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) syncBtFastChip()
+        }
+    }
+    btFastChip.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            BluetoothHidController.addListener(btHeaderListener)
+            syncBtFastChip()
+        }
+        override fun onViewDetachedFromWindow(v: View) {
+            BluetoothHidController.removeListener(btHeaderListener)
+        }
+    })
     val headerBox = row().apply {
         gravity = Gravity.CENTER_VERTICAL
-        addView(titleCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+        addView(titleCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(6) })
+        addView(btFastChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
         addView(hwVolChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
     }
     content.addView(headerBox, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
@@ -532,10 +569,16 @@ internal fun BridgeActivity.remote() {
     val sendBtn = button("Send", emphasis = true) {
         val cleaned = textField.text.toString().trim()
         if (cleaned.isNotEmpty()) {
-            sendInput { sendText(cleaned) }
+            val sentViaBt = BluetoothHidController.trySendAsciiText(this, cleaned)
+            if (!sentViaBt) {
+                sendInput { sendText(cleaned) }
+            }
             remoteDraftText = ""
             textField.setText("")
-            report("Text sent to TV.", NoticeTone.SUCCESS)
+            report(
+                if (sentViaBt) "Text sent to TV (BT Fast)." else "Text sent to TV.",
+                NoticeTone.SUCCESS
+            )
         }
     }.apply {
         minHeight = px(48)

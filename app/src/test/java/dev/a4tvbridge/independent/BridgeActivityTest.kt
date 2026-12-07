@@ -990,6 +990,105 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun bluetoothHidDescriptorAndReportEncodingAreValid() {
+        // Composite descriptor declares Report IDs 1 (Keyboard), 2 (Consumer), and 3 (Mouse)
+        assertTrue(BT_HID_COMPOSITE_DESCRIPTOR.size > 90)
+        fun hasReportId(id: Int): Boolean {
+            for (i in 0 until BT_HID_COMPOSITE_DESCRIPTOR.size - 1) {
+                if (BT_HID_COMPOSITE_DESCRIPTOR[i] == 0x85.toByte() &&
+                    BT_HID_COMPOSITE_DESCRIPTOR[i + 1] == id.toByte()
+                ) return true
+            }
+            return false
+        }
+        assertTrue(hasReportId(BT_HID_REPORT_KEYBOARD))
+        assertTrue(hasReportId(BT_HID_REPORT_CONSUMER))
+        assertTrue(hasReportId(BT_HID_REPORT_MOUSE))
+
+        // Keyboard 8-byte report
+        val kb = buildBtKeyboardReport(usage = 0x04, modifier = 0x02) // Shift + 'a' -> 'A'
+        assertEquals(8, kb.size)
+        assertEquals(0x02.toByte(), kb[0])
+        assertEquals(0x04.toByte(), kb[2])
+
+        // Consumer 2-byte little-endian report (AC Home = 0x0223)
+        val cons = buildBtConsumerReport(0x0223)
+        assertEquals(2, cons.size)
+        assertEquals(0x23.toByte(), cons[0])
+        assertEquals(0x02.toByte(), cons[1])
+
+        // Mouse 6-byte signed 16-bit LE report (left button + dx=-300, dy=180, wheel=-4)
+        val mouse = buildBtMouseReport(buttons = 0x01, dx = -300, dy = 180, wheel = -4)
+        assertEquals(6, mouse.size)
+        assertEquals(0x01.toByte(), mouse[0])
+        val decodedDx = ((mouse[2].toInt() shl 8) or (mouse[1].toInt() and 0xFF)).toShort().toInt()
+        val decodedDy = ((mouse[4].toInt() shl 8) or (mouse[3].toInt() and 0xFF)).toShort().toInt()
+        assertEquals(-300, decodedDx)
+        assertEquals(180, decodedDy)
+        assertEquals((-4).toByte(), mouse[5])
+    }
+
+    @Test fun bluetoothHidKeyAndAsciiMappingSupportsFallback() {
+        // Navigation, media, volume & assistant keys map cleanly
+        assertEquals(BtHidKeyMapping.Keyboard(0x52), mapAndroidKeyCodeToBtHid(19)) // DPAD_UP
+        assertEquals(BtHidKeyMapping.Keyboard(0x28), mapAndroidKeyCodeToBtHid(23)) // DPAD_CENTER
+        assertEquals(BtHidKeyMapping.Consumer(0x0224), mapAndroidKeyCodeToBtHid(4)) // BACK
+        assertEquals(BtHidKeyMapping.Consumer(0x0223), mapAndroidKeyCodeToBtHid(3)) // HOME
+        assertEquals(BtHidKeyMapping.Consumer(0x00E9), mapAndroidKeyCodeToBtHid(24)) // VOLUME_UP
+        assertEquals(BtHidKeyMapping.Consumer(0x00CF), mapAndroidKeyCodeToBtHid(219)) // ASSIST
+        // Specialty TV keycode (e.g. HDMI input = 243) returns null so Wi-Fi ADB handles it
+        org.junit.Assert.assertNull(mapAndroidKeyCodeToBtHid(243))
+
+        // Printable ASCII maps with correct Shift modifiers; Unicode returns null for ADB fallback
+        assertEquals(BtHidKeyMapping.Keyboard(0x04, 0), mapAsciiCharToBtHid('a'))
+        assertEquals(BtHidKeyMapping.Keyboard(0x04, 0x02), mapAsciiCharToBtHid('A'))
+        assertEquals(BtHidKeyMapping.Keyboard(0x1E, 0x02), mapAsciiCharToBtHid('!'))
+        assertEquals(BtHidKeyMapping.Keyboard(0x2C, 0), mapAsciiCharToBtHid(' '))
+        org.junit.Assert.assertNull(mapAsciiCharToBtHid('é'))
+        org.junit.Assert.assertNull(mapAsciiCharToBtHid('\u2603'))
+    }
+
+    @Test fun dualConnectivitySurfaceAndPreferencesWorkInLiteAndAdvanced() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val mockTv = TvConnection.createForTest { TerminalResult(0, "") }
+            try {
+                // Default Dual Mode enabled preference persists toggle cleanly
+                assertTrue(BluetoothHidController.isDualModeEnabled(app))
+                BluetoothHidController.setDualModeEnabled(app, false)
+                assertTrue(!BluetoothHidController.isDualModeEnabled(app))
+                BluetoothHidController.setDualModeEnabled(app, true)
+                assertTrue(BluetoothHidController.isDualModeEnabled(app))
+
+                // Global Search includes Dual Connectivity in both Lite and Advanced modes
+                app.setAppMode(AppMode.LITE)
+                assertTrue(app.buildGlobalSearchCatalog {}.any { it.id == "tool_dual_bt_hid" })
+                app.setAppMode(AppMode.ADVANCED)
+                assertTrue(app.buildGlobalSearchCatalog {}.any { it.id == "tool_dual_bt_hid" })
+
+                // Remote screen & Settings surface Dual Connectivity, and setup sheet opens cleanly
+                app.replaceConnection(mockTv)
+                app.show(Panel.REMOTE)
+                assertTrue(
+                    flatten(app.window.decorView).any {
+                        it.contentDescription == "Open Hybrid Dual Connectivity (Bluetooth HID + Wi-Fi) settings"
+                    }
+                )
+                app.show(Panel.APPEARANCE)
+                assertTrue(
+                    flatten(app.window.decorView).any {
+                        it.contentDescription == "Hybrid Dual Connectivity (Bluetooth HID + Wi-Fi)"
+                    }
+                )
+                app.showBluetoothHidSheet()
+            } finally {
+                app.replaceConnection(null)
+                mockTv.close()
+            }
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

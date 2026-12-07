@@ -77,6 +77,12 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             SearchResultKind.TOOL, Mark.REMOTE, onRun = go { show(Panel.REMOTE) }
         ),
         GlobalSearchItem(
+            "tool_dual_bt_hid", "Dual Connectivity (BT HID + Wi-Fi)",
+            "Pair TV over Bluetooth HID for ~10ms Remote, Keyboard & native Air Mouse cursor alongside Wi-Fi ADB",
+            "dual connectivity bluetooth hid fast low latency lag wifi remote mouse cursor pair accessory",
+            SearchResultKind.TOOL, Mark.WIFI, onRun = go(requiresTv = false) { showBluetoothHidSheet() }
+        ),
+        GlobalSearchItem(
             "tool_mirror", "Screen Mirror",
             "Live TV preview with tap, hold & swipe control",
             "mirror cast preview touch screen view",

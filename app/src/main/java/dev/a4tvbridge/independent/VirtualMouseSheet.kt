@@ -37,6 +37,7 @@ internal data class VirtualCursorState(
 
 internal enum class TvCursorTransportMode {
     CONNECTING,
+    BT_HID_CURSOR,
     UHID_USB_CURSOR,
     SOFTWARE_FALLBACK
 }
@@ -473,6 +474,8 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
         fun updateCoordLabel(st: VirtualCursorState) {
             val mode = transportModeRef.get()
             val prefix = when {
+                mode == TvCursorTransportMode.BT_HID_CURSOR && airMouseMode -> "BT Air Mouse"
+                mode == TvCursorTransportMode.BT_HID_CURSOR -> "BT Cursor"
                 mode == TvCursorTransportMode.UHID_USB_CURSOR && airMouseMode -> "USB Air Mouse"
                 mode == TvCursorTransportMode.UHID_USB_CURSOR -> "USB Cursor"
                 airMouseMode -> "Laser"
@@ -487,7 +490,33 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
             }
         }
 
-        fun runMouseActionOnIo(uhidAction: (TvUhidMouseSession) -> Unit, fallbackAction: () -> Unit) {
+        fun runMouseActionOnIo(
+            btAction: (() -> Boolean)? = null,
+            uhidAction: (TvUhidMouseSession) -> Unit,
+            fallbackAction: () -> Unit
+        ) {
+            if (btAction != null &&
+                transportModeRef.get() == TvCursorTransportMode.BT_HID_CURSOR &&
+                BluetoothHidController.isReadyForFastInput(this)
+            ) {
+                scope.launch(Dispatchers.IO) {
+                    val ok = runCatching { btAction() }.getOrDefault(false)
+                    if (!ok) {
+                        val activeSession = uhidSessionRef.get()
+                        if (activeSession != null && !activeSession.isClosed) {
+                            transportModeRef.set(TvCursorTransportMode.UHID_USB_CURSOR)
+                            runCatching { uhidAction(activeSession) }
+                        } else {
+                            transportModeRef.set(TvCursorTransportMode.SOFTWARE_FALLBACK)
+                            withContext(Dispatchers.Main) {
+                                trackpad.hardwareCursorActive = false
+                                fallbackAction()
+                            }
+                        }
+                    }
+                }
+                return
+            }
             val activeSession = uhidSessionRef.get()
             if (activeSession != null && !activeSession.isClosed) {
                 scope.launch(Dispatchers.IO) {
@@ -513,6 +542,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
             onPrimaryTap = { st ->
                 fireHapticTick()
                 runMouseActionOnIo(
+                    btAction = { BluetoothHidController.sendMouseClick(1, 45L) },
                     uhidAction = { it.clickLeft(45L) },
                     fallbackAction = {
                         sendInput { gesture(st.x, st.y, st.x, st.y, 60L) }
@@ -523,6 +553,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
             onLongPressTap = { st ->
                 fireHapticTick()
                 runMouseActionOnIo(
+                    btAction = { BluetoothHidController.sendMouseClick(1, 650L) },
                     uhidAction = { it.clickLeft(650L) },
                     fallbackAction = {
                         sendInput { gesture(st.x, st.y, st.x, st.y, 650L) }
@@ -645,9 +676,10 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
 
         fun syncModeUi() {
             val currentTransport = transportModeRef.get()
-            val uhidActive = currentTransport == TvCursorTransportMode.UHID_USB_CURSOR
+            val hardwareCursor = currentTransport == TvCursorTransportMode.BT_HID_CURSOR ||
+                currentTransport == TvCursorTransportMode.UHID_USB_CURSOR
             trackpad.airMouseActive = airMouseMode
-            trackpad.hardwareCursorActive = uhidActive
+            trackpad.hardwareCursorActive = hardwareCursor
             touchpadTabBtn.background = if (!airMouseMode) card(accentPill, 10, outlined = false) else null
             touchpadTabBtn.setTextColor(if (!airMouseMode) Color.WHITE else dim)
             airMouseTabBtn.background = if (airMouseMode) card(purple, 10, outlined = false) else null
@@ -655,12 +687,12 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
 
             sensorStatusCard.visibility = View.VISIBLE
             val statusBorderColor = when {
-                uhidActive -> green
+                hardwareCursor -> green
                 airMouseMode -> purple
                 else -> accent
             }
             val statusBgColor = when {
-                uhidActive -> greenBg
+                hardwareCursor -> greenBg
                 airMouseMode -> if (dark) 0xFF17112B.toInt() else 0xFFF3E8FF.toInt()
                 else -> tint
             }
@@ -669,6 +701,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
             }
             sensorDot.background = rounded(
                 when (currentTransport) {
+                    TvCursorTransportMode.BT_HID_CURSOR,
                     TvCursorTransportMode.UHID_USB_CURSOR -> green
                     TvCursorTransportMode.CONNECTING -> orange
                     TvCursorTransportMode.SOFTWARE_FALLBACK -> if (hasHardwareMotion || !airMouseMode) orange else rose
@@ -680,7 +713,13 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
             clutchToggleBtn.background = card(if (holdToMoveOnly) accentStrong else purple, 9, outlined = false)
             sensorStatusText.text = when (currentTransport) {
                 TvCursorTransportMode.CONNECTING ->
-                    "Attaching Virtual USB Mouse Cursor on TV…"
+                    "Attaching Hardware Mouse Cursor on TV…"
+                TvCursorTransportMode.BT_HID_CURSOR -> when {
+                    !airMouseMode -> "BT HID Mouse Cursor Active · ~10ms · Drag pad to steer"
+                    holdToMoveOnly -> "BT HID Cursor Active · Hold pad & move phone to steer"
+                    gyroSensor != null -> "BT HID Cursor Active · Move phone in air to steer"
+                    else -> "BT HID Cursor Active · Tilt phone to steer pointer"
+                }
                 TvCursorTransportMode.UHID_USB_CURSOR -> when {
                     !airMouseMode -> "TV USB Mouse Cursor Active · Drag pad to steer pointer"
                     holdToMoveOnly -> "TV USB Cursor Active · Hold pad & move phone to steer"
@@ -689,27 +728,56 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
                 }
                 TvCursorTransportMode.SOFTWARE_FALLBACK -> when {
                     airMouseMode && !hasHardwareMotion -> "No Gyroscope/Accelerometer found on this phone"
-                    airMouseMode -> "Touch Fallback (TV blocked /dev/uhid cursor) · Aim & Tap"
-                    else -> "Touchpad Mode (TV blocked /dev/uhid cursor) · Drag & Tap"
+                    airMouseMode -> "Touch Fallback · Pair BT Dual Mode for a native TV cursor"
+                    else -> "Touchpad Fallback · Pair BT Dual Mode for a native TV cursor"
                 }
             }
             updateCoordLabel(trackpad.state)
             updateSensorRegistration()
         }
 
+        val btStatusListener: (BtHidStatusSnapshot) -> Unit = {
+            if (!sheetClosed.get()) {
+                val btReady = BluetoothHidController.isReadyForFastInput(this)
+                if (btReady && transportModeRef.get() != TvCursorTransportMode.BT_HID_CURSOR) {
+                    transportModeRef.set(TvCursorTransportMode.BT_HID_CURSOR)
+                    scope.launch(Dispatchers.IO) { BluetoothHidController.nudgeMouseCursor() }
+                    runOnUiThread { if (!sheetClosed.get()) syncModeUi() }
+                } else if (!btReady && transportModeRef.get() == TvCursorTransportMode.BT_HID_CURSOR) {
+                    val hasUhid = uhidSessionRef.get()?.isClosed == false
+                    transportModeRef.set(
+                        if (hasUhid) TvCursorTransportMode.UHID_USB_CURSOR
+                        else TvCursorTransportMode.SOFTWARE_FALLBACK
+                    )
+                    runOnUiThread { if (!sheetClosed.get()) syncModeUi() }
+                }
+            }
+        }
+
         fun startHardwareCursorAndLoop() {
+            BluetoothHidController.addListener(btStatusListener)
             if (connectJob == null) {
                 connectJob = scope.launch(Dispatchers.IO) {
+                    if (BluetoothHidController.isReadyForFastInput(this@showVirtualMouseSheet)) {
+                        transportModeRef.set(TvCursorTransportMode.BT_HID_CURSOR)
+                        BluetoothHidController.nudgeMouseCursor()
+                        withContext(Dispatchers.Main) {
+                            if (!sheetClosed.get()) syncModeUi()
+                        }
+                        return@launch
+                    }
                     val opened = tv.openUhidMouseSession()
                     if (sheetClosed.get()) {
                         runCatching { opened?.close() }
                         return@launch
                     }
                     uhidSessionRef.set(opened)
-                    transportModeRef.set(
-                        if (opened != null) TvCursorTransportMode.UHID_USB_CURSOR
-                        else TvCursorTransportMode.SOFTWARE_FALLBACK
-                    )
+                    if (transportModeRef.get() != TvCursorTransportMode.BT_HID_CURSOR) {
+                        transportModeRef.set(
+                            if (opened != null) TvCursorTransportMode.UHID_USB_CURSOR
+                            else TvCursorTransportMode.SOFTWARE_FALLBACK
+                        )
+                    }
                     withContext(Dispatchers.Main) {
                         if (!sheetClosed.get()) syncModeUi()
                     }
@@ -724,33 +792,44 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
                         val dx = pendingDx.getAndSet(0)
                         val dy = pendingDy.getAndSet(0)
                         val wheel = pendingWheel.getAndSet(0)
-                        val session = uhidSessionRef.get()
-                        if (session != null && !session.isClosed) {
+                        if (transportModeRef.get() == TvCursorTransportMode.BT_HID_CURSOR &&
+                            BluetoothHidController.isReadyForFastInput(this@showVirtualMouseSheet)
+                        ) {
                             if (dx != 0 || dy != 0) {
-                                val ok = runCatching { session.move(dx, dy) }.isSuccess
-                                if (!ok) {
-                                    runCatching { session.close() }
-                                    uhidSessionRef.compareAndSet(session, null)
-                                    transportModeRef.set(TvCursorTransportMode.SOFTWARE_FALLBACK)
-                                    withContext(Dispatchers.Main) {
-                                        if (!sheetClosed.get()) syncModeUi()
+                                BluetoothHidController.sendMouseMove(dx, dy)
+                            }
+                            if (wheel != 0) {
+                                BluetoothHidController.sendMouseWheel(wheel)
+                            }
+                        } else {
+                            val session = uhidSessionRef.get()
+                            if (session != null && !session.isClosed) {
+                                if (dx != 0 || dy != 0) {
+                                    val ok = runCatching { session.move(dx, dy) }.isSuccess
+                                    if (!ok) {
+                                        runCatching { session.close() }
+                                        uhidSessionRef.compareAndSet(session, null)
+                                        transportModeRef.set(TvCursorTransportMode.SOFTWARE_FALLBACK)
+                                        withContext(Dispatchers.Main) {
+                                            if (!sheetClosed.get()) syncModeUi()
+                                        }
                                     }
                                 }
-                            }
-                            if (wheel != 0 && !session.isClosed) {
-                                runCatching { session.scroll(wheel) }
-                            }
-                        } else if (transportModeRef.get() == TvCursorTransportMode.SOFTWARE_FALLBACK && (dx != 0 || dy != 0)) {
-                            val now = System.currentTimeMillis()
-                            val st = trackpad.state
-                            if (now - lastFallbackSentMs >= 85L && (st.x != lastFallbackX || st.y != lastFallbackY)) {
-                                lastFallbackSentMs = now
-                                lastFallbackX = st.x
-                                lastFallbackY = st.y
-                                tv.mouseMoveFallback(st.x, st.y)
+                                if (wheel != 0 && !session.isClosed) {
+                                    runCatching { session.scroll(wheel) }
+                                }
+                            } else if (transportModeRef.get() == TvCursorTransportMode.SOFTWARE_FALLBACK && (dx != 0 || dy != 0)) {
+                                val now = System.currentTimeMillis()
+                                val st = trackpad.state
+                                if (now - lastFallbackSentMs >= 85L && (st.x != lastFallbackX || st.y != lastFallbackY)) {
+                                    lastFallbackSentMs = now
+                                    lastFallbackX = st.x
+                                    lastFallbackY = st.y
+                                    tv.mouseMoveFallback(st.x, st.y)
+                                }
                             }
                         }
-                        delay(16L) // ~60 Hz native USB HID cadence
+                        delay(16L) // ~60 Hz native HID cadence
                     }
                 }
             }
@@ -758,6 +837,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
 
         fun tearDownHardwareCursor() {
             if (!sheetClosed.compareAndSet(false, true)) return
+            BluetoothHidController.removeListener(btStatusListener)
             if (listenerRegistered) {
                 sensorManager?.unregisterListener(imuListener)
                 listenerRegistered = false
@@ -819,6 +899,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
             fireHapticTick()
             updateCoordLabel(trackpad.state)
             runMouseActionOnIo(
+                btAction = { BluetoothHidController.recenterMouseCursor(c.screenWidth, c.screenHeight) },
                 uhidAction = { it.recenter(c.screenWidth, c.screenHeight) },
                 fallbackAction = { tv.mouseMoveFallback(c.screenWidth / 2, c.screenHeight / 2) }
             )
@@ -887,6 +968,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
                     val st = trackpad.state
                     fireHapticTick()
                     runMouseActionOnIo(
+                        btAction = { BluetoothHidController.sendMouseClick(1, 45L) },
                         uhidAction = { it.clickLeft(45L) },
                         fallbackAction = { sendInput { gesture(st.x, st.y, st.x, st.y, 60L) } }
                     )
@@ -895,6 +977,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
                     val st = trackpad.state
                     fireHapticTick()
                     runMouseActionOnIo(
+                        btAction = { BluetoothHidController.sendMouseClick(1, 650L) },
                         uhidAction = { it.clickLeft(650L) },
                         fallbackAction = { sendInput { gesture(st.x, st.y, st.x, st.y, 650L) } }
                     )
@@ -902,8 +985,9 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
                 mouseActionButton("Right / Back") {
                     fireHapticTick()
                     runMouseActionOnIo(
+                        btAction = { BluetoothHidController.sendMouseClick(2, 45L) },
                         uhidAction = { it.clickRight(45L) },
-                        fallbackAction = { sendInput { key(4) } }
+                        fallbackAction = { sendKey(4) }
                     )
                 }
             ),
@@ -925,6 +1009,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
                 mouseActionButton("Scroll Up ▲") {
                     val st = trackpad.state
                     runMouseActionOnIo(
+                        btAction = { BluetoothHidController.sendMouseWheel(4) },
                         uhidAction = { it.scroll(4) },
                         fallbackAction = {
                             val (a, b) = buildTwoFingerScrollSwipe(st, scrollDyPx = 180f)
@@ -935,6 +1020,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
                 mouseActionButton("Scroll Down ▼") {
                     val st = trackpad.state
                     runMouseActionOnIo(
+                        btAction = { BluetoothHidController.sendMouseWheel(-4) },
                         uhidAction = { it.scroll(-4) },
                         fallbackAction = {
                             val (a, b) = buildTwoFingerScrollSwipe(st, scrollDyPx = -180f)
@@ -943,7 +1029,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
                     )
                 },
                 mouseActionButton("Browser Tab") {
-                    sendInput { key(61) } // KEYCODE_TAB
+                    sendKey(61) // KEYCODE_TAB
                 }
             ),
             compactCols = 2,
