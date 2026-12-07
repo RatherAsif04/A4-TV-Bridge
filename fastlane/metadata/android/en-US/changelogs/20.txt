@@ -1,0 +1,4 @@
+* Hybrid Dual Connectivity: pair phone over Bluetooth HID (~10ms Remote, Keyboard & native TV Mouse cursor) alongside Wi-Fi ADB.
+* Added 4 resizable Home Screen Widgets: Full Remote (4x4), Quick Bar, Mini D-Pad & Media Tools.
+* Hardware TV mouse cursor for Air Mouse & Touchpad (in Lite & Advanced modes), plus TV Voice Assistant via phone mic.
+* Lite Mode default with Live Metrics On/Off toggle, customizable Quick Actions & 537 updated CleanYourTV lists.

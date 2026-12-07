@@ -56,6 +56,10 @@ internal fun BridgeActivity.openAbout() {
                 checkForUpdatesManually()
             }
         })
+        details.addView(aboutLink("What’s new in v${BuildConfig.VERSION_NAME}", external = false) {
+            popup.dismiss()
+            openReleaseHighlights()
+        })
         details.addView(aboutLink("Releases and downloads") { openLink("$releaseRoot/releases") })
         details.addView(aboutLink("Report an issue") { openLink("$releaseRoot/issues") })
         details.addView(aboutLink("App source license", external = false) {
@@ -131,6 +135,47 @@ private fun BridgeActivity.openNotices() {
             if (idx < shown.lastIndex) listCard.addView(rule())
         }
         body.addView(listCard)
+        attachSheetBody(frame, body)
+        frame.addView(button("Back to About", emphasis = true) { popup.dismiss(); openAbout() },
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
+    }
+}
+
+internal fun BridgeActivity.openReleaseHighlights() {
+    val highlights = listOf(
+        "Hybrid Dual Connectivity (Bluetooth Fast + Wi-Fi ADB)" to
+            "Pair your phone as a native Bluetooth HID Remote, Keyboard & Mouse (~8–15ms latency) alongside Wi-Fi ADB. Includes a 1-tap +Bluetooth Fast badge next to ADB and a Remote connect prompt.",
+        "4 Resizable Home Screen Widgets (Full Remote & More)" to
+            "Added resizable A4 TV Full Remote (4×4), Quick Bar (4×2), Mini D-Pad (3×3), and Media & Tools (4×2) widgets that dynamically expand or collapse buttons as you resize them, routing over Bluetooth Fast first.",
+        "Hardware TV Mouse Cursor for Air Mouse & Touchpad" to
+            "Air Mouse & Touchpad now render a real OS mouse pointer on your TV via Bluetooth HID Mouse or kernel UHID virtual USB mouse, with gravity-compensated gyro tracking — available in both Lite and Advanced modes.",
+        "Lite Mode Default & Live TV Metrics Toggle" to
+            "Lite Mode is now the clean default with Air Mouse, ADB Shell, Apps, customizable Quick Actions, and a new Live TV Metrics On/Off toggle in both modes to reduce background polling latency.",
+        "TV Voice Assistant via Phone Mic" to
+            "Both D-Pad microphone buttons now trigger your TV’s voice assistant (Google Assistant, Gemini, Alexa) and stream speech directly from your phone microphone.",
+        "Updated CleanYourTV Database ($CLEAN_YOUR_TV_LIST_COUNT Lists)" to
+            "Synced bundled community TV debloat profiles from 518 to $CLEAN_YOUR_TV_LIST_COUNT devices with full Safety Guards."
+    )
+    showSheet("What’s new in v${BuildConfig.VERSION_NAME}", closeIcon = false) { popup, frame ->
+        val body = column()
+        body.addView(
+            text("Highlights added and refined since Stable v1.4.7.1:", 13, muted).apply {
+                setPadding(0, 0, 0, px(10))
+            }
+        )
+        for ((heading, detail) in highlights) {
+            val itemCard = outlinedCard(surfaceSubtle, radius = 14, stroke = 1).apply {
+                setPadding(px(12), px(10), px(12), px(10))
+            }
+            itemCard.addView(text(heading, 14, ink, bold = true))
+            itemCard.addView(text(detail, 12, muted).apply {
+                setPadding(0, px(3), 0, 0)
+                setLineSpacing(px(2).toFloat(), 1f)
+            })
+            body.addView(itemCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                bottomMargin = px(8)
+            })
+        }
         attachSheetBody(frame, body)
         frame.addView(button("Back to About", emphasis = true) { popup.dismiss(); openAbout() },
             LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })

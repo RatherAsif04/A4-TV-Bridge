@@ -106,8 +106,8 @@ class BridgeActivityTest {
         }
     }
 
-    @Test fun supportsDarkLightSystemAppearanceAndVersion1471() {
-        assertEquals("1.4.7.1-dev1", BuildConfig.VERSION_NAME)
+    @Test fun supportsDarkLightSystemAppearanceAndVersion1472() {
+        assertEquals("1.4.7.2", BuildConfig.VERSION_NAME)
         assertEquals(20, BuildConfig.VERSION_CODE)
         assertEquals(Appearance.DARK, Appearance.read("AMOLED"))
         val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
@@ -861,28 +861,31 @@ class BridgeActivityTest {
         assertEquals(1.5f, computeGravityCompensatedYaw(0f, 1.5f, 0f, 0f, 9.81f, 0f), 0.01f)
     }
 
-    @Test fun hidesAirMouseInLiteModeAndShowsInAdvancedMode() {
+    @Test fun showsAirMouseInLiteAndAdvancedModes() {
         val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
         controller.use {
             val app = controller.get()
             val fakeTv = TvConnection.createForTest { TerminalResult(0, "") }
             try {
-                // Default Lite mode: Air Mouse hidden from Global Search and Remote top mode bar
+                // Default Lite mode: Air Mouse is available in Global Search and Remote top mode bar
                 assertTrue(app.isLiteMode())
-                assertTrue(app.buildGlobalSearchCatalog {}.none { it.id == "tool_air_mouse" })
+                assertTrue(app.buildGlobalSearchCatalog {}.any { it.id == "tool_air_mouse" })
 
                 app.replaceConnection(fakeTv)
                 app.show(Panel.REMOTE)
                 val liteRemoteViews = flatten(app.window.decorView).toList()
-                assertTrue(liteRemoteViews.none { it.contentDescription == "Open Air Mouse & Virtual Touchpad" })
+                assertTrue(liteRemoteViews.any { it.contentDescription == "Open Air Mouse & Virtual Touchpad" })
 
-                // Switch to Advanced mode: Air Mouse appears in Global Search and Remote mode bar
+                // Switch to Advanced mode: Air Mouse also remains available in Global Search and Remote mode bar
                 app.setAppMode(AppMode.ADVANCED)
                 assertTrue(app.buildGlobalSearchCatalog {}.any { it.id == "tool_air_mouse" })
 
                 app.show(Panel.REMOTE)
                 val advRemoteViews = flatten(app.window.decorView).toList()
                 assertTrue(advRemoteViews.any { it.contentDescription == "Open Air Mouse & Virtual Touchpad" })
+
+                // In-app Release Highlights sheet opens cleanly for Stable 1.4.7.2
+                app.openReleaseHighlights()
             } finally {
                 app.replaceConnection(null)
                 fakeTv.close()

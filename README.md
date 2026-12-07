@@ -4,7 +4,7 @@
   <h1>A4 TV Bridge</h1>
 
   <p>
-    <a href="https://github.com/RatherAsif04/A4-TV-Bridge/releases/download/v1.4.7.1/A4-TV-Bridge-1.4.7.1-release.apk">
+    <a href="https://github.com/RatherAsif04/A4-TV-Bridge/releases/download/v1.4.7.2/A4-TV-Bridge-1.4.7.2-release.apk">
       <img src="https://img.shields.io/badge/Direct%20Download-Latest%20APK-007ec6?style=for-the-badge&logo=android&logoColor=white&labelColor=005a9e" alt="Direct Download Latest APK" />
     </a>
     <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.a4tvbridge.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FRatherAsif04%2FA4-TV-Bridge%22%2C%22author%22%3A%22RatherAsif04%22%2C%22name%22%3A%22A4%20TV%20Bridge%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22release%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D">
@@ -56,6 +56,12 @@
 - **Modern Android Craftsmanship**: Bundled **Plus Jakarta Sans** &amp; **JetBrains Mono** typography, **System Default**, **Light**, **Dark**, and **AMOLED Black** themes with **Android 12+ Material You Dynamic Color**, adaptive &amp; monochrome launcher icons, Android 13+ Predictive Back, tactile connection haptics, edge-to-edge insets, and responsive phone/tablet layouts.
 - **Independent Open Source**: Authored and maintained by [RatherAsif04](https://github.com/RatherAsif04) under the [MIT License](LICENSE), with community TV debloat profiles powered by [CleanYourTV](https://github.com/Gathin23/cleanyourtv) (MIT).
 
+### What’s New in Stable v1.4.7.2
+- **Hybrid Dual Connectivity (`+Bluetooth Fast` + Wi-Fi ADB)**: Pair your phone as a native Bluetooth HID Remote, Keyboard & Mouse (`~8–15ms`) alongside Wi-Fi ADB, with automatic fallback and a 1-tap connect reminder on Remote.
+- **4 Resizable Home Screen Widgets**: Added **A4 TV Full Remote (`4×4`)**, **Quick Bar (`4×2`)**, **Mini D-Pad (`3×3`)**, and **Media & Tools (`4×2`)** — resize horizontally or vertically to expand/collapse controls, all routed over Bluetooth Fast first.
+- **Hardware TV Mouse Cursor for Air Mouse & Touchpad**: Renders a real OS pointer on your TV via Bluetooth HID Mouse or Kernel UHID virtual USB mouse (available in both **Lite** and **Advanced** modes).
+- **Lite Mode Default, Live TV Metrics Toggle & Phone-Mic TV Assistant**: Clean **Lite Mode** default with **Live TV Metrics On/Off** toggle to cut polling latency, D-Pad mic buttons triggering TV Assistant via phone mic, and **537** updated CleanYourTV profiles.
+
 ---
 
 ## Screenshots
@@ -81,8 +87,8 @@
       <sub><strong>Screen Record Studio</strong><br />One-tap mode, phone/TV storage, resolution limit, time limit &amp; bitrate slider</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/05-cleanup-tv.jpg" alt="Clean Up TV — 518 CleanYourTV Lists" width="250" /><br />
-      <sub><strong>Clean Up TV</strong><br />Auto-matched 518 CleanYourTV lists, animation speedup &amp; Safety Guards</sub>
+      <img src="docs/screenshots/05-cleanup-tv.jpg" alt="Clean Up TV — 537 CleanYourTV Lists" width="250" /><br />
+      <sub><strong>Clean Up TV</strong><br />Auto-matched 537 CleanYourTV lists, animation speedup &amp; Safety Guards</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/06-device-info.jpg" alt="Device Info — Live Telemetry & Connected Devices" width="250" /><br />
@@ -145,13 +151,13 @@
 - **Customizable Quick Actions, Favourites & All Tools**: Pin your favorite tools directly to the Dashboard (`+ Add / Remove`) or browse every capability in **All Tools**.
 
 ### 3. Adaptive Remote, Air Mouse, Touchpad, Gamepad & Keyboard Tools
-- **D-Pad, Touchpad & Air Mouse (Gyro)**: Viewport-fitting remote supporting **D-Pad**, **Touchpad** (single-finger cursor drag, tap-to-click, long-press, two-finger scroll, sensitivity tiers, and Browser Tab key), and phone-gyroscope **Air Mouse** laser pointing with **Recenter Laser**, plus **Phone Hardware Volume Keys (`Vol Keys: On/Off`)**.
-- **Simple Family / Guest Remote & Dual Corner Mics**: Clutter-free high-contrast **Family Remote** with oversized Power, Volume, D-Pad + OK, and 4 customizable app tiles; dual corner microphone buttons on the main D-Pad trigger Voice Dictation / TV Voice Search.
+- **D-Pad, Touchpad & Air Mouse (Gyro + Hardware TV Cursor)**: Viewport-fitting remote supporting **D-Pad**, **Touchpad** (single-finger cursor drag, tap-to-click, long-press, two-finger scroll, sensitivity tiers, and Browser Tab key), and phone-gyroscope **Air Mouse** driving a real hardware TV mouse cursor via **Bluetooth HID** or **Kernel UHID USB Mouse** (in both Lite & Advanced modes), plus **Phone Hardware Volume Keys (`Vol Keys: On/Off`)** and **Hybrid Dual Connectivity (`~8–15ms` Bluetooth Fast + Wi-Fi ADB)**.
+- **Simple Family / Guest Remote & Dual TV Assistant Mics**: Clutter-free high-contrast **Family Remote** with oversized Power, Volume, D-Pad + OK, and 4 customizable app tiles; dual corner microphone buttons on the main D-Pad trigger the TV's voice assistant (Google Assistant / Gemini / Alexa) and stream speech directly from your phone mic.
 - **Virtual Gamepad & Channel Zapper**: Tactile **Gamepad** sheet (`L1/R1/L2/R2`, `A/B/X/Y`, D-Pad, `Select/Start/Guide`) for Moonlight and Android TV games, plus a **TV Channels & IPTV Keypad** (`0–9`, `CH+/CH−`, `Guide/EPG`, `Last Ch`, and color teletext keys).
 - **Physical Remote Button Remapper**: Captures live hardware key presses (`getevent -lt`) and lets you remap sponsored buttons (**Netflix**, **Prime Video**, **Disney+**, **YouTube**) to SmartTube, Jellyfin, Kodi, Projectivy, or custom routines with 1-tap **Freeze Original App**.
 - **TV Keyboard (IME), Snippets, 15s Auto-Wipe Vault & Clipboard Sync**: Auto-hide the giant on-screen TV keyboard while typing (`show_ime_with_hard_keyboard`), switch TV IMEs, beam reusable snippets or masked passwords with **15-second automatic clipboard wipe**, **Paste Clip**, **Pull TV**, and voice-to-TV input.
 - **Scan TV Screen (QR, URL & Activation Code Reader)** & **Android Share Sheet → Open on TV**: Decode on-screen activation URLs (`youtube.com/activate`, `plex.tv/link`, `trakt.tv/activate`) and 6–8 character login codes directly on your phone without pointing your camera, or share any URL from phone apps straight to SmartTube/TV.
-- **Quick Settings Tile & Home Screen Widget**: Open the Remote from Android Quick Settings or tap **Power** (with automatic WoL fallback), **Mute**, **Vol −**, **Vol +**, and pinned TV app shortcuts straight from your phone home screen.
+- **Quick Settings Tile & 4 Resizable Home Screen Widgets**: Open the Remote from Android Quick Settings or pin **A4 TV Full Remote (`4×4`)**, **Quick Bar (`4×2`)**, **Mini D-Pad (`3×3`)**, and **Media & Tools (`4×2`)** widgets — each dynamically adapting as you resize it and routing presses over Bluetooth Fast (~10ms), Wi-Fi ADB, or Wake-on-LAN.
 
 ### 4. Screen Mirror (Magnifier), Screenshot, Recording Studio & TV HUD
 - **Screen Mirror with 1×/2×/3× Magnifier & Pixel Inspector**: Interactive phone-mirror view translating taps/swipes to TV input, pan/zoom magnification (`1×`, `2×`, `3×`), and an **Inspect Pixel** crosshair showing exact TV `(X, Y)` coordinates, `#RRGGBB` hex color, and luminance %.
@@ -170,8 +176,8 @@
 - **Instant Local Media Caster & LAN Server Scanner**: Stream phone videos/music/photos to your TV via an embedded HTTP/1.1 `Range` server (smooth 4K seeking), discover local **SMB**, **NAS**, **Jellyfin**, **Plex**, and **DLNA** shares, test LAN RTT, and push `.srt/.ass/.vtt` subtitles or `.m3u/.m3u8` IPTV playlists straight to VLC/Kodi/Nova.
 - **USB Drives & Adoptable Storage ("Move Apps to USB")**: Inspect USB flash drives/SSDs, safely mount/eject, toggle **Force Allow Apps on External**, partition drives as Adoptable/Mixed storage, move heavy TV apps (`pm move-package`), and benchmark internal/USB sequential Read/Write MB/s.
 
-### 7. Clean Up TV (518 Lists), Check my TV, Sweepers, Restore & Backup
-- **Clean Up TV (CleanYourTV Engine)**: Auto-matches your TV (`manufacturer`, `brand`, `model`, `device`, `board`) against **518 community device profiles** with Safety Guards protecting Home launchers, HDMI/AV inputs, Settings, keyboards, `setupwraith`, and Android core packages (`CORE_RE`/`CORE_OK`), plus `1.0x / 0.5x / 0x` UI animation speedup.
+### 7. Clean Up TV (537 Lists), Check my TV, Sweepers, Restore & Backup
+- **Clean Up TV (CleanYourTV Engine)**: Auto-matches your TV (`manufacturer`, `brand`, `model`, `device`, `board`) against **537 community device profiles** with Safety Guards protecting Home launchers, HDMI/AV inputs, Settings, keyboards, `setupwraith`, and Android core packages (`CORE_RE`/`CORE_OK`), plus `1.0x / 0.5x / 0x` UI animation speedup.
 - **Check my TV & Restore**: Detects OTA-re-enabled bloatware drift, verifies your preferred launcher lock and `ro.adb.secure` safety, runs **Restart TV & verify** across reboots, and provides 1-tap undo in **Restore**.
 - **Junk Sweeper, Media Cache Optimizer, APK Extractor & JSON Backup/Migrator**: Sweep orphaned `.apk` installers and bloated thumbnails, prune Kodi/SmartTube/Jellyfin/Plex artwork caches without touching logins, batch-extract TV APKs as `.zip`, archive/clone app setups across TVs, and export/restore full TV setups (apps, permissions, launcher, DNS, scales, disabled bloatware) via portable JSON.
 
@@ -204,7 +210,7 @@
 | **Google TV / Chromecast / Streamer** | Android TV 11–14+ | ✅ TLS &amp; 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | Supports 6-digit Wireless Debugging pairing &amp; dynamic port auto-heal |
 | **Sony BRAVIA (Android TV / Google TV)** | Android TV 9–14 | ✅ TLS / 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | HDMI/AV `TvInputService` auto-protected |
 | **Xiaomi Mi TV / Mi Box / Mi Stick** | Android TV 9–14 | ✅ 5555 / TLS | ✅ Exact profiles | ✅ | ✅ | ✅ | PatchWall &amp; `setupwraith` guards built in |
-| **TCL / Hisense / Thomson / Vu** | Android TV 9–14 | ✅ 5555 / TLS | ✅ Exact profiles | ✅ | ✅ | ✅ | Includes 518 CleanYourTV vendor lists |
+| **TCL / Hisense / Thomson / Vu** | Android TV 9–14 | ✅ 5555 / TLS | ✅ Exact profiles | ✅ | ✅ | ✅ | Includes 537 CleanYourTV vendor lists |
 | **NVIDIA SHIELD TV (2015–Pro)** | Android TV 9–11 | ✅ 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | Full `dumpsys`, Ethernet &amp; hardware codec metrics |
 | **Onn 4K / Streaming Boxes** | Android TV 10–14 | ✅ TLS / 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | Fast setup with 1-Click Projectivy &amp; OTA guard |
 | **Operator STBs (Jio / Airtel Xstream)** | Android TV 9–12 | ✅ 5555 | ⚠️ Auto-detect | ⚠️ Varies | ⚠️ OEM lock | ✅ | Some operator ROMs lock stock launcher or Private DNS |
@@ -227,7 +233,7 @@
 > See the complete step-by-step manual with troubleshooting in **[docs/USAGE.md](docs/USAGE.md)**.
 
 1. **Install the App**: Choose any open-source install method on your Android phone or tablet (Android 8.0+):
-   - **Direct APK**: Tap **[Direct Download Latest APK](https://github.com/RatherAsif04/A4-TV-Bridge/releases/download/v1.4.7.1/A4-TV-Bridge-1.4.7.1-release.apk)** above (or browse the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) page). Built-in SHA-256 verified in-app updates keep you current automatically.
+   - **Direct APK**: Tap **[Direct Download Latest APK](https://github.com/RatherAsif04/A4-TV-Bridge/releases/download/v1.4.7.2/A4-TV-Bridge-1.4.7.2-release.apk)** above (or browse the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) page). Built-in SHA-256 verified in-app updates keep you current automatically.
    - **Obtainium (Recommended for Auto-Updates)**: Tap **Get it on Obtainium** above (or import [`docs/obtainium.json`](docs/obtainium.json)) to track and auto-update stable signed releases straight from GitHub.
    - **Self-Hosted F-Droid Repo (`F-Droid` / `Droid-ify` / `Neo Store`)**: Open **[ratherasif04.github.io/A4-TV-Bridge](https://ratherasif04.github.io/A4-TV-Bridge/)** to scan the repo QR code or tap **Add to F-Droid / Droid-ify** in one click (repo URL: `https://ratherasif04.github.io/A4-TV-Bridge/fdroid/repo`).
 2. **Enable Debugging on Your TV**:
@@ -240,17 +246,17 @@
 4. **Control, Touchpad, Air Mouse, Mirror &amp; Record**:
    - Tap the center **Control** button to open the adaptive **Remote Control**, switch to **Touchpad &amp; Scroll** or **Air Mouse (Gyro)**, open **Screen Mirror** (with `1×/2×/3×` zoom &amp; pixel inspector), grab a **Screenshot**, or configure **Screen Record**.
 5. **Clean Up, Block Ads &amp; Customize Launchers**:
-   - Open **TV Care → Clean Up TV** to auto-match your TV against the 518 CleanYourTV lists with Safety Guards active, and use **Check my TV** anytime (or **Restart TV &amp; verify**) to verify cleaned apps stayed disabled.
+   - Open **TV Care → Clean Up TV** to auto-match your TV against the 537 CleanYourTV lists with Safety Guards active, and use **Check my TV** anytime (or **Restart TV &amp; verify**) to verify cleaned apps stayed disabled.
    - Open **TV Care → Block Ads** (or run the **Live DNS Speed Benchmark**) to enable Private DNS ad-blocking, and explore **Home &amp; Themes**, **Routines &amp; Macros**, **Display &amp; Audio**, **VPN**, and **Storage** toolboxes.
 6. **Manage Apps, Media, Backups &amp; Appearance**:
    - Open **Apps** from the bottom dock to filter categories, batch-uninstall with 6s undo, launch **1-Click Install** (all 11 verified open-source TV apps), browse `/sdcard` in **File Manager**, or stream phone videos via **Local Media Caster**.
-   - Open **Appearance** (gear icon) to switch themes and Material You Dynamic Color, or open **About → Check for updates** anytime.
+   - Open **App Settings** (gear icon) to switch **Lite / Advanced Mode**, **Dual Connectivity (Bluetooth Fast)**, **Home Screen Widgets**, themes, and Material You Dynamic Color, or open **About → What's new / Check for updates** anytime.
 
 ---
 
 ## Licenses &amp; Attribution
 
 - **A4 TV Bridge**: Copyright © RatherAsif04 and A4 TV Bridge contributors — licensed under the **[MIT License](LICENSE)**.
-- **CleanYourTV Device Profiles**: Bundled debloat lists (`app/src/main/assets/profiles.json` and `profiles_meta.json`, 518 profiles) synced from [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv) under the **MIT License**.
+- **CleanYourTV Device Profiles**: Bundled debloat lists (`app/src/main/assets/profiles.json` and `profiles_meta.json`, 537 profiles) synced from [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv) under the **MIT License**.
 - **Bundled Typography**: **Plus Jakarta Sans** and **JetBrains Mono** — licensed under the **SIL Open Font License 1.1**.
 - **Third-Party Libraries**: See **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)** and **About → Open-source notices** in-app for full license texts (`Kadb`, `Conscrypt`, `AndroidX`, `Kotlin`, `Kotlinx Coroutines`, `Okio`, and `Bouncy Castle`).

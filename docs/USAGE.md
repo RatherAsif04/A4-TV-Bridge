@@ -40,7 +40,7 @@ Open **A4 TV Bridge** and tap **Connect your TV** (or tap a **Saved TV** card to
 ## 4. Clean Up TV, Check my TV, Restore & Backup
 
 - **Clean Up TV** (`TV Care → Clean Up TV`):
-  - Automatically matches your TV against **518 CleanYourTV device profiles** with **Safety Guards** protecting Home launchers, HDMI/AV inputs, `setupwraith`, keyboards, and core Android packages.
+  - Automatically matches your TV against **537 CleanYourTV device profiles** with **Safety Guards** protecting Home launchers, HDMI/AV inputs, `setupwraith`, keyboards, and core Android packages.
   - Optionally pick a **UI Animation Speedup** (`0.5x Snappy` or `0x Instant`), review recommended bloatware, and tap **Turn off selected apps & verify**.
 - **Check my TV** (`TV Care → Check my TV`):
   - Detects OTA drift, verifies your preferred Home launcher stayed active, checks `ro.adb.secure`, and runs **Restart TV & verify** across a full reboot.
@@ -55,7 +55,7 @@ Open **A4 TV Bridge** and tap **Connect your TV** (or tap a **Saved TV** card to
 
 Tap the raised center **Control** button in the bottom dock:
 
-- **D-Pad, Touchpad & Air Mouse**: Switch between **D-Pad** (with dual Voice Mic buttons, volume, media, `-10s/+10s`, `CC/Sub`, `Audio`), **Touchpad & Scroll** (virtual cursor, click, long-press, 2-finger scroll), **Air Mouse (Gyro)** laser pointing, **Simple Family Remote**, **Virtual Gamepad**, **Channels 0–9**, or **Vol Keys: On/Off** to use phone volume hardware buttons.
+- **D-Pad, Touchpad, Air Mouse & Dual Connectivity**: Switch between **D-Pad** (with dual **TV Voice Assistant** phone-mic buttons, volume, media, `-10s/+10s`, `CC/Sub`, `Audio`), **Touchpad & Scroll**, and **Air Mouse (Gyro)** driving a real hardware TV cursor (available in both Lite and Advanced modes), pair over **`+Bluetooth Fast`** for ~10ms input alongside Wi-Fi ADB, or add any of the **4 resizable Home Screen Widgets** (including **Full Remote 4×4**) from **App Settings → Home Screen Widgets**.
 - **Keyboard, Snippets & Scan TV Screen**: Send text, paste/pull clipboard, auto-hide the on-screen TV keyboard, save reusable snippets or masked logins (with 15s auto-wipe), or use **Scan TV** to read on-screen QR/activation URLs (`youtube.com/activate`, etc.) and codes right on your phone.
 - **Screen Mirror, Screenshot & Screen Record**: Control the TV directly from a refreshed mirror with `1×/2×/3×` zoom and **Inspect Pixel**, capture PNG screenshots, or record MP4 clips (`Save to Phone` / `Keep on TV`, resolution, duration, and `2–20 Mbps` bitrate).
 - **Dashboard Search, Now Playing & Multi-TV**: Tap the top-bar **Search** icon to find any tool, app, or macro; tap the **Connected** pulse pill to switch TVs or run **Sleep All Online TVs**; and use the **Now Playing** card for live media + volume slider control.

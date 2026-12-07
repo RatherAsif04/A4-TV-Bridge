@@ -269,19 +269,17 @@ internal fun BridgeActivity.remote() {
     val touchModeBtn = mode("Touchpad", true).also { styleMode(it, false) }
     modes.addView(dpadModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
     modes.addView(touchModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-    val mouseModeBtn: android.widget.Button? = if (!isLiteMode()) {
-        textButton("Air Mouse") {
-            showAirMouseSheet()
-        }.apply {
-            textSize = 13f
-            minHeight = px(36)
-            minimumHeight = px(36)
-            setTextColor(accent)
-            contentDescription = "Open Air Mouse & Virtual Touchpad"
-        }.also {
-            modes.addView(it, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.1f))
-        }
-    } else null
+    val mouseModeBtn: android.widget.Button = textButton("Air Mouse") {
+        showAirMouseSheet()
+    }.apply {
+        textSize = 13f
+        minHeight = px(36)
+        minimumHeight = px(36)
+        setTextColor(accent)
+        contentDescription = "Open Air Mouse & Virtual Touchpad"
+    }.also {
+        modes.addView(it, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.1f))
+    }
     val modesLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(currentMetrics.sectionGapDp)
     }
@@ -819,10 +817,9 @@ internal fun BridgeActivity.remote() {
         showChannelZapperSheet { sendRemoteKey(it) }
     }
     val moreModesBtn = extraModeBtn("More ▾", "More remote modes, playback & TV tools", ink) {
-        val modeChoices = mutableListOf<Pair<String, () -> Unit>>()
-        if (!isLiteMode()) {
-            modeChoices += "Air Mouse · Gyroscope Laser Pointer" to { showAirMouseSheet() }
-        }
+        val modeChoices = mutableListOf<Pair<String, () -> Unit>>(
+            "Air Mouse · Gyroscope Laser Pointer" to { showAirMouseSheet() }
+        )
         modeChoices += listOf(
             "Touchpad · Virtual Mouse & 2-Finger Scroll" to { showVirtualMouseSheet() },
             "Picture-in-Picture (PiP) Window" to {

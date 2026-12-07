@@ -16,7 +16,7 @@ This document describes every screen, safety mechanism, and technical capability
 ## 2. Dashboard, Global Search, Now Playing & Quick Actions
 
 - **Connected TV Overview & Storage Bar**: Displays friendly TV name, model/codename, Android TV OS version, IP:port, transport badge, right-anchored `df -Pk` storage gauge, **Power Menu** button, and **Rename**.
-- **Live Telemetry Tiles & Now Playing Bar**: Live CPU %, RAM usage, and Wi-Fi/Ethernet throughput tiles linking into **Device Info**, paired with a **Now Playing & Volume** card reading `dumpsys media_session` for track info, **Play/Pause**, **Next**, **Mute**, and an interactive TV volume slider.
+- **Live Telemetry Tiles (On/Off Toggle) & Now Playing Bar**: Live CPU %, RAM usage, and Wi-Fi/Ethernet throughput tiles with an **On / Off** toggle (in both Lite and Advanced modes) to cut background polling latency, paired with a **Now Playing & Volume** card reading `dumpsys media_session` for track info, **Play/Pause**, **Next**, **Mute**, and an interactive TV volume slider.
 - **Universal Global Search**: Instant multi-token ranked search across all 50+ tools (with smart synonyms like `dpi`, `ping`, `headphones`, `pip`, `adguard`, `gamepad`, `ntp`), installed TV apps (1-tap launch), saved routines/macros, and direct **"Search `<query>` on TV"**.
 - **Customizable Quick Actions & All Tools**: Pin favorite tools to the Dashboard via **`+ Add / Remove`** and access every feature from **All Tools** or **TV Care**.
 
@@ -24,10 +24,10 @@ This document describes every screen, safety mechanism, and technical capability
 
 ## 3. Clean Up TV (CleanYourTV Engine)
 
-Powered by an independent clean-room Kotlin engine (`CleanupEngine.kt`) bundled with **518 community device profiles** (`profiles.json` + `profiles_meta.json`) synced from `Gathin23/cleanyourtv`.
+Powered by an independent clean-room Kotlin engine (`CleanupEngine.kt`) bundled with **537 community device profiles** (`profiles.json` + `profiles_meta.json`) synced from `Gathin23/cleanyourtv`.
 
 ### Auto-Matching Pipeline & Safety Guards
-1. Exact or normalized slug match against `brand + model + device` and `tv.json` metadata (`title`, `brand`, `codename`), scored fallback across vendor tokens, universal consensus fallback, and a searchable 518-list picker.
+1. Exact or normalized slug match against `brand + model + device` and `tv.json` metadata (`title`, `brand`, `codename`), scored fallback across vendor tokens, universal consensus fallback, and a searchable 537-list picker.
 2. Live probe locks out critical packages before cleanup: `CORE_RE` / `CORE_OK` boot-critical components (`android`, `com.android.systemui`, `com.android.settings`, `com.android.providers.*`, `com.google.android.gms`), active Home launchers (filtering out `FallbackHome`, `setupwraith`, `factorytest`), `TvInputService` HDMI/AV switchers, `setupwraith` Wi-Fi owners, and active keyboards/IMEs.
 3. Batch `pm disable-user --user 0` with live `pm list packages -e --user 0` verification and undoable `1.0x / 0.5x / 0x` UI animation speedup.
 
@@ -44,13 +44,13 @@ Powered by an independent clean-room Kotlin engine (`CleanupEngine.kt`) bundled 
 
 ## 5. Adaptive Remote Control, Air Mouse, Gamepad, Mirror & Capture
 
-- **Dedicated Non-Blocking Key Queue & Adaptive Layout**: Uses a coroutine `Channel` for rapid input and dynamically adapts across compact and tall phone displays, with **Vol Keys: On/Off** mapping phone hardware volume keys directly to TV volume.
-- **D-Pad, Touchpad & Air Mouse (Gyro)**: Switch between circular **D-Pad** (with dual corner Mic buttons), **Touchpad & Scroll** (cursor drag, tap-to-click, long-press, two-finger swipe scroll, sensitivity tiers, Browser Tab key), and **Air Mouse (Gyro)** laser pointer with **Recenter Laser**.
+- **Hybrid Dual Connectivity (Bluetooth Fast + Wi-Fi ADB) & Non-Blocking Queue**: Routes Remote D-Pad, volume, media, keyboard typing, Air Mouse cursor, and Home Screen Widgets over native Bluetooth HID (`~8–15ms`) when paired while keeping Wi-Fi ADB active for Apps, Files, Mirror, Care & Shell, with **Vol Keys: On/Off** mapping phone hardware volume keys directly to TV volume.
+- **D-Pad, Touchpad & Air Mouse (Hardware TV Cursor)**: Switch between circular **D-Pad** (with dual corner **TV Voice Assistant** phone-mic buttons), **Touchpad & Scroll**, and **Air Mouse (Gyro)** driving a real system cursor on your TV via Bluetooth HID Mouse or Kernel UHID virtual USB mouse — available in both Lite and Advanced modes.
 - **Simple Family Remote, Virtual Gamepad & Channel Zapper**: Big-button high-contrast **Family** remote with 4 customizable app tiles; **Gamepad** (`L1/R1/L2/R2`, `A/B/X/Y`, D-Pad, `Select/Start/Guide`) for Moonlight and Android TV games; **Channels 0–9** Live TV & IPTV Zapper (`0–9`, `CH+/CH−`, `Guide/EPG`, `Last Ch`, color teletext keys).
 - **Physical Remote Button Remapper**: Captures live hardware scancodes (`getevent -lt`) to remap sponsored buttons (**Netflix**, **Prime Video**, **Disney+**, **YouTube**) with 1-tap **Freeze Original App**.
 - **TV Keyboard (IME), Snippets, Vault, Scan TV & Clipboard Sync**: Toggle `show_ime_with_hard_keyboard` to auto-hide the giant on-screen TV keyboard, switch TV IMEs, type reusable snippets or masked passwords with **15s auto-clearing TV clipboard**, **Paste Clip**, **Pull TV**, **Voice** dictation/search, **Scan TV Screen** (decodes on-screen QR/activation URLs like `youtube.com/activate` & 6–8 char codes), and Android Share Sheet **Open on TV** (with automatic SmartTube routing).
 - **Interactive Screen Mirror (1×/2×/3× Magnifier & Pixel Inspector)**: Refreshed frame mirror supporting tap/swipe gestures, pan/zoom magnification, and an `Inspect Pixel` crosshair showing exact `(X, Y)` coordinates, `#RRGGBB` hex color, and luminance %.
-- **Screenshot, Screen Record Studio, Sleep Timer & TV HUD / Intercom**: Save PNG screenshots or configurable MP4 recordings (`Save to Phone` or `Keep on TV`, resolution, duration, `2–20 Mbps` bitrate, ongoing notification); schedule **Sleep Timers**; flash a live **Ambient Clock/Thermal HUD** or **Family Intercom** note banner; and access **Quick Settings Tile** + **Home Screen Remote Widget**.
+- **Screenshot, Screen Record Studio, Sleep Timer, TV HUD & 4 Resizable Home Widgets**: Save PNG screenshots or configurable MP4 recordings (`Save to Phone` or `Keep on TV`, resolution, duration, `2–20 Mbps` bitrate, ongoing notification); schedule **Sleep Timers**; flash a live **Ambient Clock/Thermal HUD** or **Family Intercom** note banner; and use the **Quick Settings Tile** plus 4 resizable Home Screen Widgets (**Full Remote 4×4**, **Quick Bar 4×2**, **Mini D-Pad 3×3**, and **Media & Tools 4×2**).
 
 ---
 

@@ -385,19 +385,13 @@ internal class VirtualTrackpadView(
 }
 
 internal fun BridgeActivity.showAirMouseSheet() {
-    if (isLiteMode()) {
-        report("Air Mouse is available in Advanced mode. Switch in App Settings → Mode.", NoticeTone.INFO)
-        return
-    }
     showVirtualMouseSheet(initialAirMouse = true)
 }
 
 internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = false) {
     val tv = connection ?: return
-    val allowAirMouse = !isLiteMode()
-    val sheetTitle = if (allowAirMouse) "Air Mouse & Virtual Touchpad" else "Virtual Touchpad"
 
-    showSheet(sheetTitle, icon = Mark.REMOTE) { popup, frame ->
+    showSheet("Air Mouse & Virtual Touchpad", icon = Mark.REMOTE) { popup, frame ->
         val body = column()
 
         val sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -407,7 +401,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
         val accelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         val hasHardwareMotion = gyroSensor != null || accelSensor != null
 
-        var airMouseMode = allowAirMouse && initialAirMouse && hasHardwareMotion
+        var airMouseMode = initialAirMouse && hasHardwareMotion
         var holdToMoveOnly = false
 
         // Live kernel UHID USB mouse session (renders the real system USB mouse cursor on TV)
@@ -420,11 +414,10 @@ internal fun BridgeActivity.showVirtualMouseSheet(initialAirMouse: Boolean = fal
         var connectJob: Job? = null
         val sheetClosed = AtomicBoolean(false)
 
-        // 1. Mode Switcher Bar: Touchpad & Scroll | Air Mouse (Gyro) — Advanced mode only
+        // 1. Mode Switcher Bar: Touchpad & Scroll | Air Mouse (Gyro)
         val modeSwitchRow = row().apply {
             setPadding(px(4), px(4), px(4), px(4))
             background = card(field, 14, outlined = true)
-            visibility = if (allowAirMouse) View.VISIBLE else View.GONE
         }
         lateinit var touchpadTabBtn: android.widget.Button
         lateinit var airMouseTabBtn: android.widget.Button
