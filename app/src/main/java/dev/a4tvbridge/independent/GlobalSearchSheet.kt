@@ -83,6 +83,12 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             SearchResultKind.TOOL, Mark.WIFI, onRun = go(requiresTv = false) { showBluetoothHidSheet() }
         ),
         GlobalSearchItem(
+            "tool_home_widgets", "Home Screen Widgets (Full Remote & More)",
+            "Pin 4 resizable home screen widgets: Full Remote, Quick Bar, Mini D-Pad & Media Tools",
+            "widget widgets home screen resizable full remote dpad quick bar media pin launcher shortcut",
+            SearchResultKind.TOOL, Mark.APPS, onRun = go(requiresTv = false) { showHomeWidgetsSheet() }
+        ),
+        GlobalSearchItem(
             "tool_mirror", "Screen Mirror",
             "Live TV preview with tap, hold & swipe control",
             "mirror cast preview touch screen view",

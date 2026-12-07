@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_dpad_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_card_bg"
+    android:orientation="vertical"
+    android:padding="10dp">
+
+    <!-- Compact Header (hides automatically when shrunk below 150dp tall) -->
+    <LinearLayout
+        android:id="@+id/widget_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingBottom="6dp">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/a4_mark" />
+
+        <TextView
+            android:id="@+id/widget_tv_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/widget_dpad_title"
+            android:textColor="#FFF8FAFC"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_btn_power"
+            android:layout_width="32dp"
+            android:layout_height="28dp"
+            android:background="@drawable/widget_btn_power_bg"
+            android:contentDescription="@string/widget_power"
+            android:gravity="center"
+            android:text="@string/widget_power_short"
+            android:textColor="#FFF59E0B"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- 3x3 Compact Directional Pad -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="3"
+        android:background="@drawable/widget_dpad_pad_bg"
+        android:orientation="vertical"
+        android:padding="5dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_btn_back"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_btn_bg"
+                android:contentDescription="@string/widget_back"
+                android:gravity="center"
+                android:text="↩"
+                android:textColor="#FFCBD5E1"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_btn_up"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="5dp"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="1.1"
+                android:background="@drawable/widget_btn_bg"
+                android:contentDescription="@string/widget_dpad_up"
+                android:gravity="center"
+                android:text="▲"
+                android:textColor="#FFF8FAFC"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_btn_home"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_btn_bg"
+                android:contentDescription="@string/widget_home"
+                android:gravity="center"
+                android:text="⌂"
+                android:textColor="#FFCBD5E1"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="5dp"
+            android:layout_weight="1.1"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_btn_left"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_btn_bg"
+                android:contentDescription="@string/widget_dpad_left"
+                android:gravity="center"
+                android:text="◀"
+                android:textColor="#FFF8FAFC"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_btn_ok"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="5dp"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="1.1"
+                android:background="@drawable/widget_btn_ok_bg"
+                android:contentDescription="@string/widget_dpad_ok"
+                android:gravity="center"
+                android:text="@string/widget_dpad_ok"
+                android:textColor="#FFFFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_btn_right"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_btn_bg"
+                android:contentDescription="@string/widget_dpad_right"
+                android:gravity="center"
+                android:text="▶"
+                android:textColor="#FFF8FAFC"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="5dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_btn_vol_down"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_btn_bg"
+                android:contentDescription="@string/widget_vol_down"
+                android:gravity="center"
+                android:text="−"
+                android:textColor="#FFF8FAFC"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_btn_down"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="5dp"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="1.1"
+                android:background="@drawable/widget_btn_bg"
+                android:contentDescription="@string/widget_dpad_down"
+                android:gravity="center"
+                android:text="▼"
+                android:textColor="#FFF8FAFC"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_btn_vol_up"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_btn_bg"
+                android:contentDescription="@string/widget_vol_up"
+                android:gravity="center"
+                android:text="+"
+                android:textColor="#FF38BDF8"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Extra Media Row (auto-appears when stretched tall >= 220dp) -->
+    <LinearLayout
+        android:id="@+id/widget_dpad_extra_row"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="0.85"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/widget_btn_mute"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/widget_btn_bg"
+            android:contentDescription="@string/widget_mute"
+            android:gravity="center"
+            android:text="@string/widget_mute"
+            android:textColor="#FF94A3B8"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_btn_play_pause"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="5dp"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1.2"
+            android:background="@drawable/widget_btn_accent_bg"
+            android:contentDescription="@string/widget_play_pause"
+            android:gravity="center"
+            android:text="@string/widget_play_pause_short"
+            android:textColor="#FFFFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_btn_menu"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/widget_btn_bg"
+            android:contentDescription="@string/widget_menu"
+            android:gravity="center"
+            android:text="@string/widget_menu"
+            android:textColor="#FFCBD5E1"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

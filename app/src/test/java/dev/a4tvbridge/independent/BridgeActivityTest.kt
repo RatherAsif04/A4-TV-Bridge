@@ -1121,6 +1121,73 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun resizableWidgetVisibilityRulesAdaptToWidthAndHeight() {
+        // Quick Bar: compact 1-row hides header & extra row; tall expands extra navigation row
+        val qbCompact = computeQuickBarVisibility(widthDp = 240, heightDp = 70)
+        assertTrue(!qbCompact.showHeader && !qbCompact.showExtraNavRow)
+        val qbDefault = computeQuickBarVisibility(widthDp = 250, heightDp = 110)
+        assertTrue(qbDefault.showHeader && !qbDefault.showExtraNavRow)
+        val qbTall = computeQuickBarVisibility(widthDp = 250, heightDp = 175)
+        assertTrue(qbTall.showHeader && qbTall.showExtraNavRow)
+
+        // Full Remote: narrow hides CH-/CH+; short hides header & media; tall reveals quick tools
+        val frCompact = computeFullRemoteVisibility(widthDp = 200, heightDp = 190)
+        assertTrue(!frCompact.showHeader && !frCompact.showChannels && !frCompact.showMediaRow && !frCompact.showToolsRow)
+        val frStandard = computeFullRemoteVisibility(widthDp = 260, heightDp = 260)
+        assertTrue(frStandard.showHeader && frStandard.showChannels && frStandard.showMediaRow && !frStandard.showToolsRow)
+        val frTall = computeFullRemoteVisibility(widthDp = 260, heightDp = 340)
+        assertTrue(frTall.showHeader && frTall.showChannels && frTall.showMediaRow && frTall.showToolsRow)
+
+        // Mini D-Pad: compact hides header; tall reveals Mute / Play-Pause / Menu row
+        val dpSmall = computeMiniDpadVisibility(widthDp = 130, heightDp = 130)
+        assertTrue(!dpSmall.showHeader && !dpSmall.showExtraMediaRow)
+        val dpTall = computeMiniDpadVisibility(widthDp = 180, heightDp = 240)
+        assertTrue(dpTall.showHeader && dpTall.showExtraMediaRow)
+
+        // Media & Tools: narrow hides seek buttons; short 1-row hides header & tools
+        val mtStrip = computeMediaToolsVisibility(widthDp = 180, heightDp = 72)
+        assertTrue(!mtStrip.showHeader && !mtStrip.showSeekButtons && !mtStrip.showToolsRow)
+        val mtFull = computeMediaToolsVisibility(widthDp = 260, heightDp = 140)
+        assertTrue(mtFull.showHeader && mtFull.showSeekButtons && mtFull.showToolsRow)
+    }
+
+    @Test fun allFourResizableWidgetsBuildAndWidgetsSheetOpensInLiteAndAdvanced() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            assertEquals(4, availableHomeWidgets().size)
+
+            // Verify all 4 widget providers build RemoteViews cleanly at compact & expanded sizes
+            assertNotNull(TvRemoteWidgetProvider.buildRemoteViews(app, widthDp = 240, heightDp = 70))
+            assertNotNull(TvRemoteWidgetProvider.buildRemoteViews(app, widthDp = 260, heightDp = 180))
+            assertNotNull(TvFullRemoteWidgetProvider.buildRemoteViews(app, widthDp = 200, heightDp = 190))
+            assertNotNull(TvFullRemoteWidgetProvider.buildRemoteViews(app, widthDp = 280, heightDp = 340))
+            assertNotNull(TvDpadWidgetProvider.buildRemoteViews(app, widthDp = 120, heightDp = 120))
+            assertNotNull(TvDpadWidgetProvider.buildRemoteViews(app, widthDp = 200, heightDp = 240))
+            assertNotNull(TvMediaActionsWidgetProvider.buildRemoteViews(app, widthDp = 180, heightDp = 70))
+            assertNotNull(TvMediaActionsWidgetProvider.buildRemoteViews(app, widthDp = 260, heightDp = 150))
+
+            // Verify panel deep-link intents carry the requested target panel
+            for (panel in listOf(Panel.REMOTE, Panel.MIRROR, Panel.APPS, Panel.CLEAN)) {
+                val intent = buildOpenPanelIntent(app, panel)
+                assertEquals(panel.name, intent.getStringExtra(EXTRA_OPEN_PANEL))
+            }
+
+            // Global Search includes Home Screen Widgets in both Lite & Advanced modes
+            app.setAppMode(AppMode.LITE)
+            assertTrue(app.buildGlobalSearchCatalog {}.any { it.id == "tool_home_widgets" })
+            app.setAppMode(AppMode.ADVANCED)
+            assertTrue(app.buildGlobalSearchCatalog {}.any { it.id == "tool_home_widgets" })
+
+            // App Settings displays Home Screen Widgets card and opens sheet cleanly
+            app.show(Panel.APPEARANCE)
+            assertTrue(
+                flatten(app.window.decorView).any { it.contentDescription == "Home Screen Widgets" }
+            )
+            app.showHomeWidgetsSheet()
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

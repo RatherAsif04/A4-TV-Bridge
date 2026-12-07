@@ -363,6 +363,40 @@ internal fun BridgeActivity.appearancePage() {
     })
     content.addView(dualCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
+    val widgetsCard = row().apply {
+        minimumHeight = px(68)
+        setPadding(px(14), px(12), px(14), px(12))
+        background = interactiveBackground(card(field, corner))
+        isFocusable = true
+        isClickable = true
+        contentDescription = "Home Screen Widgets"
+        setOnClickListener { showHomeWidgetsSheet() }
+    }
+    val widgetsIcon = FrameLayout(this).apply {
+        background = card(tint, 12, outlined = false).apply { setStroke(px(1), accent) }
+        addView(
+            Glyph(this@appearancePage, Mark.APPS, accent, 18),
+            FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER)
+        )
+    }
+    widgetsCard.addView(widgetsIcon, LinearLayout.LayoutParams(px(36), px(36)))
+    val widgetsCopy = column().apply {
+        addView(text("Home Screen Widgets", 15, bold = true))
+        addView(text("Add resizable Full Remote, Quick Bar, Mini D-Pad & Media widgets to your phone home screen.", 12, muted).apply {
+            setPadding(0, px(3), 0, 0)
+            setLineSpacing(px(2).toFloat(), 1f)
+        })
+    }
+    widgetsCard.addView(widgetsCopy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+        marginStart = px(12)
+        marginEnd = px(8)
+    })
+    widgetsCard.addView(text("4 widgets", 11, accent, bold = true).apply {
+        background = card(tint, 10, outlined = false).apply { setStroke(px(1), accent) }
+        setPadding(px(10), px(5), px(10), px(5))
+    })
+    content.addView(widgetsCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+
     // 3. THEME & APPEARANCE SECTION
     content.addView(sectionLabel("Theme & appearance"),
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(8) })

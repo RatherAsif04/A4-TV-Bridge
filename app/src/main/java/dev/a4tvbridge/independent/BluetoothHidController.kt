@@ -674,10 +674,14 @@ internal object BluetoothHidController {
     }
 
     private fun publishStatus(context: Context) {
+        val prev = snapshot
         val next = computeSnapshot(context)
         snapshot = next
         for (listener in listeners) {
             runCatching { listener(next) }
+        }
+        if (prev.state != next.state || prev.hostAddress != next.hostAddress) {
+            TvRemoteWidgetProvider.refreshAll(context.applicationContext)
         }
     }
 }

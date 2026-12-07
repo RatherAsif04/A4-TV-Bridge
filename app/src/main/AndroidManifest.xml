@@ -73,6 +73,39 @@
                 android:resource="@xml/tv_remote_widget_info" />
         </receiver>
         <receiver
+            android:name=".TvFullRemoteWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_full_remote_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tv_full_remote_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".TvDpadWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_dpad_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tv_dpad_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".TvMediaActionsWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_media_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tv_media_widget_info" />
+        </receiver>
+        <receiver
             android:name=".RoutineScheduleReceiver"
             android:exported="false" />
         <provider
