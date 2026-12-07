@@ -133,7 +133,7 @@ internal fun BridgeActivity.care() {
         content.addView(sectionLabel("Essential TV tools"),
             LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(2); bottomMargin = px(8) })
         tiles(content, 1,
-            Tile("Clean Up TV", Mark.CLEAN, if (changes > 0) "$changes off · CleanYourTV (518 lists)" else "CleanYourTV auto-scan & safety guards") { show(Panel.CLEAN) },
+            Tile("Clean Up TV", Mark.CLEAN, if (changes > 0) "$changes off · CleanYourTV ($CLEAN_YOUR_TV_LIST_COUNT lists)" else "CleanYourTV auto-scan & safety guards") { show(Panel.CLEAN) },
             Tile("Free up space", Mark.STORAGE, "Clear app caches & check storage") { show(Panel.SPACE) },
             Tile("Block Ads", Mark.SHIELD, "Private DNS ad blocking") { showDnsOptions() },
             Tile("Restore", Mark.RESTORE, if (changes > 0) "$changes recorded" else "Undo cleanup & animation changes") { show(Panel.RESTORE) },
@@ -174,7 +174,7 @@ internal fun BridgeActivity.care() {
     content.addView(sectionLabel("Cleanup, storage and backups"),
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(2); bottomMargin = px(8) })
     tiles(content, 1,
-        Tile("Clean Up TV", Mark.CLEAN, if (changes > 0) "$changes off · CleanYourTV (518 lists)" else "CleanYourTV auto-scan & safety guards") { show(Panel.CLEAN) },
+        Tile("Clean Up TV", Mark.CLEAN, if (changes > 0) "$changes off · CleanYourTV ($CLEAN_YOUR_TV_LIST_COUNT lists)" else "CleanYourTV auto-scan & safety guards") { show(Panel.CLEAN) },
         Tile("Check my TV", Mark.CHECK, "Detect drift, re-enabled apps & safety") { show(Panel.CHECK) },
         Tile("Free up space", Mark.STORAGE, "Clear app caches & check storage") { show(Panel.SPACE) },
         Tile("Orphaned .APK, Temp & Thumbnail Junk Sweeper", Mark.CLEAN, "Scan & delete leftover APK installers, thumbnails & crash dumps on TV") { show(Panel.JUNK_SWEEPER) },
@@ -1251,7 +1251,7 @@ internal fun BridgeActivity.cleanup() {
     val animBackupKey = "anim-before-${tv.serial}"
 
     // Header matching 03-cleanup-tv.png
-    pageHeader("Clean Up TV", "Powered by CleanYourTV · 518 community device lists")
+    pageHeader("Clean Up TV", "Powered by CleanYourTV · $CLEAN_YOUR_TV_LIST_COUNT community device lists")
 
     val body = column()
     content.addView(body)
@@ -1318,7 +1318,7 @@ internal fun BridgeActivity.cleanup() {
     fun scan() {
         val activeTv = connection ?: return
         body.removeAllViews()
-        body.addView(inlineStatusCard("Scanning ${activeTv.model} with CleanYourTV (518 lists + safety guards)…"),
+        body.addView(inlineStatusCard("Scanning ${activeTv.model} with CleanYourTV ($CLEAN_YOUR_TV_LIST_COUNT lists + safety guards)…"),
             LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
 
         tvTask({

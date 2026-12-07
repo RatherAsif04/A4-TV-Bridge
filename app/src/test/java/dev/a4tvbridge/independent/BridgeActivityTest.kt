@@ -1106,6 +1106,21 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun cleanYourTvDatabaseMatchesUpdatedCatalog() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val catalog = app.cleanupCatalog()
+            assertEquals(CLEAN_YOUR_TV_LIST_COUNT, catalog.profiles.size)
+            assertEquals(CLEAN_YOUR_TV_LIST_COUNT, catalog.meta.size)
+            // Verify newly synced upstream CleanYourTV profiles & metadata
+            for (slug in listOf("tcl-55c765", "dangbei-atom", "homatics-box-4k-v2", "xiaomi-mi-4k-laser-projector-150")) {
+                assertTrue("Expected profile $slug", catalog.profiles.containsKey(slug))
+                assertTrue("Expected metadata for $slug", catalog.meta[slug]?.tv?.isNotBlank() == true)
+            }
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

@@ -138,7 +138,7 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
         ),
         GlobalSearchItem(
             "tool_cleanup", "Clean Up TV",
-            "CleanYourTV debloat profiles (518 lists) with safety guards",
+            "CleanYourTV debloat profiles ($CLEAN_YOUR_TV_LIST_COUNT lists) with safety guards",
             "clean debloat bloatware disable ads speed up",
             SearchResultKind.TOOL, Mark.CLEAN, onRun = go { show(Panel.CLEAN) }
         ),

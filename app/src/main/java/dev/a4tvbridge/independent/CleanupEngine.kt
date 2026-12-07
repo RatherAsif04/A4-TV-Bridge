@@ -1,5 +1,7 @@
 package dev.a4tvbridge.independent
 
+internal const val CLEAN_YOUR_TV_LIST_COUNT = 537
+
 internal data class CleanupItem(
     val id: String,
     val note: String,

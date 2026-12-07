@@ -394,7 +394,7 @@ internal fun BridgeActivity.dashboard() {
         "tool_cleanup" to QuickCardSpec(
             "tool_cleanup",
             "Clean Up TV",
-            "518 CleanYourTV lists",
+            "$CLEAN_YOUR_TV_LIST_COUNT CleanYourTV lists",
             if (savedOffCount > 0) "$savedOffCount apps cleaned" else "Auto-match & guards",
             Mark.CLEAN,
             accentBright,
