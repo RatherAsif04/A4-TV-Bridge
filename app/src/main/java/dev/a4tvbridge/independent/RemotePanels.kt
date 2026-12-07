@@ -230,18 +230,21 @@ internal fun BridgeActivity.remote() {
     }
     val dpadModeBtn = mode("D-Pad", false).also { styleMode(it, true) }
     val touchModeBtn = mode("Touchpad", true).also { styleMode(it, false) }
-    val mouseModeBtn = textButton("Air Mouse") {
-        showAirMouseSheet()
-    }.apply {
-        textSize = 13f
-        minHeight = px(36)
-        minimumHeight = px(36)
-        setTextColor(accent)
-        contentDescription = "Open Air Mouse & Virtual Touchpad"
-    }
     modes.addView(dpadModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
     modes.addView(touchModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-    modes.addView(mouseModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.1f))
+    val mouseModeBtn: android.widget.Button? = if (!isLiteMode()) {
+        textButton("Air Mouse") {
+            showAirMouseSheet()
+        }.apply {
+            textSize = 13f
+            minHeight = px(36)
+            minimumHeight = px(36)
+            setTextColor(accent)
+            contentDescription = "Open Air Mouse & Virtual Touchpad"
+        }.also {
+            modes.addView(it, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.1f))
+        }
+    } else null
     val modesLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(currentMetrics.sectionGapDp)
     }
@@ -636,7 +639,7 @@ internal fun BridgeActivity.remote() {
         subtitleView.textSize = m.subtitleSizeSp.toFloat()
         subtitleView.setPadding(0, 0, 0, px(m.headerBottomDp))
         val modeBtnMinH = px((m.modeBarHeightDp - 8).coerceAtLeast(36))
-        listOf(dpadModeBtn, touchModeBtn, mouseModeBtn).forEach {
+        listOfNotNull(dpadModeBtn, touchModeBtn, mouseModeBtn).forEach {
             it.minHeight = modeBtnMinH
             it.minimumHeight = modeBtnMinH
         }
@@ -764,8 +767,11 @@ internal fun BridgeActivity.remote() {
         showChannelZapperSheet { sendRemoteKey(it) }
     }
     val moreModesBtn = extraModeBtn("More ▾", "More remote modes, playback & TV tools", ink) {
-        choose("Remote Modes & TV Controls", listOf(
-            "Air Mouse · Gyroscope Laser Pointer" to { showAirMouseSheet() },
+        val modeChoices = mutableListOf<Pair<String, () -> Unit>>()
+        if (!isLiteMode()) {
+            modeChoices += "Air Mouse · Gyroscope Laser Pointer" to { showAirMouseSheet() }
+        }
+        modeChoices += listOf(
             "Touchpad · Virtual Mouse & 2-Finger Scroll" to { showVirtualMouseSheet() },
             "Picture-in-Picture (PiP) Window" to {
                 sendRemoteKey(171)
@@ -785,7 +791,8 @@ internal fun BridgeActivity.remote() {
                     textField.setSelection(pulled.length)
                 }
             }
-        ))
+        )
+        choose("Remote Modes & TV Controls", modeChoices)
     }
     listOf(familyBtn, gamepadBtn, channelsBtn, moreModesBtn).forEachIndexed { idx, btn ->
         extraModesStrip.addView(btn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {

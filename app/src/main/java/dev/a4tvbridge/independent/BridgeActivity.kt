@@ -57,7 +57,7 @@ internal enum class NoticeTone { INFO, WORKING, SUCCESS, ERROR }
 internal val releaseRoot = "https://github.com/RatherAsif04/A4-TV-Bridge"
 
 class BridgeActivity : Activity() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal val preferences by lazy { getSharedPreferences("bridge", MODE_PRIVATE) }
     internal var connection: TvConnection? = null
         private set

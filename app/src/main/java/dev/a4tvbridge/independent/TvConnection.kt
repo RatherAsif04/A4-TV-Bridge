@@ -1049,6 +1049,32 @@ internal class TvConnection private constructor(
         else runFastInput("input swipe $startX $startY $endX $endY ${duration.coerceIn(100L, 2_000L)}")
     }
 
+    /**
+     * Opens a live virtual USB mouse on the TV via `/dev/uhid` over raw ADB `exec:`.
+     * Returns null cleanly if the TV ROM does not grant `shell` access to `/dev/uhid`.
+     */
+    fun openUhidMouseSession(): TvUhidMouseSession? {
+        if (closedByUser || shellOverride != null) return null
+        return try {
+            val adb = activeClient()
+            val stream = adb.open("exec:sh -c ${shellText(UHID_MOUSE_SHELL_SCRIPT)}")
+            val session = TvUhidMouseSession.start(AdbUhidTransport(stream)) ?: return null
+            runCatching { session.nudgeToRevealCursor() }
+            lastActivityMs = System.currentTimeMillis()
+            session
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Best-effort software hover fallback when a TV ROM blocks `/dev/uhid`.
+     */
+    fun mouseMoveFallback(x: Int, y: Int) {
+        if (x !in 0..16_384 || y !in 0..16_384) return
+        runCatching { runFastInput("input mouse motionevent MOVE $x $y 2>/dev/null || true") }
+    }
+
     fun screenshot(): ByteArray {
         fun captureOnce(adb: Kadb): ByteArray = adb.open("exec:screencap -p").use { stream ->
             val output = ByteArrayOutputStream(262_144)

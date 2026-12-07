@@ -779,6 +779,92 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun uhidUsbMouseBuildsValidKernelPacketsAndLifecycle() {
+        // 1. Verify exact UHID_CREATE2 packet layout (334 bytes, BUS_USB, 54-byte HID mouse descriptor)
+        val createPkt = buildUhidCreate2Packet()
+        assertEquals(UHID_CREATE2_PACKET_BYTES, createPkt.size)
+        val createBuf = java.nio.ByteBuffer.wrap(createPkt).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        assertEquals(UHID_EVENT_CREATE2, createBuf.getInt(0))
+        assertEquals(UHID_MOUSE_REPORT_DESCRIPTOR.size.toShort(), createBuf.getShort(260))
+        assertEquals(UHID_BUS_USB.toShort(), createBuf.getShort(262))
+
+        // 2. Verify exact 12-byte UHID_INPUT2 packet layout (buttons, signed 16-bit dx/dy, signed wheel)
+        val inputPkt = buildUhidInput2Packet(buttons = UHID_MOUSE_BTN_LEFT, dx = -42, dy = 19, wheel = -3)
+        assertEquals(UHID_INPUT2_PACKET_BYTES, inputPkt.size)
+        val inBuf = java.nio.ByteBuffer.wrap(inputPkt).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        assertEquals(UHID_EVENT_INPUT2, inBuf.getInt(0))
+        assertEquals(6.toShort(), inBuf.getShort(4))
+        assertEquals(UHID_MOUSE_BTN_LEFT.toByte(), inBuf.get(6))
+        assertEquals((-42).toShort(), inBuf.getShort(7))
+        assertEquals(19.toShort(), inBuf.getShort(9))
+        assertEquals((-3).toByte(), inBuf.get(11))
+
+        // 3. Verify live session handshake, cursor reveal nudge, clicks, wheel & destroy
+        val sent = mutableListOf<ByteArray>()
+        var closed = false
+        val lines = ArrayDeque(listOf(UHID_HANDSHAKE_OK, UHID_HANDSHAKE_READY))
+        val fakeTransport = object : UhidByteTransport {
+            override fun readLine(): String? = lines.removeFirstOrNull()
+            override fun writePacket(bytes: ByteArray) { sent += bytes.copyOf() }
+            override fun close() { closed = true }
+        }
+        val session = TvUhidMouseSession.start(fakeTransport)
+        assertNotNull(session)
+        session!!.nudgeToRevealCursor(settleMs = 0L)
+        session.move(15, -8)
+        session.clickLeft(holdMs = 0L)
+        session.scroll(4)
+        session.close()
+
+        assertTrue(closed)
+        assertTrue(session.isClosed)
+        // Expected order: CREATE2, nudge(+2), nudge(-2), move(15,-8), leftDown, leftUp, scroll(4), DESTROY
+        assertEquals(8, sent.size)
+        assertEquals(UHID_CREATE2_PACKET_BYTES, sent[0].size)
+        assertEquals(UHID_EVENT_DESTROY, java.nio.ByteBuffer.wrap(sent.last()).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(0))
+
+        // 4. Verify graceful null when TV ROM denies /dev/uhid
+        val deniedTransport = object : UhidByteTransport {
+            override fun readLine(): String? = UHID_HANDSHAKE_NO_UHID
+            override fun writePacket(bytes: ByteArray) = Unit
+            override fun close() = Unit
+        }
+        assertEquals(null, TvUhidMouseSession.start(deniedTransport))
+
+        // 5. Verify 3D gravity-compensated yaw works both flat and upright
+        assertEquals(1.5f, computeGravityCompensatedYaw(0f, 0f, 1.5f, 0f, 0f, 9.81f), 0.01f)
+        assertEquals(1.5f, computeGravityCompensatedYaw(0f, 1.5f, 0f, 0f, 9.81f, 0f), 0.01f)
+    }
+
+    @Test fun hidesAirMouseInLiteModeAndShowsInAdvancedMode() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val fakeTv = TvConnection.createForTest { TerminalResult(0, "") }
+            try {
+                // Default Lite mode: Air Mouse hidden from Global Search and Remote top mode bar
+                assertTrue(app.isLiteMode())
+                assertTrue(app.buildGlobalSearchCatalog {}.none { it.id == "tool_air_mouse" })
+
+                app.replaceConnection(fakeTv)
+                app.show(Panel.REMOTE)
+                val liteRemoteViews = flatten(app.window.decorView).toList()
+                assertTrue(liteRemoteViews.none { it.contentDescription == "Open Air Mouse & Virtual Touchpad" })
+
+                // Switch to Advanced mode: Air Mouse appears in Global Search and Remote mode bar
+                app.setAppMode(AppMode.ADVANCED)
+                assertTrue(app.buildGlobalSearchCatalog {}.any { it.id == "tool_air_mouse" })
+
+                app.show(Panel.REMOTE)
+                val advRemoteViews = flatten(app.window.decorView).toList()
+                assertTrue(advRemoteViews.any { it.contentDescription == "Open Air Mouse & Virtual Touchpad" })
+            } finally {
+                app.replaceConnection(null)
+                fakeTv.close()
+            }
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

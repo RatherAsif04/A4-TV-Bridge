@@ -662,7 +662,8 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
         }
     } else emptyList()
 
-    return tools + routines
+    val visibleTools = if (isLiteMode()) tools.filterNot { it.id == "tool_air_mouse" } else tools
+    return visibleTools + routines
 }
 
 internal fun BridgeActivity.showGlobalSearchSheet(initialQuery: String = "") {
