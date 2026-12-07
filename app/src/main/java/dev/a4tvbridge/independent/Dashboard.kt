@@ -518,16 +518,24 @@ internal fun BridgeActivity.dashboard() {
         content.addView(gridRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
     }
 
-    // Live TV polling loop (Lite mode uses lighter 5s polling; Advanced polls telemetry every 2.5s)
+    // Live TV polling loop (single batched round-trip when both telemetry & media are read)
     var previous: DeviceReading? = null
     var previousAt = 0L
     var pollTick = 0
     watch(intervalMs = if (liteMode) 5_000L else 2_500L) {
         val readMetrics = !liteMode || pollTick % 4 == 0
-        val snapshot = if (readMetrics) withContext(Dispatchers.IO) { tv.details() } else null
-        val mediaState = if (liteMode || pollTick % 2 == 0) {
-            withContext(Dispatchers.IO) { runCatching { tv.readNowPlayingAndVolume() }.getOrNull() }
-        } else null
+        val readMedia = liteMode || pollTick % 2 == 0
+        val (snapshot, mediaState) = withContext(Dispatchers.IO) {
+            when {
+                readMetrics && readMedia -> {
+                    val (d, m) = tv.detailsAndNowPlaying()
+                    d to m
+                }
+                readMetrics -> tv.details() to null
+                readMedia -> null to runCatching { tv.readNowPlayingAndVolume() }.getOrNull()
+                else -> null to null
+            }
+        }
         pollTick++
         mediaState?.let(nowPlayingHolder.update)
         if (snapshot != null) {

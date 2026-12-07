@@ -1265,11 +1265,14 @@ internal fun BridgeActivity.mirror() {
         RemoteKey(Mark.PLAY, "Play or pause", 85), RemoteKey(Mark.MINUS, "Volume down", 25), RemoteKey(Mark.ADD, "Volume up", 24)))
     content.addView(keys, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
-    watch {
+    val decodeOpts = BitmapFactory.Options().apply {
+        inPreferredConfig = Bitmap.Config.RGB_565
+    }
+    watch(intervalMs = 250L) {
         if (!paused) {
             val image = withContext(Dispatchers.IO) {
                 val data = tv.screenshot()
-                BitmapFactory.decodeByteArray(data, 0, data.size) ?: error("The TV returned an unreadable frame.")
+                BitmapFactory.decodeByteArray(data, 0, data.size, decodeOpts) ?: error("The TV returned an unreadable frame.")
             }
             screen.frame = image
         }

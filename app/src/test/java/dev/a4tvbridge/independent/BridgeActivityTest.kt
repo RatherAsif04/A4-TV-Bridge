@@ -697,6 +697,88 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun batchesQueriesAndCachesInstalledPackagesToReduceLatency() {
+        var calls = 0
+        val tv = TvConnection.createForTest { cmd ->
+            calls++
+            when {
+                "__sys" in cmd && "__ps" in cmd -> TerminalResult(
+                    0,
+                    """
+                    __sys
+                    package:com.android.tv.settings
+                    __dis
+                    package:com.vendor.bloat
+                    __all
+                    package:com.android.tv.settings
+                    package:com.vendor.bloat
+                    package:com.liskovsoft.smarttubetv
+                    __ps
+                    u0_a55 1234 1 0 0 0 0 S com.liskovsoft.smarttubetv
+                    """.trimIndent()
+                )
+                "__cpu" in cmd && "__media" in cmd -> TerminalResult(
+                    0,
+                    """
+                    __cpu
+                    cpu  100 0 50 850 0 0 0 0 0 0
+                    __memory
+                    MemTotal:        2048000 kB
+                    MemAvailable:    1024000 kB
+                    __disk
+                    Filesystem 1024-blocks Used Available Capacity Mounted on
+                    /data 8000000 2000000 6000000 25% /data
+                    __network
+                    wlan0: 1000 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0
+                    __uptime
+                    1234.56 4000.00
+                    __end
+                    __media
+                    package=com.liskovsoft.smarttubetv active=true state=PlaybackState {state=3}
+                    __volume
+                    volume is 8 in range [0..15]
+                    """.trimIndent()
+                )
+                "for entry in" in cmd -> TerminalResult(0, "d\u0000Download\u0000f\u0000movie.mp4\u0000")
+                else -> TerminalResult(0, "")
+            }
+        }
+        try {
+            // 1. installedAndRunning executes in ONE batched command instead of 4
+            val (apps, running) = tv.installedAndRunning()
+            assertEquals(1, calls)
+            assertEquals(3, apps.size)
+            assertTrue(apps.first { it.id == "com.android.tv.settings" }.system)
+            assertTrue(!apps.first { it.id == "com.vendor.bloat" }.enabled)
+            assertTrue("com.liskovsoft.smarttubetv" in running)
+
+            // 2. Subsequent installed() hits 15s TTL cache with 0 extra ADB calls
+            val cached = tv.installed()
+            assertEquals(1, calls)
+            assertEquals(3, cached.size)
+
+            // 3. Cache invalidation forces fresh read
+            tv.invalidatePackageCache()
+            assertEquals(null, tv.cachedInstalledPackages())
+
+            // 4. entries() verifies path and lists files in ONE single round-trip
+            val beforeEntries = calls
+            val files = tv.entries("/sdcard")
+            assertEquals(beforeEntries + 1, calls)
+            assertEquals(listOf("Download", "movie.mp4"), files.map { it.name })
+
+            // 5. detailsAndNowPlaying() fetches telemetry + media state in ONE single round-trip
+            val beforeDash = calls
+            val (details, media) = tv.detailsAndNowPlaying()
+            assertEquals(beforeDash + 1, calls)
+            assertEquals(25, details.diskUsage)
+            assertEquals(8, media.volumeCurrent)
+            assertEquals(15, media.volumeMax)
+        } finally {
+            tv.close()
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

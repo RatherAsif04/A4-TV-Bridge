@@ -404,7 +404,10 @@ private fun BridgeActivity.fileOptions(current: String, item: RemoteFile) {
 }
 
 internal fun BridgeActivity.apps() {
-    enablePullToRefresh { refresh() }
+    enablePullToRefresh {
+        connection?.invalidatePackageCache()
+        refresh()
+    }
     pageHeader("Apps", "Tap an app to inspect, disable, export APK, or pin to Remote")
 
     // Quick-access A4 pill strip (full-width balanced row; pull down anywhere to refresh)
@@ -529,7 +532,7 @@ internal fun BridgeActivity.apps() {
     var showAllEntries = false
     var selectionMode = false
     val selectedPackageIds = LinkedHashSet<String>()
-    var installedApps = emptyList<InstalledPackage>()
+    var installedApps = connection?.cachedInstalledPackages().orEmpty()
     var running = emptySet<String>()
 
     fun styleBatchUninstallButton(count: Int) {
@@ -834,12 +837,16 @@ internal fun BridgeActivity.apps() {
     content.addView(list)
     val owner = content
     display()
+    val pendingSearchRender = Runnable { if (content === owner) display() }
     query.addTextChangedListener(object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { display() }
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+            query.removeCallbacks(pendingSearchRender)
+            query.postDelayed(pendingSearchRender, 90L)
+        }
         override fun afterTextChanged(s: Editable?) = Unit
     })
-    tvTask({ installed() to runningPackages() }) { (all, current) ->
+    tvTask({ installedAndRunning() }) { (all, current) ->
         if (content !== owner) return@tvTask
         installedApps = all
         running = current

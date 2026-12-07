@@ -55,7 +55,13 @@ internal object TvAppIconLoader {
     @Volatile private var cachedTvKey: String? = null
     @Volatile private var cachedApkPaths: Map<String, String> = emptyMap()
 
-    fun getCachedOrLocal(context: Context, packageName: String): Bitmap? {
+    /**
+     * Pure O(1) in-memory lookup — zero disk I/O or PackageManager Binder IPC on the UI thread.
+     */
+    fun getCachedOrLocal(context: Context, packageName: String): Bitmap? =
+        memoryCache.get(packageName)
+
+    private fun loadDiskOrLocalIcon(context: Context, packageName: String): Bitmap? {
         memoryCache.get(packageName)?.let { return it }
 
         val diskFile = diskCacheFile(context, packageName)
@@ -67,7 +73,7 @@ internal object TvAppIconLoader {
             }
         }
 
-        // Fast-path: if the same package is also installed on this phone, use its real icon immediately.
+        // Fast-path: if the same package is also installed on this phone, use its real icon off-thread.
         val localIcon = runCatching {
             val drawable = context.packageManager.getApplicationIcon(packageName)
             drawableToBitmap(drawable, ICON_MAX_PX)
@@ -85,10 +91,12 @@ internal object TvAppIconLoader {
         targetView: android.view.View,
         onLoaded: (Bitmap) -> Unit
     ) {
-        val tv = activity.connection ?: return
-        val tvKey = "${tv.serial}@${tv.address}"
-        val cacheKey = "$tvKey|$packageName"
-        if (cacheKey in failedSession) return
+        val tv = activity.connection
+        val tvKey = tv?.let { "${it.serial}@${it.address}" }
+        val cacheKey = tvKey?.let { "$it|$packageName" }
+        if (cacheKey != null && cacheKey in failedSession && memoryCache.get(packageName) == null) {
+            // Still allow fast disk/local hit even if remote extraction failed earlier
+        }
 
         val shouldLaunch: Boolean
         synchronized(waitersLock) {
@@ -101,8 +109,26 @@ internal object TvAppIconLoader {
         val appContext = activity.applicationContext
         loaderScope.launch {
             try {
-                // Skip if every requesting view has already scrolled away / detached.
                 if (!hasActiveWaiter(packageName)) return@launch
+
+                // 1. Check disk cache & local phone PackageManager off-thread without touching ADB
+                val localOrDisk = loadDiskOrLocalIcon(appContext, packageName)
+                if (localOrDisk != null) {
+                    val callbacks = takeWaiters(packageName)
+                    withContext(Dispatchers.Main) {
+                        for ((ref, cb) in callbacks) {
+                            val v = ref.get()
+                            if (v != null && v.isAttachedToWindow) cb(localOrDisk)
+                        }
+                    }
+                    return@launch
+                }
+
+                // 2. Fall back to remote TV APK icon extraction if connected and not previously failed
+                if (tv == null || tvKey == null || cacheKey == null || cacheKey in failedSession) {
+                    takeWaiters(packageName)
+                    return@launch
+                }
 
                 val bitmap = adbMutex.withLock {
                     if (!hasActiveWaiter(packageName)) return@withLock null
@@ -125,7 +151,7 @@ internal object TvAppIconLoader {
                     takeWaiters(packageName)
                 }
             } catch (_: Exception) {
-                failedSession += cacheKey
+                if (cacheKey != null) failedSession += cacheKey
                 takeWaiters(packageName)
             } finally {
                 inFlight.remove(packageName)

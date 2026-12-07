@@ -9,6 +9,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import okio.Path.Companion.toOkioPath
 
 internal data class TvAddress(val host: String, val port: Int) {
@@ -80,12 +82,12 @@ private class PersistentShellChannel(
     private val adb: Kadb,
     private val stream: AdbStream
 ) : AutoCloseable {
-    private val lock = Any()
+    private val lock = ReentrantLock()
     @Volatile private var closed = false
     private var seq = 0
 
     fun ping(): Long {
-        synchronized(lock) {
+        lock.withLock {
             if (closed) throw IOException("Persistent shell closed.")
             val token = "__a4p_${++seq}__"
             val startedNs = System.nanoTime()
@@ -104,7 +106,7 @@ private class PersistentShellChannel(
     }
 
     fun runInput(cmd: String) {
-        synchronized(lock) {
+        lock.withLock {
             if (closed) throw IOException("Persistent shell closed.")
             val token = "__a4i_${++seq}__"
             val sink = stream.sink
@@ -121,6 +123,38 @@ private class PersistentShellChannel(
                     return
                 }
             }
+        }
+    }
+
+    /**
+     * Executes an arbitrary shell command over the already-open persistent `exec:sh` stream
+     * without paying ADB OPEN/OKAY/CLSE or adbd fork overhead. Returns null immediately if this
+     * channel is currently busy so the caller can use another pool slot or multiplexed fallback.
+     */
+    fun tryRunCommand(cmd: String): TerminalResult? {
+        if (!lock.tryLock()) return null
+        try {
+            if (closed) throw IOException("Persistent shell closed.")
+            val token = "__a4c_${++seq}_${UUID.randomUUID().toString().take(8)}__"
+            val sink = stream.sink
+            sink.writeUtf8("(\n$cmd\n) 2>&1\n__a4_ec=\$?\nprintf '\\n%s:%d\\n' '$token' \"\$__a4_ec\"\n")
+            sink.flush()
+            val source = stream.source
+            val out = StringBuilder()
+            var firstLine = true
+            while (true) {
+                val rawLine = source.readUtf8Line()
+                    ?: throw IOException("Persistent shell EOF during command.")
+                if (rawLine.startsWith("$token:")) {
+                    val code = rawLine.substringAfter(':').trim().toIntOrNull() ?: 0
+                    return TerminalResult(code, out.toString().trimEnd('\r', '\n'))
+                }
+                if (!firstLine) out.append('\n')
+                out.append(rawLine)
+                firstLine = false
+            }
+        } finally {
+            lock.unlock()
         }
     }
 
@@ -156,6 +190,8 @@ internal class TvConnection private constructor(
     private val transferLock = Any()
     private val pingLock = Any()
     private val inputLock = Any()
+    private val cmdPoolLock = Any()
+    private val cmdChannels = arrayOfNulls<PersistentShellChannel>(2)
     @Volatile
     private var pingChannel: PersistentShellChannel? = null
     @Volatile
@@ -167,6 +203,17 @@ internal class TvConnection private constructor(
         private set
     @Volatile
     private var closedByUser: Boolean = false
+    @Volatile
+    private var cachedInstalled: List<InstalledPackage>? = null
+    @Volatile
+    private var cachedInstalledAtMs: Long = 0L
+
+    internal fun invalidatePackageCache() {
+        cachedInstalled = null
+        cachedInstalledAtMs = 0L
+    }
+
+    internal fun cachedInstalledPackages(): List<InstalledPackage>? = cachedInstalled
 
     private fun closePersistentChannels() {
         val oldPing = pingChannel
@@ -175,6 +222,13 @@ internal class TvConnection private constructor(
         val oldInput = inputChannel
         inputChannel = null
         runCatching { oldInput?.close() }
+        synchronized(cmdPoolLock) {
+            for (i in cmdChannels.indices) {
+                val old = cmdChannels[i]
+                cmdChannels[i] = null
+                runCatching { old?.close() }
+            }
+        }
     }
 
     private fun activeClient(): Kadb {
@@ -265,14 +319,88 @@ internal class TvConnection private constructor(
     internal fun warmUpFastChannels() {
         if (closedByUser || shellOverride != null) return
         runCatching {
+            val adb = activeClient()
             synchronized(inputLock) {
-                val adb = activeClient()
                 if (inputChannel?.matches(adb) != true) {
                     inputChannel?.close()
                     inputChannel = openPersistentShell(adb)
                 }
             }
+            synchronized(cmdPoolLock) {
+                if (cmdChannels[0]?.matches(adb) != true) {
+                    cmdChannels[0]?.close()
+                    cmdChannels[0] = openPersistentShell(adb)
+                }
+            }
         }
+    }
+
+    private fun shouldBypassCommandPool(line: String): Boolean {
+        val trimmed = line.trim()
+        return trimmed.contains("screenrecord") || trimmed.startsWith("reboot") || trimmed.contains("logcat -f")
+    }
+
+    private fun executeCommandFast(adb: Kadb, line: String): TerminalResult {
+        if (execShellUnsupported || closedByUser || shouldBypassCommandPool(line)) {
+            return executeShellOnce(adb, line)
+        }
+        // Try existing warm command shell slots without blocking
+        for (slot in cmdChannels.indices) {
+            val existing = synchronized(cmdPoolLock) { cmdChannels[slot]?.takeIf { it.matches(adb) } }
+            if (existing != null) {
+                try {
+                    val result = existing.tryRunCommand(line)
+                    if (result != null) {
+                        lastActivityMs = System.currentTimeMillis()
+                        return result
+                    }
+                } catch (error: Exception) {
+                    synchronized(cmdPoolLock) {
+                        if (cmdChannels[slot] === existing) cmdChannels[slot] = null
+                    }
+                    runCatching { existing.close() }
+                    if (isConnectionLostError(error)) throw error
+                    return executeShellOnce(adb, line)
+                }
+            }
+        }
+        // Open a warm slot if one is empty
+        var createdSlot = -1
+        var createdChannel: PersistentShellChannel? = null
+        synchronized(cmdPoolLock) {
+            for (slot in cmdChannels.indices) {
+                if (cmdChannels[slot]?.matches(adb) != true) {
+                    cmdChannels[slot]?.close()
+                    cmdChannels[slot] = null
+                    createdSlot = slot
+                    break
+                }
+            }
+        }
+        if (createdSlot >= 0) {
+            createdChannel = openPersistentShell(adb)
+            if (createdChannel != null) {
+                synchronized(cmdPoolLock) {
+                    cmdChannels[createdSlot] = createdChannel
+                }
+                try {
+                    val result = createdChannel.tryRunCommand(line)
+                    if (result != null) {
+                        lastActivityMs = System.currentTimeMillis()
+                        return result
+                    }
+                } catch (error: Exception) {
+                    synchronized(cmdPoolLock) {
+                        if (cmdChannels[createdSlot] === createdChannel) cmdChannels[createdSlot] = null
+                    }
+                    runCatching { createdChannel.close() }
+                    if (isConnectionLostError(error)) throw error
+                    return executeShellOnce(adb, line)
+                }
+            }
+        }
+        // Both persistent slots are busy simultaneously — run multiplexed directly with zero wait
+        return executeShellOnce(adb, line)
     }
 
     internal fun keepAlivePing(): Long {
@@ -392,12 +520,12 @@ internal class TvConnection private constructor(
         }
         val adb = activeClient()
         return try {
-            executeShellOnce(adb, line)
+            executeCommandFast(adb, line)
         } catch (error: Exception) {
             if (!closedByUser && isConnectionLostError(error) &&
                 synchronized(transportLock) { reconnectSocketLocked() }
             ) {
-                executeShellOnce(activeClient(), line)
+                executeCommandFast(activeClient(), line)
             } else {
                 throw error
             }
@@ -422,8 +550,14 @@ internal class TvConnection private constructor(
     }
 
     fun entries(folder: String): List<RemoteFile> {
+        val path = TvPath.folder(folder)
+        val quoted = shellText(path)
         val discovered = checked("""
-            cd ${shellText(verifiedFolder(folder))} || exit 1
+            resolve() { realpath "${'$'}1" 2>/dev/null || readlink -f "${'$'}1" 2>/dev/null || (cd "${'$'}1" 2>/dev/null && pwd -P); }
+            base=${'$'}(resolve /sdcard) && target=${'$'}(resolve $quoted) &&
+            test -n "${'$'}base" && test -d "${'$'}target" &&
+            case "${'$'}target/" in "${'$'}base/"*) true;; *) exit 1;; esac
+            cd "${'$'}target" || exit 1
             for entry in * .[!.]* ..?*; do
                 if [ -L "${'$'}entry" ]; then kind=l
                 elif [ -d "${'$'}entry" ]; then kind=d
@@ -514,10 +648,85 @@ internal class TvConnection private constructor(
         .lineSequence().mapNotNull { it.trim().takeIf { text -> text.startsWith("package:") }?.substringAfter(':') }
         .toSet()
 
-    fun installed(): List<InstalledPackage> {
-        val system = packages("-s")
-        val disabled = packages("-d")
-        return packages().sorted().map { InstalledPackage(it, it in system, it !in disabled) }
+    private fun parseInstalledSections(raw: String): Pair<List<InstalledPackage>, Set<String>> {
+        val system = HashSet<String>()
+        val disabled = HashSet<String>()
+        val all = HashSet<String>()
+        val running = HashSet<String>()
+        var section = ""
+        for (line in raw.lineSequence()) {
+            val trimmed = line.trim()
+            when (trimmed) {
+                "__sys", "__dis", "__all", "__ps" -> {
+                    section = trimmed
+                    continue
+                }
+            }
+            if (trimmed.isEmpty()) continue
+            when (section) {
+                "__sys" -> if (trimmed.startsWith("package:")) system += trimmed.substringAfter(':')
+                "__dis" -> if (trimmed.startsWith("package:")) disabled += trimmed.substringAfter(':')
+                "__all" -> if (trimmed.startsWith("package:")) all += trimmed.substringAfter(':')
+                "__ps" -> {
+                    val proc = trimmed.split(Regex("\\s+")).lastOrNull()?.substringBefore(':')
+                    if (proc != null && '.' in proc) running += proc
+                }
+            }
+        }
+        val list = all.sorted().map { InstalledPackage(it, it in system, it !in disabled) }
+        return list to running
+    }
+
+    fun installed(forceRefresh: Boolean = false): List<InstalledPackage> {
+        val now = System.currentTimeMillis()
+        val existing = cachedInstalled
+        if (!forceRefresh && existing != null && (now - cachedInstalledAtMs) < PACKAGE_CACHE_TTL_MS) {
+            return existing
+        }
+        val raw = command("""
+            echo __sys
+            pm list packages --user 0 -s 2>/dev/null || true
+            echo __dis
+            pm list packages --user 0 -d 2>/dev/null || true
+            echo __all
+            pm list packages --user 0 2>/dev/null || true
+        """.trimIndent()).text
+        val parsed = parseInstalledSections(raw).first
+        val resolved = if (parsed.isNotEmpty() || shellOverride == null) {
+            parsed
+        } else {
+            val system = packages("-s")
+            val disabled = packages("-d")
+            packages().sorted().map { InstalledPackage(it, it in system, it !in disabled) }
+        }
+        cachedInstalled = resolved
+        cachedInstalledAtMs = System.currentTimeMillis()
+        return resolved
+    }
+
+    fun installedAndRunning(forceRefresh: Boolean = false): Pair<List<InstalledPackage>, Set<String>> {
+        val now = System.currentTimeMillis()
+        val existing = cachedInstalled
+        if (!forceRefresh && existing != null && (now - cachedInstalledAtMs) < PACKAGE_CACHE_TTL_MS) {
+            return existing to runningPackages()
+        }
+        val raw = command("""
+            echo __sys
+            pm list packages --user 0 -s 2>/dev/null || true
+            echo __dis
+            pm list packages --user 0 -d 2>/dev/null || true
+            echo __all
+            pm list packages --user 0 2>/dev/null || true
+            echo __ps
+            ps -A -o NAME 2>/dev/null || ps -A 2>/dev/null || ps
+        """.trimIndent()).text
+        val (parsedApps, parsedRunning) = parseInstalledSections(raw)
+        if (parsedApps.isNotEmpty() || shellOverride == null) {
+            cachedInstalled = parsedApps
+            cachedInstalledAtMs = System.currentTimeMillis()
+            return parsedApps to parsedRunning
+        }
+        return installed(forceRefresh) to runningPackages()
     }
 
     fun runningPackages(): Set<String> {
@@ -529,6 +738,7 @@ internal class TvConnection private constructor(
 
     fun reinstallSystemApp(id: String) {
         val result = checked("cmd package install-existing --user 0 ${packageId(id)}")
+        invalidatePackageCache()
         check(id in packages()) { result.ifBlank { "The TV could not restore this system app." } }
     }
 
@@ -539,6 +749,7 @@ internal class TvConnection private constructor(
             if (apks.size == 1) adb.install(apks.single(), "-r")
             else adb.installMultiple(apks, "-r")
         }
+        invalidatePackageCache()
     }
 
     fun exportPackage(name: String, write: (String, (File) -> Unit) -> Unit) {
@@ -596,7 +807,7 @@ internal class TvConnection private constructor(
     private fun readExecBytes(shellCommand: String, limit: Int): ByteArray {
         fun readOnce(adb: Kadb): ByteArray = adb.open("exec:$shellCommand").use { stream ->
             val output = ByteArrayOutputStream(minOf(limit, 65_536))
-            val buffer = ByteArray(8192)
+            val buffer = ByteArray(32_768)
             while (true) {
                 val count = stream.source.read(buffer)
                 if (count < 0) break
@@ -623,12 +834,29 @@ internal class TvConnection private constructor(
 
     fun openApp(name: String) {
         val id = packageId(name)
-        val target = listOf("android.intent.category.LEANBACK_LAUNCHER", "android.intent.category.LAUNCHER")
-            .firstNotNullOfOrNull { category ->
-                command("cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c $category $id")
-                    .text.lineSequence().lastOrNull { it.startsWith("$id/") }
-            } ?: throw IOException("This package has no launchable activity on the TV.")
-        checked("am start --user 0 -n ${shellText(target)}")
+        if (shellOverride != null) {
+            val target = listOf("android.intent.category.LEANBACK_LAUNCHER", "android.intent.category.LAUNCHER")
+                .firstNotNullOfOrNull { category ->
+                    command("cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c $category $id")
+                        .text.lineSequence().lastOrNull { it.startsWith("$id/") }
+                } ?: throw IOException("This package has no launchable activity on the TV.")
+            checked("am start --user 0 -n ${shellText(target)}")
+            return
+        }
+        val res = command("""
+            t=${'$'}(cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER $id 2>/dev/null | grep "^$id/" | tail -n 1)
+            if [ -z "${'$'}t" ]; then
+              t=${'$'}(cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $id 2>/dev/null | grep "^$id/" | tail -n 1)
+            fi
+            if [ -z "${'$'}t" ]; then echo "__NO_ACTIVITY__"; exit 1; fi
+            am start --user 0 -n "${'$'}t"
+        """.trimIndent())
+        if (res.status != 0) {
+            if ("__NO_ACTIVITY__" in res.text) {
+                throw IOException("This package has no launchable activity on the TV.")
+            }
+            throw IOException(res.text.ifEmpty { "The TV rejected this operation." })
+        }
     }
 
     fun cleanupProtection(): CleanupProtection {
@@ -705,21 +933,50 @@ internal class TvConnection private constructor(
         checked("am force-stop --user 0 ${packageId(name)}")
     }
 
-    fun readAnimationScales(): List<String> = listOf(
-        "window_animation_scale",
-        "transition_animation_scale",
-        "animator_duration_scale"
-    ).map { key ->
-        command("settings get global $key 2>/dev/null || true").text.trim().takeUnless { it == "null" || it.isBlank() } ?: "1.0"
+    fun readAnimationScales(): List<String> {
+        if (shellOverride != null) {
+            return listOf(
+                "window_animation_scale",
+                "transition_animation_scale",
+                "animator_duration_scale"
+            ).map { key ->
+                command("settings get global $key 2>/dev/null || true").text.trim().takeUnless { it == "null" || it.isBlank() } ?: "1.0"
+            }
+        }
+        val raw = command(
+            "echo __w; settings get global window_animation_scale 2>/dev/null || true; " +
+                "echo __t; settings get global transition_animation_scale 2>/dev/null || true; " +
+                "echo __a; settings get global animator_duration_scale 2>/dev/null || true"
+        ).text
+        val sections = mutableMapOf<String, String>()
+        var current = ""
+        for (line in raw.lineSequence()) {
+            val trimmed = line.trim()
+            when (trimmed) {
+                "__w", "__t", "__a" -> current = trimmed
+                else -> if (current.isNotEmpty() && trimmed.isNotEmpty() && current !in sections) {
+                    sections[current] = trimmed
+                }
+            }
+        }
+        return listOf("__w", "__t", "__a").map { key ->
+            sections[key]?.takeUnless { it == "null" || it.isBlank() } ?: "1.0"
+        }
     }
 
     fun writeAnimationScales(scales: List<String>) {
         require(scales.size == 3)
         val keys = listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
         val valid = Regex("""^-?\d+(\.\d+)?$""")
-        keys.zip(scales).forEach { (key, value) ->
-            require(valid.matches(value.trim())) { "Invalid animation scale." }
-            checked("settings put global $key ${shellText(value.trim())}")
+        val cmds = keys.zip(scales).map { (key, value) ->
+            val clean = value.trim()
+            require(valid.matches(clean)) { "Invalid animation scale." }
+            "settings put global $key ${shellText(clean)}"
+        }
+        if (shellOverride != null) {
+            cmds.forEach { checked(it) }
+        } else {
+            checked(cmds.joinToString(" && "))
         }
     }
 
@@ -750,6 +1007,7 @@ internal class TvConnection private constructor(
 
     fun togglePackage(name: String, enabled: Boolean) {
         checked("pm ${if (enabled) "enable" else "disable-user"} --user 0 ${packageId(name)}")
+        invalidatePackageCache()
         check((name !in packages("-d")) == enabled) { "Android did not apply the requested package state." }
     }
 
@@ -793,8 +1051,8 @@ internal class TvConnection private constructor(
 
     fun screenshot(): ByteArray {
         fun captureOnce(adb: Kadb): ByteArray = adb.open("exec:screencap -p").use { stream ->
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
+            val output = ByteArrayOutputStream(262_144)
+            val buffer = ByteArray(65_536)
             while (true) {
                 val count = stream.source.read(buffer)
                 if (count < 0) break
@@ -888,6 +1146,31 @@ internal class TvConnection private constructor(
         echo __end
     """.trimIndent()).let(DeviceReading::parse)
 
+    fun detailsAndNowPlaying(): Pair<DeviceReading, TvNowPlayingState> {
+        val raw = checked("""
+            echo __cpu
+            grep '^cpu' /proc/stat
+            echo __memory
+            cat /proc/meminfo
+            echo __disk
+            df -Pk /data 2>/dev/null || df -k /data
+            echo __network
+            cat /proc/net/dev 2>/dev/null
+            echo __uptime
+            cat /proc/uptime
+            echo __end
+            echo __media
+            dumpsys media_session 2>/dev/null | grep -E 'ownerPid=|package=|active=|state=PlaybackState|metadata:' | head -n 60 || true
+            echo __volume
+            cmd media_session volume --stream 3 --get 2>/dev/null || true
+            dumpsys audio 2>/dev/null | grep -A 7 'STREAM_MUSIC:' | head -n 10 || true
+        """.trimIndent())
+        val mediaIdx = raw.indexOf("\n__media")
+        val detailsPart = if (mediaIdx >= 0) raw.substring(0, mediaIdx) else raw
+        val mediaPart = if (mediaIdx >= 0) raw.substring(mediaIdx + 1) else ""
+        return DeviceReading.parse(detailsPart) to parseNowPlayingAndVolume(mediaPart)
+    }
+
     fun processMemory(): MemoryBreakdown {
         val pss = parseProcessMemory(command("dumpsys meminfo").text)
         if (pss.isNotEmpty()) return MemoryBreakdown("PSS", pss)
@@ -946,8 +1229,30 @@ internal class TvConnection private constructor(
         return parseNetstatsUidTraffic(netstats, uidMap)
     }
 
-    fun readDns() = listOf("private_dns_mode", "private_dns_specifier").map {
-        checked("settings get global $it").takeUnless { value -> value == "null" }.orEmpty()
+    fun readDns(): List<String> {
+        if (shellOverride != null) {
+            return listOf("private_dns_mode", "private_dns_specifier").map {
+                checked("settings get global $it").takeUnless { value -> value == "null" }.orEmpty()
+            }
+        }
+        val raw = checked(
+            "echo __mode; settings get global private_dns_mode 2>/dev/null || true; " +
+                "echo __spec; settings get global private_dns_specifier 2>/dev/null || true"
+        )
+        var mode = ""
+        var spec = ""
+        var current = ""
+        for (line in raw.lineSequence()) {
+            val trimmed = line.trim()
+            when (trimmed) {
+                "__mode", "__spec" -> current = trimmed
+                else -> if (trimmed.isNotEmpty() && trimmed != "null") {
+                    if (current == "__mode" && mode.isEmpty()) mode = trimmed
+                    else if (current == "__spec" && spec.isEmpty()) spec = trimmed
+                }
+            }
+        }
+        return listOf(mode, spec)
     }
 
     fun writeDns(values: List<String>) {
@@ -1131,10 +1436,7 @@ internal class TvConnection private constructor(
 
     fun setMediaVolumeIndex(index: Int) {
         val safe = index.coerceIn(0, 100)
-        val res = command("cmd media_session volume --stream 3 --set $safe 2>&1")
-        if (res.status != 0 || res.text.contains("Error", ignoreCase = true)) {
-            command("media volume --stream 3 --set $safe 2>/dev/null || true")
-        }
+        command("cmd media_session volume --stream 3 --set $safe 2>/dev/null || media volume --stream 3 --set $safe 2>/dev/null || true")
     }
 
     fun readHdmiInputs(): List<TvHdmiInput> {
@@ -1575,6 +1877,7 @@ internal class TvConnection private constructor(
     }
 
     companion object {
+        private const val PACKAGE_CACHE_TTL_MS = 15_000L
         private var identityReady = false
 
         internal fun createForTest(

@@ -346,9 +346,14 @@ class BridgeActivity : Activity() {
             var firstTick = true
             while (connection === tv) {
                 delay(if (firstTick) 1_200L else 12_000L)
+                val isFirst = firstTick
                 firstTick = false
                 if (connection !== tv) break
                 if (reconnectJob?.isActive == true) continue
+                if (!isFirst && (System.currentTimeMillis() - tv.lastActivityMs) < 8_000L) {
+                    consecutiveFailures = 0
+                    continue
+                }
 
                 // Runs over the dedicated warm persistent ADB shell channel without blocking
                 // or waiting on background telemetry or screen capture commands.

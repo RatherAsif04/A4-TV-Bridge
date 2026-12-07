@@ -125,18 +125,16 @@ internal fun BridgeActivity.appBadge(packageName: String): FrameLayout {
     }
     container.addView(monogram, FrameLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.MATCH))
 
-    if (connection != null) {
-        container.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            private var requested = false
-            override fun onViewAttachedToWindow(v: View) {
-                if (requested) return
-                requested = true
-                TvAppIconLoader.requestFromTv(this@appBadge, packageName, v) { loaded ->
-                    applyBitmap(loaded, animate = true)
-                }
+    container.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        private var requested = false
+        override fun onViewAttachedToWindow(v: View) {
+            if (requested) return
+            requested = true
+            TvAppIconLoader.requestFromTv(this@appBadge, packageName, v) { loaded ->
+                applyBitmap(loaded, animate = true)
             }
-            override fun onViewDetachedFromWindow(v: View) = Unit
-        })
-    }
+        }
+        override fun onViewDetachedFromWindow(v: View) = Unit
+    })
     return container
 }
