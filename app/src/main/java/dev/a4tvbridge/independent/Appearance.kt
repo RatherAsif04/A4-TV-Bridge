@@ -29,23 +29,23 @@ internal enum class Appearance(val label: String, val summary: String) {
 }
 
 internal enum class AppMode(val label: String, val badge: String, val summary: String) {
-    ADVANCED(
-        "Advanced",
-        "Full Suite",
-        "All 60+ TV tools, live telemetry metrics, ADB Shell terminal & specialized toolboxes."
-    ),
     LITE(
         "Lite",
         "Essential",
         "Clean, fast layout with Remote, Apps, Files, Clean Up TV, Free Space & Ad-Block."
+    ),
+    ADVANCED(
+        "Advanced",
+        "Full Suite",
+        "All 60+ TV tools, live telemetry metrics, ADB Shell terminal & specialized toolboxes."
     );
 
     companion object {
         const val PREF_KEY = "app_mode"
 
         fun read(value: String?): AppMode = when (value?.uppercase(java.util.Locale.ROOT)) {
-            "LITE", "SIMPLE", "BASIC" -> LITE
-            else -> ADVANCED
+            "ADVANCED", "FULL", "PRO" -> ADVANCED
+            else -> LITE
         }
     }
 }
@@ -134,7 +134,7 @@ internal fun Context.inspectPhoneAppBackupJson(rawJson: String): PhoneAppBackupS
         ?: throw IllegalArgumentException("Backup file is missing settings data.")
 
     var totalKeys = 0
-    var appMode = AppMode.ADVANCED.label
+    var appMode = AppMode.LITE.label
     var themeMode = "System Default"
     var dynamicColor = false
     var savedTvCount = 0
