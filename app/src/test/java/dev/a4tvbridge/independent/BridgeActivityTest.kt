@@ -884,17 +884,18 @@ class BridgeActivityTest {
                 val advRemoteViews = flatten(app.window.decorView).toList()
                 assertTrue(advRemoteViews.any { it.contentDescription == "Open Air Mouse & Virtual Touchpad" })
 
-                // Dedicated Air Mouse sheet omits the redundant Touchpad & Scroll mode switcher
+                // Air Mouse switches inline inside Remote Control (like D-Pad & Touchpad, NOT a pop-up dialog)
+                org.robolectric.shadows.ShadowDialog.reset()
                 app.showAirMouseSheet()
-                val airDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
-                assertNotNull(airDialog)
-                val airTexts = flatten(airDialog.window!!.decorView)
-                    .filterIsInstance<TextView>()
-                    .map { it.text.toString() }
-                    .toList()
-                assertTrue(airTexts.any { it == "Air Mouse" })
-                assertTrue(airTexts.none { it == "Touchpad & Scroll" })
-                airDialog.dismiss()
+                org.junit.Assert.assertNull(org.robolectric.shadows.ShadowDialog.getLatestDialog())
+                val inlineAirViews = flatten(app.window.decorView).toList()
+                val airSurface = inlineAirViews.firstOrNull {
+                    it.contentDescription?.toString()?.contains("Air Mouse laser surface") == true
+                }
+                assertNotNull(airSurface)
+                assertEquals(android.view.View.VISIBLE, airSurface!!.visibility)
+                val airBtn = inlineAirViews.first { it.contentDescription == "Open Air Mouse & Virtual Touchpad" }
+                assertTrue(airBtn.isSelected)
 
                 // In-app Release Highlights sheet opens cleanly for Stable 1.4.7.2
                 app.openReleaseHighlights()
@@ -902,6 +903,33 @@ class BridgeActivityTest {
                 app.replaceConnection(null)
                 fakeTv.close()
             }
+        }
+    }
+
+    @Test fun openTvBluetoothSettingsValidatesAmStartOutputAndFallsBackCleanly() {
+        assertTrue(isAmStartSuccessful("Starting: Intent { act=android.settings.BLUETOOTH_SETTINGS }"))
+        assertTrue(!isAmStartSuccessful("Error: Activity not started, unable to resolve Intent { act=foo }"))
+        assertTrue(!isAmStartSuccessful("Error type 3\nError: Activity class {com.android.tv.settings/.accessories.AddAccessoryActivity} does not exist."))
+        assertTrue(!isAmStartSuccessful("java.lang.SecurityException: Permission Denial: starting Intent"))
+
+        val executed = mutableListOf<String>()
+        val mockTv = TvConnection.createForTest { cmd ->
+            executed += cmd
+            when {
+                cmd.contains("BLUETOOTH_SETTINGS") -> TerminalResult(0, "Error: Activity not started, unable to resolve Intent")
+                cmd.contains("AddAccessoryActivity") -> TerminalResult(0, "Starting: Intent { cmp=com.android.tv.settings/.accessories.AddAccessoryActivity }")
+                else -> TerminalResult(0, "")
+            }
+        }
+        try {
+            assertTrue(mockTv.ensureBluetoothEnabledAndOpenPairing(openAccessoryScreen = true))
+            assertTrue(executed.any { it.contains("svc bluetooth enable") })
+            assertTrue(executed.any { it.contains("BLUETOOTH_SETTINGS") })
+            assertTrue(executed.any { it.contains("AddAccessoryActivity") })
+            // Stopped immediately once AddAccessoryActivity succeeded
+            assertTrue(executed.none { it.contains("AccessoriesActivity") })
+        } finally {
+            mockTv.close()
         }
     }
 

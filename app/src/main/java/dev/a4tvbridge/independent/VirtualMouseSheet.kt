@@ -384,8 +384,623 @@ internal class VirtualTrackpadView(
     }
 }
 
+internal enum class RemoteStageMode {
+    DPAD,
+    TOUCHPAD,
+    AIR_MOUSE
+}
+
+internal class InlineAirMouseStage(
+    val view: LinearLayout,
+    private val onSetActive: (Boolean) -> Unit,
+    private val onTeardown: () -> Unit
+) {
+    var active: Boolean = false
+        private set
+
+    fun setActive(enabled: Boolean) {
+        active = enabled
+        view.visibility = if (enabled) View.VISIBLE else View.GONE
+        onSetActive(enabled)
+    }
+
+    fun teardown() {
+        active = false
+        onTeardown()
+    }
+}
+
+/**
+ * Opens Air Mouse directly inline inside the Remote Control screen (like D-Pad & Touchpad),
+ * rather than as a modal pop-up sheet.
+ */
 internal fun BridgeActivity.showAirMouseSheet() {
-    showVirtualMouseSheet(initialAirMouse = true, airMouseOnly = true)
+    if (connection == null) return
+    if (isOnPanel(Panel.REMOTE) && activeSwitchToAirMouse != null) {
+        activeSwitchToAirMouse?.invoke()
+    } else {
+        pendingRemoteStartMode = RemoteStageMode.AIR_MOUSE
+        show(Panel.REMOTE)
+    }
+}
+
+/**
+ * Builds the inline Air Mouse (Gyroscope + BT HID / UHID USB cursor) stage embedded directly
+ * inside the Remote Control screen when the user selects the Air Mouse tab.
+ */
+internal fun BridgeActivity.createInlineAirMouseStage(tv: TvConnection): InlineAirMouseStage {
+    val root = column().apply {
+        visibility = View.GONE
+    }
+
+    val sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    val gyroSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+        ?: sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE_UNCALIBRATED)
+    val gravitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+    val accelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+    val hasHardwareMotion = gyroSensor != null || accelSensor != null
+
+    var holdToMoveOnly = false
+    var resolutionLoaded = false
+
+    val uhidSessionRef = AtomicReference<TvUhidMouseSession?>(null)
+    val transportModeRef = AtomicReference(TvCursorTransportMode.CONNECTING)
+    val pendingDx = AtomicInteger(0)
+    val pendingDy = AtomicInteger(0)
+    val pendingWheel = AtomicInteger(0)
+    var dispatcherJob: Job? = null
+    var connectJob: Job? = null
+    val stageActive = AtomicBoolean(false)
+
+    // 1. Live Sensor & Hardware Cursor Status Row (Status + Always On/Hold Pad + Recenter)
+    val sensorStatusCard = row().apply {
+        background = card(if (dark) 0xFF17112B.toInt() else 0xFFF3E8FF.toInt(), 14, outlined = false).apply {
+            setStroke(px(1), purple)
+        }
+        setPadding(px(10), px(8), px(10), px(8))
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    val sensorDot = View(this).apply { background = rounded(orange, 8) }
+    val sensorStatusText = text("Attaching TV Cursor…", 12, ink, bold = true).apply {
+        isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
+    val clutchToggleBtn = text("Always On", 11, Color.WHITE, bold = true).apply {
+        background = card(purple, 9, outlined = false)
+        setPadding(px(8), px(5), px(8), px(5))
+        isClickable = true
+        isFocusable = true
+        contentDescription = "Toggle Always-On vs Hold-Pad-to-Move Air Mouse clutch"
+    }
+    val recenterBtn = text("Recenter", 11, accent, bold = true).apply {
+        background = interactiveBackground(card(surfaceElevated, 9, outlined = true), 9)
+        setPadding(px(8), px(5), px(8), px(5))
+        isClickable = true
+        isFocusable = true
+        contentDescription = "Recenter Air Mouse TV cursor"
+    }
+    sensorStatusCard.addView(sensorDot, LinearLayout.LayoutParams(px(8), px(8)).apply { marginEnd = px(7) })
+    sensorStatusCard.addView(sensorStatusText, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(6) })
+    sensorStatusCard.addView(clutchToggleBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
+    sensorStatusCard.addView(recenterBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+    root.addView(sensorStatusCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(6)
+    })
+
+    // 2. Sensitivity Strip
+    val sensRow = row().apply {
+        setPadding(px(4), px(4), px(4), px(4))
+        background = card(field, 14, outlined = true)
+    }
+    val presets = listOf("1.0× Fine" to 1.0f, "2.0× Normal" to 1.9f, "3.2× Fast" to 3.0f)
+    val sensButtons = mutableListOf<android.widget.Button>()
+
+    lateinit var trackpad: VirtualTrackpadView
+    fun syncSens(activeIdx: Int) {
+        sensButtons.forEachIndexed { i, btn ->
+            val active = i == activeIdx
+            btn.background = if (active) card(purple, 10, outlined = false) else null
+            btn.setTextColor(if (active) Color.WHITE else dim)
+        }
+    }
+
+    fun fireHapticTick() {
+        runCatching {
+            window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
+    fun runMouseActionOnIo(
+        btAction: (() -> Boolean)? = null,
+        uhidAction: (TvUhidMouseSession) -> Unit,
+        fallbackAction: () -> Unit
+    ) {
+        if (btAction != null &&
+            transportModeRef.get() == TvCursorTransportMode.BT_HID_CURSOR &&
+            BluetoothHidController.isReadyForFastInput(this)
+        ) {
+            scope.launch(Dispatchers.IO) {
+                val ok = runCatching { btAction() }.getOrDefault(false)
+                if (!ok) {
+                    val activeSession = uhidSessionRef.get()
+                    if (activeSession != null && !activeSession.isClosed) {
+                        transportModeRef.set(TvCursorTransportMode.UHID_USB_CURSOR)
+                        runCatching { uhidAction(activeSession) }
+                    } else {
+                        transportModeRef.set(TvCursorTransportMode.SOFTWARE_FALLBACK)
+                        withContext(Dispatchers.Main) {
+                            trackpad.hardwareCursorActive = false
+                            fallbackAction()
+                        }
+                    }
+                }
+            }
+            return
+        }
+        val activeSession = uhidSessionRef.get()
+        if (activeSession != null && !activeSession.isClosed) {
+            scope.launch(Dispatchers.IO) {
+                val ok = runCatching { uhidAction(activeSession) }.isSuccess
+                if (!ok) {
+                    runCatching { activeSession.close() }
+                    uhidSessionRef.compareAndSet(activeSession, null)
+                    transportModeRef.set(TvCursorTransportMode.SOFTWARE_FALLBACK)
+                    withContext(Dispatchers.Main) {
+                        trackpad.hardwareCursorActive = false
+                        fallbackAction()
+                    }
+                }
+            }
+        } else {
+            fallbackAction()
+        }
+    }
+
+    trackpad = VirtualTrackpadView(
+        activity = this,
+        onCursorMoved = { _ -> },
+        onPrimaryTap = { st ->
+            fireHapticTick()
+            runMouseActionOnIo(
+                btAction = { BluetoothHidController.sendMouseClick(1, 45L) },
+                uhidAction = { it.clickLeft(45L) },
+                fallbackAction = {
+                    sendInput { gesture(st.x, st.y, st.x, st.y, 60L) }
+                    report("Clicked TV at (${st.x}, ${st.y})", NoticeTone.INFO)
+                }
+            )
+        },
+        onLongPressTap = { st ->
+            fireHapticTick()
+            runMouseActionOnIo(
+                btAction = { BluetoothHidController.sendMouseClick(1, 650L) },
+                uhidAction = { it.clickLeft(650L) },
+                fallbackAction = {
+                    sendInput { gesture(st.x, st.y, st.x, st.y, 650L) }
+                    report("Long-pressed TV at (${st.x}, ${st.y})", NoticeTone.INFO)
+                }
+            )
+        },
+        onTwoFingerScroll = { startPt, endPt ->
+            sendInput { gesture(startPt.first, startPt.second, endPt.first, endPt.second, 240L) }
+            report("Scrolled TV page", NoticeTone.INFO)
+        },
+        onCursorDelta = { dx, dy ->
+            pendingDx.addAndGet(dx)
+            pendingDy.addAndGet(dy)
+        },
+        onWheelScroll = { wheelTicks ->
+            pendingWheel.addAndGet(wheelTicks)
+        }
+    ).apply {
+        airMouseActive = true
+        contentDescription = "Air Mouse laser surface — move phone in air to steer TV cursor, tap to click"
+    }
+
+    presets.forEachIndexed { idx, (label, mult) ->
+        val btn = textButton(label) {
+            trackpad.sensitivity = mult
+            syncSens(idx)
+        }.apply {
+            textSize = 11.5f
+            minHeight = px(32)
+            minimumHeight = px(32)
+        }
+        sensButtons.add(btn)
+        sensRow.addView(btn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+    }
+    syncSens(1)
+    trackpad.sensitivity = presets[1].second
+    root.addView(sensRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(6)
+    })
+
+    // 3. Air Mouse Laser Pad
+    root.addView(trackpad, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(6)
+    })
+
+    fun mouseActionButton(
+        label: String,
+        emphasis: Boolean = false,
+        action: () -> Unit
+    ): android.widget.Button = button(label, emphasis = emphasis, action = action).apply {
+        textSize = 12f
+        isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        minHeight = px(42)
+        minimumHeight = px(42)
+        setPadding(px(6), px(5), px(6), px(5))
+    }
+
+    // 4. Click & Scroll Actions
+    val clickHost = column()
+    adaptiveGrid(
+        parent = clickHost,
+        views = listOf(
+            mouseActionButton("Left Click", emphasis = true) {
+                val st = trackpad.state
+                fireHapticTick()
+                runMouseActionOnIo(
+                    btAction = { BluetoothHidController.sendMouseClick(1, 45L) },
+                    uhidAction = { it.clickLeft(45L) },
+                    fallbackAction = { sendInput { gesture(st.x, st.y, st.x, st.y, 60L) } }
+                )
+            },
+            mouseActionButton("Long Press") {
+                val st = trackpad.state
+                fireHapticTick()
+                runMouseActionOnIo(
+                    btAction = { BluetoothHidController.sendMouseClick(1, 650L) },
+                    uhidAction = { it.clickLeft(650L) },
+                    fallbackAction = { sendInput { gesture(st.x, st.y, st.x, st.y, 650L) } }
+                )
+            },
+            mouseActionButton("Right / Back") {
+                fireHapticTick()
+                runMouseActionOnIo(
+                    btAction = { BluetoothHidController.sendMouseClick(2, 45L) },
+                    uhidAction = { it.clickRight(45L) },
+                    fallbackAction = { sendKey(4) }
+                )
+            }
+        ),
+        compactCols = 2,
+        wideCols = 3,
+        gapDp = 6,
+        rowGapDp = 6,
+        compactThresholdDp = 340
+    )
+    root.addView(clickHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(6)
+    })
+
+    val scrollHost = column()
+    adaptiveGrid(
+        parent = scrollHost,
+        views = listOf(
+            mouseActionButton("Scroll Up ▲") {
+                val st = trackpad.state
+                runMouseActionOnIo(
+                    btAction = { BluetoothHidController.sendMouseWheel(4) },
+                    uhidAction = { it.scroll(4) },
+                    fallbackAction = {
+                        val (a, b) = buildTwoFingerScrollSwipe(st, scrollDyPx = 180f)
+                        sendInput { gesture(a.first, a.second, b.first, b.second, 240L) }
+                    }
+                )
+            },
+            mouseActionButton("Scroll Down ▼") {
+                val st = trackpad.state
+                runMouseActionOnIo(
+                    btAction = { BluetoothHidController.sendMouseWheel(-4) },
+                    uhidAction = { it.scroll(-4) },
+                    fallbackAction = {
+                        val (a, b) = buildTwoFingerScrollSwipe(st, scrollDyPx = -180f)
+                        sendInput { gesture(a.first, a.second, b.first, b.second, 240L) }
+                    }
+                )
+            },
+            mouseActionButton("Browser Tab") {
+                sendKey(61)
+            }
+        ),
+        compactCols = 2,
+        wideCols = 3,
+        gapDp = 6,
+        rowGapDp = 6,
+        compactThresholdDp = 340
+    )
+    root.addView(scrollHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+
+    // IMU Sensor Listener (3D Gravity-Compensated Gyroscope primary, Accelerometer fallback)
+    var lastGyroTimestampNs = 0L
+    var gravX = 0f
+    var gravY = 5.4f
+    var gravZ = 8.2f
+    var accelBaselineX: Float? = null
+    var accelBaselineY: Float? = null
+    var listenerRegistered = false
+
+    val imuListener = object : SensorEventListener {
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+        override fun onSensorChanged(event: SensorEvent) {
+            if (!stageActive.get()) return
+            when (event.sensor.type) {
+                Sensor.TYPE_GRAVITY -> {
+                    gravX = event.values[0]
+                    gravY = event.values[1]
+                    gravZ = event.values[2]
+                    return
+                }
+                Sensor.TYPE_ACCELEROMETER -> {
+                    if (gyroSensor != null) {
+                        if (gravitySensor == null) {
+                            val alpha = 0.85f
+                            gravX = alpha * gravX + (1f - alpha) * event.values[0]
+                            gravY = alpha * gravY + (1f - alpha) * event.values[1]
+                            gravZ = alpha * gravZ + (1f - alpha) * event.values[2]
+                        }
+                        return
+                    }
+                    if (holdToMoveOnly && !trackpad.airMouseClutched) return
+                    val ax = event.values[0]
+                    val ay = event.values[1]
+                    if (accelBaselineX == null || accelBaselineY == null) {
+                        accelBaselineX = ax
+                        accelBaselineY = ay
+                        return
+                    }
+                    val relX = -(ax - (accelBaselineX ?: 0f))
+                    val relY = (ay - (accelBaselineY ?: 0f))
+                    val dx = if (abs(relX) < 0.42f) 0f else relX * 2.4f
+                    val dy = if (abs(relY) < 0.42f) 0f else relY * 2.4f
+                    if (dx != 0f || dy != 0f) {
+                        trackpad.applySubpixelMove(dx, dy)
+                    }
+                }
+                Sensor.TYPE_GYROSCOPE, Sensor.TYPE_GYROSCOPE_UNCALIBRATED -> {
+                    if (holdToMoveOnly && !trackpad.airMouseClutched) {
+                        lastGyroTimestampNs = event.timestamp
+                        return
+                    }
+                    val prevNs = lastGyroTimestampNs
+                    lastGyroTimestampNs = event.timestamp
+                    if (prevNs == 0L) return
+                    val dtSec = (event.timestamp - prevNs) * 1e-9f
+                    val wx = event.values[0]
+                    val wy = event.values[1]
+                    val wz = event.values[2]
+                    val worldYaw = computeGravityCompensatedYaw(wx, wy, wz, gravX, gravY, gravZ)
+                    val (dx, dy) = computeGyroAirMouseDelta(
+                        omegaPitchRadPerSec = wx,
+                        omegaYawRadPerSec = worldYaw,
+                        dtSeconds = dtSec,
+                        screenWidth = trackpad.state.screenWidth,
+                        screenHeight = trackpad.state.screenHeight
+                    )
+                    if (dx != 0f || dy != 0f) {
+                        trackpad.applySubpixelMove(dx, dy)
+                    }
+                }
+            }
+        }
+    }
+
+    fun syncStatusUi() {
+        val currentTransport = transportModeRef.get()
+        val hardwareCursor = currentTransport == TvCursorTransportMode.BT_HID_CURSOR ||
+            currentTransport == TvCursorTransportMode.UHID_USB_CURSOR
+        trackpad.airMouseActive = true
+        trackpad.hardwareCursorActive = hardwareCursor
+        sensorStatusCard.background = card(
+            if (hardwareCursor) greenBg else (if (dark) 0xFF17112B.toInt() else 0xFFF3E8FF.toInt()),
+            14,
+            outlined = false
+        ).apply {
+            setStroke(px(1), if (hardwareCursor) green else purple)
+        }
+        sensorDot.background = rounded(
+            when (currentTransport) {
+                TvCursorTransportMode.BT_HID_CURSOR,
+                TvCursorTransportMode.UHID_USB_CURSOR -> green
+                TvCursorTransportMode.CONNECTING -> orange
+                TvCursorTransportMode.SOFTWARE_FALLBACK -> if (hasHardwareMotion) orange else rose
+            },
+            8
+        )
+        clutchToggleBtn.text = if (holdToMoveOnly) "Hold Pad" else "Always On"
+        clutchToggleBtn.background = card(if (holdToMoveOnly) accentStrong else purple, 9, outlined = false)
+        sensorStatusText.text = when (currentTransport) {
+            TvCursorTransportMode.CONNECTING -> "Attaching TV Cursor…"
+            TvCursorTransportMode.BT_HID_CURSOR -> when {
+                holdToMoveOnly -> "BT Cursor · Hold pad & move"
+                gyroSensor != null -> "BT Cursor · Move phone to steer"
+                else -> "BT Cursor · Tilt phone to steer"
+            }
+            TvCursorTransportMode.UHID_USB_CURSOR -> when {
+                holdToMoveOnly -> "USB Cursor · Hold pad & move"
+                gyroSensor != null -> "USB Cursor · Move phone to steer"
+                else -> "USB Cursor · Tilt phone to steer"
+            }
+            TvCursorTransportMode.SOFTWARE_FALLBACK ->
+                if (!hasHardwareMotion) "No Gyroscope found · Drag pad"
+                else "Touch Fallback · Pair BT for cursor"
+        }
+    }
+
+    val btStatusListener: (BtHidStatusSnapshot) -> Unit = {
+        if (stageActive.get()) {
+            val btReady = BluetoothHidController.isReadyForFastInput(this)
+            if (btReady && transportModeRef.get() != TvCursorTransportMode.BT_HID_CURSOR) {
+                transportModeRef.set(TvCursorTransportMode.BT_HID_CURSOR)
+                scope.launch(Dispatchers.IO) { BluetoothHidController.nudgeMouseCursor() }
+                runOnUiThread { if (stageActive.get()) syncStatusUi() }
+            } else if (!btReady && transportModeRef.get() == TvCursorTransportMode.BT_HID_CURSOR) {
+                val hasUhid = uhidSessionRef.get()?.isClosed == false
+                transportModeRef.set(
+                    if (hasUhid) TvCursorTransportMode.UHID_USB_CURSOR
+                    else TvCursorTransportMode.SOFTWARE_FALLBACK
+                )
+                runOnUiThread { if (stageActive.get()) syncStatusUi() }
+            }
+        }
+    }
+
+    fun startStage() {
+        if (!stageActive.compareAndSet(false, true)) return
+        transportModeRef.set(TvCursorTransportMode.CONNECTING)
+        syncStatusUi()
+
+        if (sensorManager != null && !listenerRegistered) {
+            lastGyroTimestampNs = 0L
+            accelBaselineX = null
+            accelBaselineY = null
+            if (gyroSensor != null) {
+                sensorManager.registerListener(imuListener, gyroSensor, SensorManager.SENSOR_DELAY_GAME)
+                val orientHelper = gravitySensor ?: accelSensor
+                if (orientHelper != null) {
+                    sensorManager.registerListener(imuListener, orientHelper, SensorManager.SENSOR_DELAY_UI)
+                }
+                listenerRegistered = true
+            } else if (accelSensor != null) {
+                sensorManager.registerListener(imuListener, accelSensor, SensorManager.SENSOR_DELAY_GAME)
+                listenerRegistered = true
+            }
+        }
+
+        if (!resolutionLoaded) {
+            resolutionLoaded = true
+            scope.launch(Dispatchers.IO) {
+                val raw = runCatching { tv.command("wm size 2>/dev/null").text }.getOrDefault("")
+                val (w, h) = parseWmDisplayResolution(raw)
+                withContext(Dispatchers.Main) {
+                    trackpad.state = VirtualCursorState(x = w / 2, y = h / 2, screenWidth = w, screenHeight = h)
+                }
+            }
+        }
+
+        BluetoothHidController.addListener(btStatusListener)
+        connectJob?.cancel()
+        connectJob = scope.launch(Dispatchers.IO) {
+            if (BluetoothHidController.isReadyForFastInput(this@createInlineAirMouseStage)) {
+                transportModeRef.set(TvCursorTransportMode.BT_HID_CURSOR)
+                BluetoothHidController.nudgeMouseCursor()
+                withContext(Dispatchers.Main) { if (stageActive.get()) syncStatusUi() }
+                return@launch
+            }
+            val opened = tv.openUhidMouseSession()
+            if (!stageActive.get()) {
+                runCatching { opened?.close() }
+                return@launch
+            }
+            uhidSessionRef.set(opened)
+            if (transportModeRef.get() != TvCursorTransportMode.BT_HID_CURSOR) {
+                transportModeRef.set(
+                    if (opened != null) TvCursorTransportMode.UHID_USB_CURSOR
+                    else TvCursorTransportMode.SOFTWARE_FALLBACK
+                )
+            }
+            withContext(Dispatchers.Main) { if (stageActive.get()) syncStatusUi() }
+        }
+
+        dispatcherJob?.cancel()
+        dispatcherJob = scope.launch(Dispatchers.IO) {
+            var lastFallbackSentMs = 0L
+            var lastFallbackX = -1
+            var lastFallbackY = -1
+            while (isActive && stageActive.get()) {
+                val dx = pendingDx.getAndSet(0)
+                val dy = pendingDy.getAndSet(0)
+                val wheel = pendingWheel.getAndSet(0)
+                if (transportModeRef.get() == TvCursorTransportMode.BT_HID_CURSOR &&
+                    BluetoothHidController.isReadyForFastInput(this@createInlineAirMouseStage)
+                ) {
+                    if (dx != 0 || dy != 0) BluetoothHidController.sendMouseMove(dx, dy)
+                    if (wheel != 0) BluetoothHidController.sendMouseWheel(wheel)
+                } else {
+                    val session = uhidSessionRef.get()
+                    if (session != null && !session.isClosed) {
+                        if (dx != 0 || dy != 0) {
+                            val ok = runCatching { session.move(dx, dy) }.isSuccess
+                            if (!ok) {
+                                runCatching { session.close() }
+                                uhidSessionRef.compareAndSet(session, null)
+                                transportModeRef.set(TvCursorTransportMode.SOFTWARE_FALLBACK)
+                                withContext(Dispatchers.Main) { if (stageActive.get()) syncStatusUi() }
+                            }
+                        }
+                        if (wheel != 0 && !session.isClosed) {
+                            runCatching { session.scroll(wheel) }
+                        }
+                    } else if (transportModeRef.get() == TvCursorTransportMode.SOFTWARE_FALLBACK && (dx != 0 || dy != 0)) {
+                        val now = System.currentTimeMillis()
+                        val st = trackpad.state
+                        if (now - lastFallbackSentMs >= 85L && (st.x != lastFallbackX || st.y != lastFallbackY)) {
+                            lastFallbackSentMs = now
+                            lastFallbackX = st.x
+                            lastFallbackY = st.y
+                            tv.mouseMoveFallback(st.x, st.y)
+                        }
+                    }
+                }
+                delay(16L)
+            }
+        }
+    }
+
+    fun stopStage() {
+        if (!stageActive.compareAndSet(true, false)) return
+        BluetoothHidController.removeListener(btStatusListener)
+        if (listenerRegistered) {
+            sensorManager?.unregisterListener(imuListener)
+            listenerRegistered = false
+        }
+        dispatcherJob?.cancel()
+        dispatcherJob = null
+        connectJob?.cancel()
+        connectJob = null
+        val toClose = uhidSessionRef.getAndSet(null)
+        if (toClose != null) {
+            scope.launch(Dispatchers.IO) { runCatching { toClose.close() } }
+        }
+    }
+
+    clutchToggleBtn.setOnClickListener {
+        holdToMoveOnly = !holdToMoveOnly
+        syncStatusUi()
+    }
+
+    recenterBtn.setOnClickListener {
+        val c = trackpad.state
+        trackpad.state = c.copy(x = c.screenWidth / 2, y = c.screenHeight / 2)
+        accelBaselineX = null
+        accelBaselineY = null
+        pendingDx.set(0)
+        pendingDy.set(0)
+        fireHapticTick()
+        runMouseActionOnIo(
+            btAction = { BluetoothHidController.recenterMouseCursor(c.screenWidth, c.screenHeight) },
+            uhidAction = { it.recenter(c.screenWidth, c.screenHeight) },
+            fallbackAction = { tv.mouseMoveFallback(c.screenWidth / 2, c.screenHeight / 2) }
+        )
+    }
+
+    root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = Unit
+        override fun onViewDetachedFromWindow(v: View) {
+            stopStage()
+        }
+    })
+
+    return InlineAirMouseStage(
+        view = root,
+        onSetActive = { enabled ->
+            if (enabled) startStage() else stopStage()
+        },
+        onTeardown = { stopStage() }
+    )
 }
 
 internal fun BridgeActivity.showVirtualMouseSheet(

@@ -354,8 +354,12 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
         pairButtons += button("Guided TV Pair") { launchGuidedPairFlow(isRepair = false) }
         if (connection != null) {
             pairButtons += button("Open TV BT Settings") {
-                tvTask({ ensureBluetoothEnabledAndOpenPairing(openAccessoryScreen = true) }) {
-                    report("Opened Bluetooth settings on TV — choose \"Add accessory\" and pick this phone.", NoticeTone.SUCCESS)
+                tvTask({ ensureBluetoothEnabledAndOpenPairing(openAccessoryScreen = true) }) { opened ->
+                    if (opened) {
+                        report("Opened Bluetooth settings on TV — choose \"Add accessory\" / Pair and pick this phone.", NoticeTone.SUCCESS)
+                    } else {
+                        report("This TV ROM blocked remote Bluetooth settings launch — open Settings › Remotes & Accessories on your TV.", NoticeTone.INFO)
+                    }
                 }
             }
         }

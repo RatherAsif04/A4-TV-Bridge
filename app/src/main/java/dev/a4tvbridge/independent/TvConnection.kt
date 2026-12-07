@@ -1480,16 +1480,25 @@ internal class TvConnection private constructor(
         return parseTvBluetoothIdentity(raw)
     }
 
-    fun ensureBluetoothEnabledAndOpenPairing(openAccessoryScreen: Boolean = true) {
-        if (openAccessoryScreen) {
-            command(
-                "svc bluetooth enable 2>/dev/null || true; " +
-                    "am start -a com.android.tv.settings.ACTION_CONNECT_ACCESSORY 2>/dev/null " +
-                    "|| am start -a android.settings.BLUETOOTH_SETTINGS 2>/dev/null || true"
-            )
-        } else {
-            command("svc bluetooth enable 2>/dev/null || true")
+    fun ensureBluetoothEnabledAndOpenPairing(openAccessoryScreen: Boolean = true): Boolean {
+        command("svc bluetooth enable 2>/dev/null || true")
+        if (!openAccessoryScreen) return true
+        val candidates = listOf(
+            "am start -a android.settings.BLUETOOTH_SETTINGS 2>&1",
+            "am start -n com.android.tv.settings/.accessories.AddAccessoryActivity 2>&1",
+            "am start -n com.android.tv.settings/.accessories.AccessoriesActivity 2>&1",
+            "am start -n com.android.tv.settings/.connectivity.BluetoothActivity 2>&1",
+            "am start -n 'com.android.settings/.Settings\$BluetoothSettingsActivity' 2>&1",
+            "am start -n com.android.settings/.bluetooth.BluetoothSettings 2>&1",
+            "am start -a android.settings.SETTINGS 2>&1"
+        )
+        for (cmd in candidates) {
+            val res = runCatching { command(cmd) }.getOrNull() ?: continue
+            if (isAmStartSuccessful(res.text)) {
+                return true
+            }
         }
+        return false
     }
 
     fun powerOff() {
@@ -2129,6 +2138,18 @@ internal fun parseMaxMusicVolume(raw: String): Int {
     val rangeMatch = Regex("""range\s*=\s*\[\s*\d+\s*\.\.\s*(\d+)\s*]""", RegexOption.IGNORE_CASE).find(raw)
         ?: Regex("""Max:\s*(\d+)""", RegexOption.IGNORE_CASE).find(raw)
     return rangeMatch?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 100) ?: 15
+}
+
+internal fun isAmStartSuccessful(output: String): Boolean {
+    val lower = output.lowercase()
+    if (lower.contains("error:") ||
+        lower.contains("exception") ||
+        lower.contains("unable to resolve") ||
+        lower.contains("does not exist") ||
+        lower.contains("permission denial") ||
+        lower.contains("securityexception")
+    ) return false
+    return lower.contains("starting:") || output.isBlank()
 }
 
 internal object ActiveTvConnectionHolder {

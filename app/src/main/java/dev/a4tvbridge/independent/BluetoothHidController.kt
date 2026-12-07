@@ -9,11 +9,15 @@ import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.os.Build
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -377,6 +381,7 @@ internal object BluetoothHidController {
     @Volatile private var pairingWatchdog: ScheduledFuture<*>? = null
     @Volatile private var bondReceiverRegistered = false
     @Volatile private var scanningNow = false
+    @Volatile private var activeBleCallback: ScanCallback? = null
     @Volatile private var pairingAddress: String? = null
     @Volatile private var pairingName: String? = null
     @Volatile private var activePairingPrompt: BtPairingPrompt? = null
@@ -714,32 +719,107 @@ internal object BluetoothHidController {
 
         ensureInitialized(app, autoConnectSaved = false)
         ensureBondReceiverRegistered(app)
-        runCatching {
-            if (adapter.isDiscovering) adapter.cancelDiscovery()
+        stopBleScanLocked(adapter)
+        val wasDiscovering = runCatching { adapter.isDiscovering }.getOrDefault(false)
+        if (wasDiscovering) {
+            runCatching { adapter.cancelDiscovery() }
         }
         discoveredDevices.clear()
         discoveryStatusNote = null
         scanningNow = true
         publishDiscovery()
 
-        val started = runCatching { adapter.startDiscovery() }.getOrDefault(false)
-        if (!started) {
-            scanningNow = false
-            discoveryStatusNote = "Could not start Bluetooth scan. Make sure Bluetooth is on and try again."
-            publishDiscovery()
-            return false
+        val bleStarted = startBleScanLocked(adapter)
+        val classicStarted = if (wasDiscovering) false else runCatching { adapter.startDiscovery() }.getOrDefault(false)
+
+        if (!classicStarted) {
+            // Xiaomi/MIUI/HyperOS & QTI stacks often reject startDiscovery() immediately after cancelDiscovery()
+            // or while HID SDP is binding — retry once after a brief settle delay.
+            scheduler.schedule({
+                if (!scanningNow) return@schedule
+                val retryOk = runCatching { adapter.startDiscovery() }.getOrDefault(false)
+                if (!retryOk && !bleStarted) {
+                    scanningNow = false
+                    val locOff = isLocationServiceOff(app)
+                    discoveryStatusNote = if (locOff) {
+                        "Your phone blocked Bluetooth scanning while Location is turned off. Turn on Location briefly to scan, or tap Guided TV Pair below."
+                    } else {
+                        "Could not start Bluetooth scan on this phone. Tap Guided TV Pair or Open TV BT Settings below to pair."
+                    }
+                    publishDiscovery()
+                }
+            }, 260L, TimeUnit.MILLISECONDS)
         }
+
         scheduleDiscoveryWatchdog(app)
         return true
+    }
+
+    private fun isLocationServiceOff(context: Context): Boolean {
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            !lm.isLocationEnabled
+        } else {
+            @Suppress("DEPRECATION")
+            !lm.isProviderEnabled(LocationManager.GPS_PROVIDER) && !lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startBleScanLocked(adapter: BluetoothAdapter): Boolean {
+        val scanner = runCatching { adapter.bluetoothLeScanner }.getOrNull() ?: return false
+        val cb = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                if (!scanningNow) return
+                val dev = result.device ?: return
+                val addr = dev.address ?: return
+                val bondState = runCatching { dev.bondState }.getOrDefault(BluetoothDevice.BOND_NONE)
+                if (bondState == BluetoothDevice.BOND_BONDED) return
+                val devName = runCatching { dev.name }.getOrNull()?.trim().orEmpty()
+                val recName = result.scanRecord?.deviceName?.trim().orEmpty()
+                val chosenName = when {
+                    devName.isNotEmpty() -> devName
+                    recName.isNotEmpty() -> recName
+                    else -> return // Skip anonymous BLE beacons so only real identifiable devices appear
+                }
+                val existing = discoveredDevices[addr]
+                val tvLikely = isLikelyTvBluetoothName(chosenName) ||
+                    isTvBluetoothMajorClass(runCatching { dev.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0)
+                discoveredDevices[addr] = BtDiscoveredDevice(
+                    name = chosenName,
+                    address = addr,
+                    rssi = result.rssi,
+                    isTvLikely = tvLikely || (existing?.isTvLikely == true),
+                    isBonded = false
+                )
+                publishDiscovery()
+            }
+        }
+        return runCatching {
+            val settings = ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .build()
+            scanner.startScan(null, settings, cb)
+            activeBleCallback = cb
+            true
+        }.getOrDefault(false)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopBleScanLocked(adapter: BluetoothAdapter?) {
+        val cb = activeBleCallback ?: return
+        activeBleCallback = null
+        runCatching { adapter?.bluetoothLeScanner?.stopScan(cb) }
     }
 
     @SuppressLint("MissingPermission")
     fun stopDiscovery(context: Context) {
         val app = context.applicationContext
         cancelDiscoveryWatchdog()
+        val adapter = bluetoothAdapter(app)
         if (hasScanPermission(app)) {
+            stopBleScanLocked(adapter)
             runCatching {
-                val adapter = bluetoothAdapter(app)
                 if (adapter != null && adapter.isDiscovering) {
                     adapter.cancelDiscovery()
                 }

@@ -236,50 +236,52 @@ internal fun BridgeActivity.remote() {
     }
     content.addView(headerBox, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
-    // Full-width segmented D-Pad / Touchpad bar
+    // Full-width segmented D-Pad / Touchpad / Air Mouse bar (all 3 switch inline)
     val modes = row().apply {
         setPadding(px(4), px(4), px(4), px(4))
         background = card(field, 15, outlined = true)
     }
     val touchSurface = RemotePad(this) { code -> sendRemoteKey(code) }
-    var syncCornerMicVisibility: (() -> Unit)? = null
-    fun styleMode(btn: android.widget.Button, active: Boolean) {
+    val initialStageMode = pendingRemoteStartMode
+    pendingRemoteStartMode = RemoteStageMode.DPAD
+    var stageMode = initialStageMode
+    var syncStageMode: ((RemoteStageMode) -> Unit)? = null
+
+    fun styleMode(btn: android.widget.Button, active: Boolean, isAirMouse: Boolean = false) {
         btn.isSelected = active
         btn.background = if (active) {
-            card(accentPill, 11, outlined = false).apply {
-                if (dark) setStroke(px(1), accent)
+            card(if (isAirMouse) purple else accentPill, 11, outlined = false).apply {
+                if (dark) setStroke(px(1), if (isAirMouse) purple else accent)
             }
         } else null
         btn.setTextColor(if (active) Color.WHITE else dim)
     }
-    fun mode(label: String, touch: Boolean) = textButton(label) {
-        usingTouch = touch
-        touchSurface.touchMode = touch
-        syncCornerMicVisibility?.invoke()
-        for (n in 0..1) {
-            val item = modes.getChildAt(n) as android.widget.Button
-            styleMode(item, (n == 1) == usingTouch)
-        }
+
+    val dpadModeBtn = textButton("D-Pad") {
+        syncStageMode?.invoke(RemoteStageMode.DPAD)
     }.apply {
         textSize = 14f
         minHeight = px(36)
         minimumHeight = px(36)
     }
-    val dpadModeBtn = mode("D-Pad", false).also { styleMode(it, true) }
-    val touchModeBtn = mode("Touchpad", true).also { styleMode(it, false) }
-    modes.addView(dpadModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-    modes.addView(touchModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-    val mouseModeBtn: android.widget.Button = textButton("Air Mouse") {
-        showAirMouseSheet()
+    val touchModeBtn = textButton("Touchpad") {
+        syncStageMode?.invoke(RemoteStageMode.TOUCHPAD)
     }.apply {
-        textSize = 13f
+        textSize = 14f
         minHeight = px(36)
         minimumHeight = px(36)
-        setTextColor(accent)
-        contentDescription = "Open Air Mouse & Virtual Touchpad"
-    }.also {
-        modes.addView(it, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.1f))
     }
+    val mouseModeBtn: android.widget.Button = textButton("Air Mouse") {
+        syncStageMode?.invoke(RemoteStageMode.AIR_MOUSE)
+    }.apply {
+        textSize = 13.5f
+        minHeight = px(36)
+        minimumHeight = px(36)
+        contentDescription = "Open Air Mouse & Virtual Touchpad"
+    }
+    modes.addView(dpadModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+    modes.addView(touchModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+    modes.addView(mouseModeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.08f))
     val modesLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(currentMetrics.sectionGapDp)
     }
@@ -431,13 +433,32 @@ internal fun BridgeActivity.remote() {
     val padLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, px(currentMetrics.initialPadHeightDp)).apply {
         bottomMargin = px(currentMetrics.padGapDp)
     }
-    syncCornerMicVisibility = {
-        val micVis = if (usingTouch) View.GONE else View.VISIBLE
+    val inlineAirMouse = createInlineAirMouseStage(tv)
+    val airMouseLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(currentMetrics.padGapDp)
+    }
+
+    val applyStageMode: (RemoteStageMode) -> Unit = { next ->
+        stageMode = next
+        usingTouch = next == RemoteStageMode.TOUCHPAD
+        touchSurface.touchMode = usingTouch
+        styleMode(dpadModeBtn, next == RemoteStageMode.DPAD)
+        styleMode(touchModeBtn, next == RemoteStageMode.TOUCHPAD)
+        styleMode(mouseModeBtn, next == RemoteStageMode.AIR_MOUSE, isAirMouse = true)
+        val showPad = next != RemoteStageMode.AIR_MOUSE
+        padStage.visibility = if (showPad) View.VISIBLE else View.GONE
+        val micVis = if (next == RemoteStageMode.DPAD) View.VISIBLE else View.GONE
         leftMicBtn.visibility = micVis
         rightMicBtn.visibility = micVis
+        inlineAirMouse.setActive(next == RemoteStageMode.AIR_MOUSE)
     }
-    syncCornerMicVisibility?.invoke()
+    syncStageMode = applyStageMode
+    activeSwitchToAirMouse = { applyStageMode(RemoteStageMode.AIR_MOUSE) }
+    activeAirMouseTeardown = { inlineAirMouse.teardown() }
+
     content.addView(padStage, padLp)
+    content.addView(inlineAirMouse.view, airMouseLp)
+    applyStageMode(stageMode)
 
     // Nav Row: Back | Home | Menu
     val navRow = row()

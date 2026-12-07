@@ -62,6 +62,7 @@ class BridgeActivity : Activity() {
     internal var connection: TvConnection? = null
         private set
     private var page = Panel.DASHBOARD
+    internal fun isOnPanel(target: Panel): Boolean = page == target
     private val screens = ArrayDeque<Panel>()
     internal val folders = mutableListOf(TvPath.root)
     internal val folder get() = folders.last()
@@ -179,6 +180,9 @@ class BridgeActivity : Activity() {
     private var recordBannerListener: ((ScreenRecordSnapshot) -> Unit)? = null
     private var sleepBannerListener: ((SleepTimerSnapshot) -> Unit)? = null
     internal var activeRecordUiListener: ((ScreenRecordSnapshot) -> Unit)? = null
+    internal var pendingRemoteStartMode: RemoteStageMode = RemoteStageMode.DPAD
+    internal var activeSwitchToAirMouse: (() -> Unit)? = null
+    internal var activeAirMouseTeardown: (() -> Unit)? = null
     internal var pendingSharedUrl: String? = null
     internal var pendingLaunchPackage: String? = null
     internal var lastInterceptedVolumeKeyCode: Int? = null
@@ -578,6 +582,9 @@ class BridgeActivity : Activity() {
         sleepBannerListener = null
         activeRecordUiListener?.let(ScreenRecordSession::removeListener)
         activeRecordUiListener = null
+        activeSwitchToAirMouse = null
+        activeAirMouseTeardown?.invoke()
+        activeAirMouseTeardown = null
         ScreenRecordSession.detachActivity(this)
         if (isFinishing) {
             ScreenRecordSession.cancelForDisconnect(this)
@@ -693,6 +700,9 @@ class BridgeActivity : Activity() {
         sleepBannerListener = null
         activeRecordUiListener?.let(ScreenRecordSession::removeListener)
         activeRecordUiListener = null
+        activeSwitchToAirMouse = null
+        activeAirMouseTeardown?.invoke()
+        activeAirMouseTeardown = null
         val choice = appearanceChoice()
         dark = choice.usesDark(systemUsesDark())
         useDynamicAccent = dynamicColorEnabled()
