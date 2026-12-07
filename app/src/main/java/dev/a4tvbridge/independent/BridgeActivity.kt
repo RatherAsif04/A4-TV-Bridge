@@ -183,6 +183,7 @@ class BridgeActivity : Activity() {
     internal var pendingLaunchPackage: String? = null
     internal var lastInterceptedVolumeKeyCode: Int? = null
     private var onBtPermissionResult: ((Boolean) -> Unit)? = null
+    private var onBtScanPermissionResult: ((Boolean) -> Unit)? = null
     internal fun hardwareVolumeKeysEnabled(): Boolean = preferences.getBoolean("hw_volume_keys", true)
     internal var updateFetcher: suspend () -> AppUpdateInfo? = {
         withContext(Dispatchers.IO) { fetchLatestAppReleaseCached(this@BridgeActivity) }
@@ -495,7 +496,12 @@ class BridgeActivity : Activity() {
 
     internal fun requestBluetoothHidPermissions(onResult: (Boolean) -> Unit) {
         val perms = BluetoothHidController.requiredRuntimePermissions()
-        if (perms.isEmpty() || (BluetoothHidController.hasConnectPermission(this) && BluetoothHidController.hasAdvertisePermission(this))) {
+        if (perms.isEmpty() || (
+                BluetoothHidController.hasConnectPermission(this) &&
+                BluetoothHidController.hasAdvertisePermission(this) &&
+                BluetoothHidController.hasScanPermission(this)
+            )
+        ) {
             onResult(true)
             return
         }
@@ -504,6 +510,21 @@ class BridgeActivity : Activity() {
             requestPermissions(perms, BT_HID_PERMISSION)
         }.onFailure {
             onBtPermissionResult = null
+            onResult(false)
+        }
+    }
+
+    internal fun requestBluetoothScanPermissions(onResult: (Boolean) -> Unit) {
+        val perms = BluetoothHidController.requiredScanPermissions()
+        if (perms.isEmpty() || (BluetoothHidController.hasScanPermission(this) && BluetoothHidController.hasConnectPermission(this))) {
+            onResult(true)
+            return
+        }
+        onBtScanPermissionResult = onResult
+        runCatching {
+            requestPermissions(perms, BT_SCAN_PERMISSION)
+        }.onFailure {
+            onBtScanPermissionResult = null
             onResult(false)
         }
     }
@@ -536,6 +557,14 @@ class BridgeActivity : Activity() {
             val granted = BluetoothHidController.hasConnectPermission(this)
             if (granted) {
                 BluetoothHidController.ensureInitialized(this, autoConnectSaved = true)
+            }
+            cb?.invoke(granted)
+        } else if (requestCode == BT_SCAN_PERMISSION) {
+            val cb = onBtScanPermissionResult
+            onBtScanPermissionResult = null
+            val granted = BluetoothHidController.hasScanPermission(this) && BluetoothHidController.hasConnectPermission(this)
+            if (granted) {
+                BluetoothHidController.ensureInitialized(this, autoConnectSaved = false)
             }
             cb?.invoke(granted)
         }
@@ -2202,6 +2231,7 @@ class BridgeActivity : Activity() {
         private const val CONN_NOTIF_PERMISSION = 505
         internal const val BT_HID_PERMISSION = 506
         private const val BT_DISCOVERABLE = 507
+        internal const val BT_SCAN_PERMISSION = 508
     }
 }
 

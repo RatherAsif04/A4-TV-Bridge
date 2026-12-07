@@ -1102,6 +1102,41 @@ class BridgeActivityTest {
         assertTrue(!isLikelyTvBluetoothName("AirPods Pro"))
     }
 
+    @Test fun bluetoothDiscoverySortingAndPairingCodeFormattingWork() {
+        // 6-digit passkey zero-padding & display grouping
+        assertEquals("000042", formatBtPasskey(42))
+        assertEquals("482915", formatBtPasskey(482915))
+        org.junit.Assert.assertNull(formatBtPasskey(-1))
+        org.junit.Assert.assertNull(formatBtPasskey(1_000_000))
+        assertEquals("482 915", formatPasskeyForDisplay("482915"))
+        assertEquals("000 042", formatPasskeyForDisplay("000042"))
+
+        // Pairing variant mapping covers PIN, 6-digit passkey confirmation, display passkey & consent
+        assertEquals(BtPairingVariant.PIN_INPUT, mapBluetoothPairingVariant(android.bluetooth.BluetoothDevice.PAIRING_VARIANT_PIN))
+        assertEquals(BtPairingVariant.PASSKEY_CONFIRMATION, mapBluetoothPairingVariant(android.bluetooth.BluetoothDevice.PAIRING_VARIANT_PASSKEY_CONFIRMATION))
+        assertEquals(BtPairingVariant.DISPLAY_PASSKEY, mapBluetoothPairingVariant(4))
+        assertEquals(BtPairingVariant.CONSENT, mapBluetoothPairingVariant(3))
+
+        // RSSI labels
+        assertEquals("Strong signal", rssiStrengthLabel(-50))
+        assertEquals("Good signal", rssiStrengthLabel(-68))
+        assertEquals("Nearby", rssiStrengthLabel(-84))
+        org.junit.Assert.assertNull(rssiStrengthLabel(null))
+
+        // Discovered devices sort: exact TV MAC -> likely TV -> named device -> unnamed MAC
+        val discovered = listOf(
+            BtDiscoveredDevice("11:22:33:44:55:66", "11:22:33:44:55:66", rssi = -40, isTvLikely = false),
+            BtDiscoveredDevice("Echo Dot-37H", "68:B6:91:2E:39:E2", rssi = -45, isTvLikely = false),
+            BtDiscoveredDevice("Living Room Chromecast", "AA:BB:CC:DD:EE:FF", rssi = -65, isTvLikely = true),
+            BtDiscoveredDevice("Android TV Box", "B8:59:CE:96:4F:85", rssi = -72, isTvLikely = true)
+        )
+        val sorted = sortDiscoveredBluetoothDevices(discovered, tvBtAddress = "b8:59:ce:96:4f:85", tvBtName = "Android TV Box")
+        assertEquals("B8:59:CE:96:4F:85", sorted[0].address)
+        assertEquals("AA:BB:CC:DD:EE:FF", sorted[1].address)
+        assertEquals("68:B6:91:2E:39:E2", sorted[2].address)
+        assertEquals("11:22:33:44:55:66", sorted[3].address)
+    }
+
     @Test fun bluetoothHidKeyAndAsciiMappingSupportsFallback() {
         // Navigation, media, volume & assistant keys map cleanly
         assertEquals(BtHidKeyMapping.Keyboard(0x52), mapAndroidKeyCodeToBtHid(19)) // DPAD_UP

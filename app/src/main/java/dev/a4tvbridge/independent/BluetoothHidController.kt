@@ -3,6 +3,7 @@ package dev.a4tvbridge.independent
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
@@ -14,6 +15,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -267,6 +270,75 @@ internal fun isLikelyTvBluetoothName(name: String): Boolean {
     ).any { it in n }
 }
 
+internal fun isTvBluetoothMajorClass(majorDeviceClass: Int): Boolean =
+    majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO
+
+internal data class BtDiscoveredDevice(
+    val name: String,
+    val address: String,
+    val rssi: Int? = null,
+    val isTvLikely: Boolean = false,
+    val isBonded: Boolean = false
+)
+
+internal enum class BtPairingVariant {
+    PASSKEY_CONFIRMATION,
+    PIN_INPUT,
+    CONSENT,
+    DISPLAY_PASSKEY
+}
+
+internal data class BtPairingPrompt(
+    val deviceName: String,
+    val deviceAddress: String,
+    val variant: BtPairingVariant,
+    val passkey: String? = null
+)
+
+internal data class BtDiscoverySnapshot(
+    val scanning: Boolean = false,
+    val devices: List<BtDiscoveredDevice> = emptyList(),
+    val pairingAddress: String? = null,
+    val pairingName: String? = null,
+    val pairingPrompt: BtPairingPrompt? = null,
+    val statusNote: String? = null
+)
+
+internal fun formatBtPasskey(rawKey: Int): String? {
+    if (rawKey < 0 || rawKey > 999_999) return null
+    return String.format(Locale.US, "%06d", rawKey)
+}
+
+internal fun mapBluetoothPairingVariant(rawVariant: Int): BtPairingVariant = when (rawVariant) {
+    BluetoothDevice.PAIRING_VARIANT_PIN, 7 -> BtPairingVariant.PIN_INPUT
+    BluetoothDevice.PAIRING_VARIANT_PASSKEY_CONFIRMATION -> BtPairingVariant.PASSKEY_CONFIRMATION
+    4, 5 -> BtPairingVariant.DISPLAY_PASSKEY
+    else -> BtPairingVariant.CONSENT
+}
+
+internal fun sortDiscoveredBluetoothDevices(
+    devices: List<BtDiscoveredDevice>,
+    tvBtAddress: String?,
+    tvBtName: String?
+): List<BtDiscoveredDevice> {
+    val needle = tvBtName?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    return devices.sortedWith(
+        compareByDescending<BtDiscoveredDevice> {
+            !tvBtAddress.isNullOrBlank() && it.address.equals(tvBtAddress, ignoreCase = true)
+        }.thenByDescending {
+            needle != null && (it.name.lowercase().contains(needle) || needle.contains(it.name.lowercase()))
+        }.thenByDescending {
+            it.isTvLikely
+        }.thenByDescending {
+            it.name.isNotBlank() && !it.name.equals(it.address, ignoreCase = true)
+        }.thenByDescending {
+            it.rssi ?: -120
+        }.thenBy {
+            it.name.lowercase()
+        }
+    )
+}
+
 /**
  * Singleton manager for Android 9+ Bluetooth HID Device mode (Hybrid Dual Connectivity).
  * When paired and connected to an Android TV / Google TV / Fire TV, Remote keys, D-Pad,
@@ -279,12 +351,16 @@ internal object BluetoothHidController {
     private const val PREF_LAST_BT_ADDR = "dual_bt_hid_last_address"
     private const val PREF_LAST_BT_NAME = "dual_bt_hid_last_name"
     private const val CONNECT_TIMEOUT_MS = 9_000L
+    private const val DISCOVERY_TIMEOUT_MS = 16_000L
+    private const val PAIRING_TIMEOUT_MS = 28_000L
 
     private val lock = ReentrantLock()
     private val callbackExecutor = Executors.newSingleThreadExecutor()
     private val sendExecutor = Executors.newSingleThreadExecutor()
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private val listeners = CopyOnWriteArrayList<(BtHidStatusSnapshot) -> Unit>()
+    private val discoveryListeners = CopyOnWriteArrayList<(BtDiscoverySnapshot) -> Unit>()
+    private val discoveredDevices = ConcurrentHashMap<String, BtDiscoveredDevice>()
 
     @Volatile private var appContext: Context? = null
     @Volatile private var hidProxy: BluetoothHidDevice? = null
@@ -297,8 +373,16 @@ internal object BluetoothHidController {
     @Volatile private var lastErrorMessage: String? = null
     @Volatile private var needsRepairHint: Boolean = false
     @Volatile private var connectWatchdog: ScheduledFuture<*>? = null
+    @Volatile private var discoveryWatchdog: ScheduledFuture<*>? = null
+    @Volatile private var pairingWatchdog: ScheduledFuture<*>? = null
     @Volatile private var bondReceiverRegistered = false
+    @Volatile private var scanningNow = false
+    @Volatile private var pairingAddress: String? = null
+    @Volatile private var pairingName: String? = null
+    @Volatile private var activePairingPrompt: BtPairingPrompt? = null
+    @Volatile private var discoveryStatusNote: String? = null
     @Volatile private var snapshot: BtHidStatusSnapshot = BtHidStatusSnapshot(BtHidConnectionState.READY)
+    @Volatile private var discoverySnapshot: BtDiscoverySnapshot = BtDiscoverySnapshot()
 
     fun isSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
 
@@ -312,12 +396,36 @@ internal object BluetoothHidController {
         return context.checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
     }
 
+    fun hasScanPermission(context: Context): Boolean = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+            context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        else ->
+            context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+
     fun requiredRuntimePermissions(): Array<String> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
+            arrayOf(
+                Manifest.permission.BLUETOOTH_CONNECT,
+                Manifest.permission.BLUETOOTH_ADVERTISE,
+                Manifest.permission.BLUETOOTH_SCAN
+            )
         } else {
             emptyArray()
         }
+
+    fun requiredScanPermissions(): Array<String> = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> arrayOf(
+            Manifest.permission.BLUETOOTH_SCAN,
+            Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.BLUETOOTH_ADVERTISE
+        )
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        else -> arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
 
     fun isDualModeEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -399,9 +507,33 @@ internal object BluetoothHidController {
         }.getOrDefault(emptyList())
     }
 
+    fun addDiscoveryListener(listener: (BtDiscoverySnapshot) -> Unit) {
+        discoveryListeners.addIfAbsent(listener)
+        listener(discoverySnapshot)
+    }
+
+    fun removeDiscoveryListener(listener: (BtDiscoverySnapshot) -> Unit) {
+        discoveryListeners.remove(listener)
+    }
+
+    fun currentDiscoverySnapshot(): BtDiscoverySnapshot = discoverySnapshot
+
+    fun clearDiscoveryNote() {
+        discoveryStatusNote = null
+        publishDiscovery()
+    }
+
+    fun cancelActivePairing() {
+        cancelPairingWatchdog()
+        pairingAddress = null
+        pairingName = null
+        activePairingPrompt = null
+        publishDiscovery()
+    }
+
     /**
-     * Automatically connects Bluetooth HID when a TV finishes pairing (BOND_BONDED)
-     * so users never have to manually hunt for and tap Connect after pairing.
+     * Listens for Bluetooth device discovery results, pairing requests (PIN / 6-digit passkey),
+     * bond completion (auto-connecting HID immediately), and Bluetooth radio state changes.
      */
     @SuppressLint("MissingPermission")
     private fun ensureBondReceiverRegistered(app: Context) {
@@ -410,26 +542,122 @@ internal object BluetoothHidController {
             if (bondReceiverRegistered) return
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
+                    fun extractDevice(): BluetoothDevice? =
+                        @Suppress("DEPRECATION")
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                        } else {
+                            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                        }
+
                     when (intent.action) {
-                        BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
-                            @Suppress("DEPRECATION")
-                            val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                        BluetoothDevice.ACTION_FOUND -> {
+                            val device = extractDevice() ?: return
+                            val addr = device.address ?: return
+                            val bondState = runCatching { device.bondState }.getOrDefault(BluetoothDevice.BOND_NONE)
+                            if (bondState == BluetoothDevice.BOND_BONDED) return
+                            val rawName = runCatching { device.name }.getOrNull()?.trim().orEmpty()
+                            val rssiVal = if (intent.hasExtra(BluetoothDevice.EXTRA_RSSI)) {
+                                intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, Short.MIN_VALUE)
+                                    .takeIf { it != Short.MIN_VALUE }?.toInt()
                             } else {
-                                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
-                            } ?: return
+                                null
+                            }
+                            val majorClass = runCatching { device.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0
+                            val existing = discoveredDevices[addr]
+                            val resolvedName = when {
+                                rawName.isNotEmpty() -> rawName
+                                existing != null && existing.name.isNotBlank() && !existing.name.equals(addr, ignoreCase = true) -> existing.name
+                                else -> addr
+                            }
+                            val tvLikely = isLikelyTvBluetoothName(resolvedName) || isTvBluetoothMajorClass(majorClass)
+                            discoveredDevices[addr] = BtDiscoveredDevice(
+                                name = resolvedName,
+                                address = addr,
+                                rssi = rssiVal ?: existing?.rssi,
+                                isTvLikely = tvLikely || (existing?.isTvLikely == true),
+                                isBonded = false
+                            )
+                            publishDiscovery()
+                        }
+                        BluetoothAdapter.ACTION_DISCOVERY_STARTED -> {
+                            scanningNow = true
+                            discoveryStatusNote = null
+                            publishDiscovery()
+                        }
+                        BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
+                            cancelDiscoveryWatchdog()
+                            scanningNow = false
+                            if (discoveredDevices.isEmpty() && pairingAddress == null) {
+                                discoveryStatusNote = "No unpaired Bluetooth devices found nearby. Open Bluetooth pairing / Add accessory on your TV and scan again."
+                            }
+                            publishDiscovery()
+                        }
+                        BluetoothDevice.ACTION_PAIRING_REQUEST -> {
+                            val device = extractDevice() ?: return
+                            val addr = device.address ?: return
+                            val label = runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() }
+                                ?: pairingName
+                                ?: addr
+                            val rawVariant = intent.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT, -1)
+                            val rawKey = intent.getIntExtra(BluetoothDevice.EXTRA_PAIRING_KEY, BluetoothDevice.ERROR)
+                            pairingAddress = addr
+                            pairingName = label
+                            activePairingPrompt = BtPairingPrompt(
+                                deviceName = label,
+                                deviceAddress = addr,
+                                variant = mapBluetoothPairingVariant(rawVariant),
+                                passkey = formatBtPasskey(rawKey)
+                            )
+                            discoveryStatusNote = null
+                            publishDiscovery()
+                        }
+                        BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                            val device = extractDevice() ?: return
+                            val addr = device.address ?: return
                             val bondState = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
                             val prevState = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.ERROR)
-                            if (bondState == BluetoothDevice.BOND_BONDED && prevState == BluetoothDevice.BOND_BONDING) {
-                                val addr = device.address ?: return
-                                clearError()
-                                if (isDualModeEnabled(app) && hasConnectPermission(app)) {
-                                    // Brief delay lets Android TV finish SDP service discovery before HID L2CAP connect
-                                    scheduler.schedule({
-                                        if (connectedDevice == null) {
-                                            connectByAddress(app, addr)
+                            val label = runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() }
+                                ?: pairingName
+                                ?: addr
+                            when (bondState) {
+                                BluetoothDevice.BOND_BONDING -> {
+                                    pairingAddress = addr
+                                    pairingName = label
+                                    discoveryStatusNote = null
+                                    publishDiscovery()
+                                }
+                                BluetoothDevice.BOND_BONDED -> {
+                                    cancelPairingWatchdog()
+                                    discoveredDevices.remove(addr)
+                                    if (pairingAddress.equals(addr, ignoreCase = true) || activePairingPrompt?.deviceAddress.equals(addr, ignoreCase = true)) {
+                                        pairingAddress = null
+                                        pairingName = null
+                                        activePairingPrompt = null
+                                        discoveryStatusNote = null
+                                    }
+                                    publishDiscovery()
+                                    if (prevState == BluetoothDevice.BOND_BONDING) {
+                                        clearError()
+                                        if (isDualModeEnabled(app) && hasConnectPermission(app)) {
+                                            // Brief delay lets Android TV finish SDP service discovery before HID L2CAP connect
+                                            scheduler.schedule({
+                                                if (connectedDevice == null) {
+                                                    connectByAddress(app, addr)
+                                                }
+                                            }, 750L, TimeUnit.MILLISECONDS)
                                         }
-                                    }, 750L, TimeUnit.MILLISECONDS)
+                                    }
+                                }
+                                BluetoothDevice.BOND_NONE -> {
+                                    if (prevState == BluetoothDevice.BOND_BONDING || pairingAddress.equals(addr, ignoreCase = true)) {
+                                        cancelPairingWatchdog()
+                                        pairingAddress = null
+                                        pairingName = null
+                                        activePairingPrompt = null
+                                        discoveryStatusNote = "Pairing with $label did not finish. Accept the Pair popup on both phone & TV, or try Guided TV Pair."
+                                        publishDiscovery()
+                                    }
                                 }
                             }
                             publishStatus(app)
@@ -438,9 +666,17 @@ internal object BluetoothHidController {
                             val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
                             if (state == BluetoothAdapter.STATE_OFF) {
                                 cancelWatchdog()
+                                cancelDiscoveryWatchdog()
+                                cancelPairingWatchdog()
                                 connectedDevice = null
                                 connectingAddress = null
                                 appRegistered = false
+                                scanningNow = false
+                                pairingAddress = null
+                                pairingName = null
+                                activePairingPrompt = null
+                                discoveredDevices.clear()
+                                publishDiscovery()
                             } else if (state == BluetoothAdapter.STATE_ON && isDualModeEnabled(app)) {
                                 ensureInitialized(app, autoConnectSaved = true)
                             }
@@ -452,6 +688,10 @@ internal object BluetoothHidController {
             val filter = IntentFilter().apply {
                 addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
                 addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                addAction(BluetoothDevice.ACTION_FOUND)
+                addAction(BluetoothAdapter.ACTION_DISCOVERY_STARTED)
+                addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+                addAction(BluetoothDevice.ACTION_PAIRING_REQUEST)
             }
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -461,6 +701,163 @@ internal object BluetoothHidController {
                 }
                 bondReceiverRegistered = true
             }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun startDiscovery(context: Context): Boolean {
+        val app = context.applicationContext
+        appContext = app
+        if (!isSupported() || !hasScanPermission(app) || !hasConnectPermission(app)) return false
+        val adapter = bluetoothAdapter(app) ?: return false
+        if (!adapter.isEnabled) return false
+
+        ensureInitialized(app, autoConnectSaved = false)
+        ensureBondReceiverRegistered(app)
+        runCatching {
+            if (adapter.isDiscovering) adapter.cancelDiscovery()
+        }
+        discoveredDevices.clear()
+        discoveryStatusNote = null
+        scanningNow = true
+        publishDiscovery()
+
+        val started = runCatching { adapter.startDiscovery() }.getOrDefault(false)
+        if (!started) {
+            scanningNow = false
+            discoveryStatusNote = "Could not start Bluetooth scan. Make sure Bluetooth is on and try again."
+            publishDiscovery()
+            return false
+        }
+        scheduleDiscoveryWatchdog(app)
+        return true
+    }
+
+    @SuppressLint("MissingPermission")
+    fun stopDiscovery(context: Context) {
+        val app = context.applicationContext
+        cancelDiscoveryWatchdog()
+        if (hasScanPermission(app)) {
+            runCatching {
+                val adapter = bluetoothAdapter(app)
+                if (adapter != null && adapter.isDiscovering) {
+                    adapter.cancelDiscovery()
+                }
+            }
+        }
+        if (scanningNow) {
+            scanningNow = false
+            publishDiscovery()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun pairAndConnectDevice(context: Context, address: String, displayName: String? = null): Boolean {
+        val app = context.applicationContext
+        appContext = app
+        if (!isSupported() || !hasConnectPermission(app)) return false
+        val adapter = bluetoothAdapter(app) ?: return false
+        if (!adapter.isEnabled) return false
+
+        if (!isDualModeEnabled(app)) {
+            setDualModeEnabled(app, true)
+        }
+        stopDiscovery(app)
+        clearError()
+        ensureInitialized(app, autoConnectSaved = false)
+        ensureBondReceiverRegistered(app)
+
+        val device = runCatching { adapter.getRemoteDevice(address.uppercase()) }.getOrNull() ?: return false
+        val label = displayName?.takeIf { it.isNotBlank() }
+            ?: runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: address
+
+        val bondState = runCatching { device.bondState }.getOrDefault(BluetoothDevice.BOND_NONE)
+        if (bondState == BluetoothDevice.BOND_BONDED) {
+            cancelActivePairing()
+            return connectByAddress(app, device.address, resetRetry = true)
+        }
+
+        pairingAddress = device.address
+        pairingName = label
+        activePairingPrompt = null
+        discoveryStatusNote = null
+        schedulePairingWatchdog(label)
+        publishDiscovery()
+
+        val started = runCatching { device.createBond() }.getOrDefault(false)
+        if (!started) {
+            cancelPairingWatchdog()
+            pairingAddress = null
+            pairingName = null
+            discoveryStatusNote = "Could not start direct pairing with $label. Open TV Bluetooth pairing and try again."
+            publishDiscovery()
+        }
+        return started
+    }
+
+    @SuppressLint("MissingPermission")
+    fun submitPairingPin(context: Context, address: String, pin: String): Boolean {
+        val cleaned = pin.trim()
+        if (cleaned.isEmpty()) return false
+        val app = context.applicationContext
+        if (!isSupported() || !hasConnectPermission(app)) return false
+        val adapter = bluetoothAdapter(app) ?: return false
+        val device = runCatching { adapter.getRemoteDevice(address.uppercase()) }.getOrNull() ?: return false
+        val sent = runCatching { device.setPin(cleaned.toByteArray(Charsets.UTF_8)) }.getOrDefault(false)
+        if (sent) {
+            val label = pairingName ?: address
+            activePairingPrompt = null
+            discoveryStatusNote = "PIN sent to $label — finishing pairing…"
+            publishDiscovery()
+        }
+        return sent
+    }
+
+    private fun scheduleDiscoveryWatchdog(app: Context) {
+        cancelDiscoveryWatchdog()
+        discoveryWatchdog = scheduler.schedule({
+            if (scanningNow) {
+                stopDiscovery(app)
+            }
+        }, DISCOVERY_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private fun cancelDiscoveryWatchdog() {
+        discoveryWatchdog?.cancel(false)
+        discoveryWatchdog = null
+    }
+
+    private fun schedulePairingWatchdog(label: String) {
+        cancelPairingWatchdog()
+        pairingWatchdog = scheduler.schedule({
+            if (pairingAddress != null) {
+                pairingAddress = null
+                pairingName = null
+                activePairingPrompt = null
+                discoveryStatusNote = "Pairing with $label timed out. Make sure your TV is on its Bluetooth pairing screen and accept the Pair prompt."
+                publishDiscovery()
+            }
+        }, PAIRING_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private fun cancelPairingWatchdog() {
+        pairingWatchdog?.cancel(false)
+        pairingWatchdog = null
+    }
+
+    private fun publishDiscovery() {
+        val next = BtDiscoverySnapshot(
+            scanning = scanningNow,
+            devices = discoveredDevices.values.toList(),
+            pairingAddress = pairingAddress,
+            pairingName = pairingName,
+            pairingPrompt = activePairingPrompt,
+            statusNote = discoveryStatusNote
+        )
+        discoverySnapshot = next
+        for (listener in discoveryListeners) {
+            runCatching { listener(next) }
         }
     }
 

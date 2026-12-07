@@ -3,6 +3,7 @@ package dev.a4tvbridge.independent
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -91,15 +92,30 @@ internal fun findMatchingPairedTvHost(
     return null
 }
 
+internal fun formatPasskeyForDisplay(passkey: String): String {
+    val clean = passkey.trim()
+    return if (clean.length == 6) "${clean.substring(0, 3)} ${clean.substring(3)}" else clean
+}
+
+internal fun rssiStrengthLabel(rssi: Int?): String? = when {
+    rssi == null -> null
+    rssi >= -58 -> "Strong signal"
+    rssi >= -74 -> "Good signal"
+    else -> "Nearby"
+}
+
 /**
- * Interactive 1-tap setup & status sheet for Hybrid Dual Connectivity (Bluetooth HID + Wi-Fi ADB).
- * Automatically identifies the currently connected TV over ADB, offers a single-tap Connect or
- * 1-Tap Pair flow, auto-connects the instant pairing finishes, and diagnoses stale/pre-HID bonds.
+ * Interactive in-app setup, live device scanner, direct pairing (with PIN / 6-digit passkey UI),
+ * and connection manager for Hybrid Dual Connectivity (Bluetooth HID + Wi-Fi ADB).
  */
 internal fun BridgeActivity.showBluetoothHidSheet() {
     showSheet("Dual Connectivity (BT + Wi-Fi)", icon = Mark.WIFI) { popup, frame ->
         val body = column()
         var showOtherPaired = false
+        var showOtherNearby = false
+        var lastPairingRenderKey: String? = null
+        var latestHidSnap = BluetoothHidController.currentStatus(this)
+        var latestDiscoverySnap = BluetoothHidController.currentDiscoverySnapshot()
 
         // 1. Live Connection Status Banner
         val statusCard = column().apply {
@@ -120,11 +136,15 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             bottomMargin = px(10)
         })
 
-        // 2. Dynamic Hero Action / Error Recovery Slot (1-Tap Connect, 1-Tap Pair, or Re-Pair Recovery)
+        // 2. Live Pairing & PIN / 6-Digit Passkey Card (shown while bonding directly in-app)
+        val pairingSlot = column()
+        body.addView(pairingSlot, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+
+        // 3. Dynamic Hero 1-Tap Action / Permission / Error Recovery Slot
         val heroSlot = column()
         body.addView(heroSlot, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
-        // 3. Hybrid Dual Mode On/Off Toggle Card
+        // 4. Hybrid Dual Mode On/Off Toggle Card
         val toggleCard = row().apply {
             minimumHeight = px(62)
             setPadding(px(14), px(11), px(14), px(11))
@@ -150,32 +170,75 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             bottomMargin = px(10)
         })
 
-        // 4. Paired TVs List (Matched TV & TV-like devices first, unrelated accessories collapsed)
-        val pairedHeaderRow = row().apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(sectionLabel("Paired TVs"), LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-        }
-        val devicesListHost = column()
-        lateinit var renderAll: (BtHidStatusSnapshot) -> Unit
+        lateinit var renderAll: () -> Unit
 
-        val refreshListBtn = textButton("Refresh") {
-            BluetoothHidController.clearError()
-            BluetoothHidController.ensureInitialized(this, autoConnectSaved = false)
-            renderAll(BluetoothHidController.currentStatus(this))
-        }.apply {
-            textSize = 12f
-            minHeight = px(36)
-            minimumHeight = px(36)
-        }
-        pairedHeaderRow.addView(refreshListBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
-        body.addView(pairedHeaderRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-            bottomMargin = px(6)
-        })
-        body.addView(devicesListHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-            bottomMargin = px(10)
-        })
+        // Helper: Start or stop live nearby Bluetooth device scan
+        fun triggerNearbyScan() {
+            if (BluetoothHidController.currentDiscoverySnapshot().scanning) {
+                BluetoothHidController.stopDiscovery(this)
+                renderAll()
+                return
+            }
+            fun runScan() {
+                val tv = connection
+                if (tv != null) {
+                    scope.launch(Dispatchers.IO) {
+                        runCatching { tv.ensureBluetoothEnabledAndOpenPairing(openAccessoryScreen = false) }
+                    }
+                }
+                val started = BluetoothHidController.startDiscovery(this)
+                if (started) {
+                    report("Scanning for available Bluetooth devices nearby…", NoticeTone.WORKING)
+                } else {
+                    report("Could not start Bluetooth scan. Make sure Bluetooth is turned on.", NoticeTone.ERROR)
+                }
+                renderAll()
+            }
 
-        // Helper: 1-Tap Seamless Connect to a paired TV (ensures TV BT is awake over ADB first)
+            if (!BluetoothHidController.hasScanPermission(this) || !BluetoothHidController.hasConnectPermission(this)) {
+                requestBluetoothScanPermissions { granted ->
+                    if (granted) {
+                        runScan()
+                    } else {
+                        report("Nearby Bluetooth scan permission is required to list available devices.", NoticeTone.INFO)
+                        renderAll()
+                    }
+                }
+            } else {
+                runScan()
+            }
+        }
+
+        // Helper: Initiate direct in-app pairing (createBond) + automatic HID connect once bonded
+        fun pairDeviceDirectly(address: String, displayName: String) {
+            fun startBond() {
+                val tv = connection
+                if (tv != null) {
+                    scope.launch(Dispatchers.IO) {
+                        runCatching { tv.ensureBluetoothEnabledAndOpenPairing(openAccessoryScreen = false) }
+                    }
+                }
+                val started = BluetoothHidController.pairAndConnectDevice(this, address, displayName)
+                if (started) {
+                    report("Pairing directly with $displayName… Accept the Pair prompt on your phone & TV.", NoticeTone.WORKING)
+                } else {
+                    report("Could not start direct pairing with $displayName. Try Guided TV Pair below.", NoticeTone.ERROR)
+                }
+                renderAll()
+            }
+
+            if (!BluetoothHidController.hasConnectPermission(this)) {
+                requestBluetoothHidPermissions { granted ->
+                    if (granted) startBond()
+                    else report("Bluetooth permission is required to pair directly.", NoticeTone.INFO)
+                    renderAll()
+                }
+            } else {
+                startBond()
+            }
+        }
+
+        // Helper: 1-Tap Seamless Connect to an already paired TV
         fun connectToHostSeamlessly(host: BtPairedHost) {
             if (!BluetoothHidController.isDualModeEnabled(this)) {
                 BluetoothHidController.setDualModeEnabled(this, true)
@@ -194,10 +257,12 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             }
         }
 
-        // Helper: 1-Tap Guided Pair (registers HID profile -> opens TV Add Accessory -> makes phone discoverable)
+        // Helper: Guided TV-side Pairing fallback (makes phone discoverable & opens TV Add Accessory screen)
         fun launchGuidedPairFlow(isRepair: Boolean = false) {
             fun runPairSteps() {
                 BluetoothHidController.clearError()
+                BluetoothHidController.clearDiscoveryNote()
+                BluetoothHidController.stopDiscovery(this)
                 BluetoothHidController.ensureInitialized(this, autoConnectSaved = false)
                 val tv = connection
                 if (tv != null) {
@@ -225,22 +290,68 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                     } else {
                         report("Bluetooth permission is required to pair your phone as a TV remote.", NoticeTone.ERROR)
                     }
-                    renderAll(BluetoothHidController.currentStatus(this))
+                    renderAll()
                 }
             } else {
                 runPairSteps()
             }
         }
 
-        // 5. Manual Pairing Shortcuts
-        val manualHeader = sectionLabel("Pairing shortcuts")
+        // 5. Paired TVs Section
+        val pairedHeaderRow = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(sectionLabel("Paired TVs"), LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        }
+        val devicesListHost = column()
+        val refreshListBtn = textButton("Refresh") {
+            BluetoothHidController.clearError()
+            BluetoothHidController.ensureInitialized(this, autoConnectSaved = false)
+            latestHidSnap = BluetoothHidController.currentStatus(this)
+            renderAll()
+        }.apply {
+            textSize = 12f
+            minHeight = px(36)
+            minimumHeight = px(36)
+        }
+        pairedHeaderRow.addView(refreshListBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+        body.addView(pairedHeaderRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(6)
+        })
+        body.addView(devicesListHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(10)
+        })
+
+        // 6. Available Nearby Bluetooth Devices Section (In-App First-Time Pairing!)
+        val nearbyHeaderRow = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(sectionLabel("Available nearby devices"), LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        }
+        val scanActionBtn = textButton("Scan") {
+            triggerNearbyScan()
+        }.apply {
+            textSize = 12f
+            minHeight = px(36)
+            minimumHeight = px(36)
+            contentDescription = "Scan for available Bluetooth devices nearby"
+        }
+        nearbyHeaderRow.addView(scanActionBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+        body.addView(nearbyHeaderRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(6)
+        })
+        val nearbyListHost = column()
+        body.addView(nearbyListHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(10)
+        })
+
+        // 7. TV-Side Pairing Shortcuts (Fallback for strict TV boxes)
+        val manualHeader = sectionLabel("TV-side pairing shortcuts")
         body.addView(manualHeader, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             topMargin = px(2)
             bottomMargin = px(6)
         })
         val pairGridHost = column()
         val pairButtons = mutableListOf<android.widget.Button>()
-        pairButtons += button("Make Discoverable") { launchGuidedPairFlow(isRepair = false) }
+        pairButtons += button("Guided TV Pair") { launchGuidedPairFlow(isRepair = false) }
         if (connection != null) {
             pairButtons += button("Open TV BT Settings") {
                 tvTask({ ensureBluetoothEnabledAndOpenPairing(openAccessoryScreen = true) }) {
@@ -265,12 +376,12 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             bottomMargin = px(10)
         })
 
-        // 6. Pro Tip Card (5 GHz Wi-Fi + BT HID)
+        // 8. Latency Tip Card
         val tipCard = outlinedCard(surfaceElevated, radius = 14, stroke = 1)
-        tipCard.addView(text("Latency Tip · Best Setup", 12, accent, bold = true))
+        tipCard.addView(text("Latency Tip · First-Time Pairing", 12, accent, bold = true))
         tipCard.addView(
             text(
-                "Pair once while A4 TV Bridge is open so your TV detects this phone as a Remote & Mouse. After pairing, A4 TV Bridge auto-connects Bluetooth Fast (~8–15ms) whenever you open the app.",
+                "Pair directly from Available Nearby Devices above (or Guided TV Pair for strict Android TV boxes). Android will show a 1-tap system Pair confirmation, and A4 TV Bridge will auto-connect as a ~10ms Remote & Air Mouse right after.",
                 11,
                 muted
             ).apply {
@@ -282,7 +393,9 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             bottomMargin = px(6)
         })
 
-        renderAll = { snap ->
+        renderAll = {
+            val snap = latestHidSnap
+            val disc = latestDiscoverySnap
             val enabled = BluetoothHidController.isDualModeEnabled(this)
             val wifiOnline = connection != null
             val tvBtInfo = connectedTvBtIdentity
@@ -298,6 +411,7 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                 tvBtName = tvBtInfo?.name ?: tvTitle() ?: connection?.model,
                 savedHostAddress = savedAddr
             )
+            val isPairingNow = disc.pairingAddress != null || disc.pairingPrompt != null
 
             // Sync toggle card
             toggleCard.background = interactiveBackground(
@@ -330,7 +444,7 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                     StatusStyle(
                         orange, warningBg, orange,
                         "Bluetooth Permission Needed",
-                        "Grant Bluetooth permission so A4 TV Bridge can connect seamlessly as a fast TV remote."
+                        "Grant Bluetooth permission so A4 TV Bridge can scan, pair, and connect directly as a fast TV remote."
                     )
                 }
                 snap.state == BtHidConnectionState.BLUETOOTH_OFF -> {
@@ -349,6 +463,14 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                         else "Remote & Mouse connected to $hostLabel over Bluetooth. Connect Wi-Fi ADB for Apps, Files & Mirror."
                     )
                 }
+                isPairingNow -> {
+                    val pName = disc.pairingPrompt?.deviceName ?: disc.pairingName ?: "Bluetooth TV"
+                    StatusStyle(
+                        accent, tint, accent,
+                        "Pairing with $pName…",
+                        "Confirm the pairing prompt or PIN below. A4 TV Bridge will connect automatically once paired."
+                    )
+                }
                 snap.state == BtHidConnectionState.CONNECTING -> {
                     StatusStyle(
                         accent, tint, accent,
@@ -360,8 +482,11 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                     StatusStyle(
                         accent, tint, accent,
                         if (wifiOnline) "Ready to Connect BT HID · Wi-Fi ADB Live" else "Ready to Pair TV over Bluetooth",
-                        if (matchedTv != null) "Tap the 1-tap connect button below to link ${matchedTv.name} for ~10ms input."
-                        else "Tap 1-Tap Pair below — your TV will open pairing and auto-connect right after."
+                        when {
+                            matchedTv != null -> "Tap Connect below to link ${matchedTv.name} for ~10ms input."
+                            !tvBtInfo?.address.isNullOrBlank() -> "Detected your Wi-Fi TV’s Bluetooth address — tap Pair & Connect Directly below."
+                            else -> "Scan Available Nearby Devices below to pair your TV directly from this app."
+                        }
                     )
                 }
             }
@@ -371,6 +496,139 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             }
             statusTitle.text = titleStr
             statusSubtitle.text = subStr
+
+            // Sync Live Pairing / PIN / 6-Digit Passkey Card (only rebuild when pairing key changes so PIN EditText keeps focus)
+            val prompt = disc.pairingPrompt
+            val pairingKey = if (!isPairingNow) {
+                null
+            } else {
+                "${disc.pairingAddress.orEmpty()}|${prompt?.variant?.name.orEmpty()}|${prompt?.passkey.orEmpty()}|${disc.pairingName.orEmpty()}"
+            }
+            if (pairingKey != lastPairingRenderKey) {
+                lastPairingRenderKey = pairingKey
+                pairingSlot.removeAllViews()
+                if (isPairingNow) {
+                    val targetName = prompt?.deviceName ?: disc.pairingName ?: disc.pairingAddress ?: "Bluetooth Device"
+                    val targetAddr = prompt?.deviceAddress ?: disc.pairingAddress.orEmpty()
+                    val pairCard = column().apply {
+                        background = card(tint, 16, outlined = false).apply {
+                            setStroke(px(1), accent)
+                        }
+                        setPadding(px(14), px(12), px(14), px(12))
+                    }
+                    val headRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+                    headRow.addView(
+                        text("Pairing with $targetName", 14, ink, bold = true),
+                        LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f)
+                    )
+                    headRow.addView(
+                        textButton("Cancel") {
+                            BluetoothHidController.cancelActivePairing()
+                        }.apply {
+                            textSize = 12f
+                            minHeight = px(32)
+                            minimumHeight = px(32)
+                        }
+                    )
+                    pairCard.addView(headRow)
+
+                    when (prompt?.variant) {
+                        BtPairingVariant.PIN_INPUT -> {
+                            pairCard.addView(
+                                text("This device requires a Bluetooth PIN. Enter the PIN shown on your TV or tap a common PIN below:", 12, muted).apply {
+                                    setPadding(0, px(4), 0, px(8))
+                                    setLineSpacing(px(2).toFloat(), 1f)
+                                }
+                            )
+                            val pinField = input("Enter Pairing PIN (e.g. 0000 or 1234)").apply {
+                                inputType = InputType.TYPE_CLASS_NUMBER
+                                isSingleLine = true
+                                setPadding(px(12), px(10), px(12), px(10))
+                                contentDescription = "Bluetooth pairing PIN input"
+                            }
+                            pairCard.addView(pinField, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                                bottomMargin = px(8)
+                            })
+                            val quickPinRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+                            listOf("0000", "1234").forEach { preset ->
+                                val chip = text(preset, 12, accent, bold = true).apply {
+                                    background = interactiveBackground(card(surfaceElevated, 10, outlined = true), 10)
+                                    setPadding(px(12), px(7), px(12), px(7))
+                                    isClickable = true
+                                    isFocusable = true
+                                    contentDescription = "Fill PIN $preset"
+                                    setOnClickListener {
+                                        pinField.setText(preset)
+                                        pinField.setSelection(preset.length)
+                                    }
+                                }
+                                quickPinRow.addView(chip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+                                    marginEnd = px(8)
+                                })
+                            }
+                            val sendPinBtn = button("Send PIN", emphasis = true) {
+                                val entered = pinField.text?.toString()?.trim().orEmpty()
+                                if (entered.isEmpty()) {
+                                    report("Enter the pairing PIN first.", NoticeTone.INFO)
+                                } else {
+                                    val sent = BluetoothHidController.submitPairingPin(this, targetAddr, entered)
+                                    if (sent) {
+                                        report("Sent PIN to $targetName…", NoticeTone.WORKING)
+                                    } else {
+                                        report("Could not send PIN to $targetName.", NoticeTone.ERROR)
+                                    }
+                                }
+                            }
+                            quickPinRow.addView(sendPinBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+                            pairCard.addView(quickPinRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+                        }
+                        BtPairingVariant.PASSKEY_CONFIRMATION, BtPairingVariant.DISPLAY_PASSKEY -> {
+                            val code = prompt.passkey
+                            if (!code.isNullOrBlank()) {
+                                val codeBox = column().apply {
+                                    background = card(surfaceElevated, 12, outlined = true)
+                                    gravity = Gravity.CENTER_HORIZONTAL
+                                    setPadding(px(12), px(10), px(12), px(10))
+                                }
+                                codeBox.addView(text("PAIRING CODE", 10, muted, bold = true))
+                                codeBox.addView(text(formatPasskeyForDisplay(code), 24, accent, bold = true).apply {
+                                    typeface = monoTypeface
+                                    setPadding(0, px(2), 0, 0)
+                                })
+                                pairCard.addView(codeBox, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                                    topMargin = px(8)
+                                    bottomMargin = px(8)
+                                })
+                            }
+                            val note = if (prompt.variant == BtPairingVariant.DISPLAY_PASSKEY) {
+                                "Type this code on your TV if prompted, then confirm Pair. A4 TV Bridge will connect automatically."
+                            } else {
+                                "Confirm this code matches your TV, then tap Pair on Android's system popup and on your TV. A4 TV Bridge auto-connects right after."
+                            }
+                            pairCard.addView(text(note, 12, muted).apply {
+                                setPadding(0, px(2), 0, 0)
+                                setLineSpacing(px(2).toFloat(), 1f)
+                            })
+                        }
+                        else -> {
+                            pairCard.addView(
+                                text(
+                                    "Waiting for Bluetooth pairing confirmation… Tap Pair on Android's system popup (and confirm on your TV if shown). A4 TV Bridge will auto-connect the instant pairing completes.",
+                                    12,
+                                    muted
+                                ).apply {
+                                    setPadding(0, px(4), 0, 0)
+                                    setLineSpacing(px(2).toFloat(), 1f)
+                                }
+                            )
+                        }
+                    }
+
+                    pairingSlot.addView(pairCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                        bottomMargin = px(10)
+                    })
+                }
+            }
 
             // Sync Hero 1-Tap Action / Permission / Error Recovery slot
             heroSlot.removeAllViews()
@@ -383,7 +641,8 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                         } else {
                             report("Bluetooth permission denied — continuing over Wi-Fi ADB.", NoticeTone.INFO)
                         }
-                        renderAll(BluetoothHidController.currentStatus(this))
+                        latestHidSnap = BluetoothHidController.currentStatus(this)
+                        renderAll()
                     }
                 }
                 heroSlot.addView(grantBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -399,7 +658,7 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                 heroSlot.addView(enableBtBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                     bottomMargin = px(10)
                 })
-            } else if (enabled && snap.state == BtHidConnectionState.READY) {
+            } else if (enabled && snap.state == BtHidConnectionState.READY && !isPairingNow) {
                 if (!snap.lastError.isNullOrBlank()) {
                     val errCard = outlinedCard(warningBg, radius = 14, stroke = 1).apply {
                         background = card(warningBg, 14, outlined = false).apply { setStroke(px(1), orange) }
@@ -435,18 +694,28 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                     heroSlot.addView(oneTapConnect, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                         bottomMargin = px(10)
                     })
-                } else {
-                    val tvLabel = tvTitle() ?: connection?.model ?: "Your TV"
-                    val oneTapPair = button("1-Tap Pair with $tvLabel", emphasis = true) {
-                        launchGuidedPairFlow(isRepair = false)
+                } else if (!tvBtInfo?.address.isNullOrBlank()) {
+                    val tvLabel = tvBtInfo.name ?: tvTitle() ?: connection?.model ?: "Connected TV"
+                    val directPairBtn = button("Pair & Connect $tvLabel Directly", emphasis = true) {
+                        pairDeviceDirectly(tvBtInfo.address, tvLabel)
                     }
-                    heroSlot.addView(oneTapPair, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                    heroSlot.addView(directPairBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                        bottomMargin = px(10)
+                    })
+                } else {
+                    val scanHeroBtn = button(
+                        if (disc.scanning) "Stop Scanning Nearby Devices" else "Scan Available Bluetooth Devices",
+                        emphasis = true
+                    ) {
+                        triggerNearbyScan()
+                    }
+                    heroSlot.addView(scanHeroBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                         bottomMargin = px(10)
                     })
                 }
             }
 
-            // Sync paired TVs list (prioritizing matched TV, saved TV & TV-named devices)
+            // Sync Paired TVs list
             devicesListHost.removeAllViews()
             if (!BluetoothHidController.isSupported()) {
                 devicesListHost.addView(text("Not available on this Android version.", 12, muted))
@@ -458,10 +727,10 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                 )
             } else if (hosts.isEmpty()) {
                 val emptyCard = outlinedCard(surfaceElevated, radius = 14, stroke = 1)
-                emptyCard.addView(text("No paired Bluetooth devices yet.", 13, ink, bold = true))
+                emptyCard.addView(text("No paired Bluetooth TVs yet.", 13, ink, bold = true))
                 emptyCard.addView(
                     text(
-                        "Tap \"1-Tap Pair\" above — A4 TV Bridge opens TV Bluetooth pairing and auto-connects the moment you confirm.",
+                        "Tap Scan in Available Nearby Devices below to pair your TV directly inside this app.",
                         12,
                         muted
                     ).apply {
@@ -587,7 +856,7 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                         else "Other paired devices (${otherHosts.size}) ▾"
                     ) {
                         showOtherPaired = !showOtherPaired
-                        renderAll(BluetoothHidController.currentStatus(this))
+                        renderAll()
                     }.apply {
                         textSize = 12f
                         setTextColor(muted)
@@ -603,6 +872,189 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                     }
                 }
             }
+
+            // Sync Available Nearby Bluetooth Devices Section
+            scanActionBtn.text = if (disc.scanning) "Stop" else "Scan"
+            scanActionBtn.isEnabled = BluetoothHidController.isSupported() &&
+                snap.state != BtHidConnectionState.BLUETOOTH_OFF &&
+                snap.state != BtHidConnectionState.UNSUPPORTED
+            nearbyListHost.removeAllViews()
+
+            if (!BluetoothHidController.isSupported() || snap.state == BtHidConnectionState.BLUETOOTH_OFF) {
+                nearbyListHost.addView(
+                    text("Turn on Bluetooth above to scan and pair nearby devices directly.", 12, muted).apply {
+                        setPadding(px(4), px(2), px(4), px(2))
+                    }
+                )
+            } else if (!BluetoothHidController.hasScanPermission(this) || !BluetoothHidController.hasConnectPermission(this)) {
+                val permCard = outlinedCard(surfaceElevated, radius = 14, stroke = 1)
+                permCard.addView(text("Pair First-Time TVs Directly In-App", 13, ink, bold = true))
+                permCard.addView(
+                    text("Allow nearby Bluetooth scanning to list available TVs and pair without opening Phone Settings.", 12, muted).apply {
+                        setPadding(0, px(4), 0, px(10))
+                        setLineSpacing(px(2).toFloat(), 1f)
+                    }
+                )
+                permCard.addView(button("Scan Nearby Bluetooth Devices") { triggerNearbyScan() })
+                nearbyListHost.addView(permCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+            } else {
+                if (disc.scanning) {
+                    val scanBanner = row().apply {
+                        background = card(tint, 12, outlined = false).apply { setStroke(px(1), accent) }
+                        setPadding(px(12), px(9), px(12), px(9))
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    scanBanner.addView(
+                        text("Scanning nearby Bluetooth devices…", 12, accent, bold = true),
+                        LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f)
+                    )
+                    scanBanner.addView(
+                        text("${disc.devices.size} found", 11, muted).apply { typeface = monoTypeface }
+                    )
+                    nearbyListHost.addView(scanBanner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                        bottomMargin = px(8)
+                    })
+                }
+
+                if (!disc.statusNote.isNullOrBlank()) {
+                    val noteCard = outlinedCard(surfaceElevated, radius = 12, stroke = 1)
+                    noteCard.addView(text(disc.statusNote, 12, muted).apply {
+                        setLineSpacing(px(2).toFloat(), 1f)
+                    })
+                    nearbyListHost.addView(noteCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                        bottomMargin = px(8)
+                    })
+                }
+
+                val pairedAddrs = hosts.map { it.address.uppercase() }.toSet()
+                val unpairedFound = sortDiscoveredBluetoothDevices(
+                    devices = disc.devices.filterNot { it.address.uppercase() in pairedAddrs },
+                    tvBtAddress = tvBtInfo?.address,
+                    tvBtName = tvBtInfo?.name ?: tvTitle() ?: connection?.model
+                )
+
+                if (unpairedFound.isEmpty() && !disc.scanning) {
+                    val idleCard = outlinedCard(surfaceElevated, radius = 14, stroke = 1)
+                    idleCard.addView(
+                        text(
+                            "Tap Scan to discover nearby TVs and pair directly here. Keep your TV’s Bluetooth pairing screen open so it broadcasts.",
+                            12,
+                            muted
+                        ).apply {
+                            setLineSpacing(px(2).toFloat(), 1f)
+                        }
+                    )
+                    nearbyListHost.addView(idleCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+                } else if (unpairedFound.isNotEmpty()) {
+                    val primaryNearby = unpairedFound.filter { dev ->
+                        (!tvBtInfo?.address.isNullOrBlank() && dev.address.equals(tvBtInfo.address, ignoreCase = true)) ||
+                            dev.isTvLikely ||
+                            !dev.name.equals(dev.address, ignoreCase = true)
+                    }.take(5).ifEmpty { unpairedFound.take(3) }
+
+                    val otherNearby = unpairedFound.filterNot { d -> primaryNearby.any { it.address == d.address } }
+
+                    fun addNearbyRow(dev: BtDiscoveredDevice, addBottomGap: Boolean) {
+                        val isThisTv = !tvBtInfo?.address.isNullOrBlank() && dev.address.equals(tvBtInfo.address, ignoreCase = true)
+                        val isBondingThis = disc.pairingAddress.equals(dev.address, ignoreCase = true)
+
+                        val itemRow = row().apply {
+                            background = card(if (isThisTv || isBondingThis) tint else field, 14, outlined = false).apply {
+                                setStroke(px(1), if (isThisTv || isBondingThis) accent else edge)
+                            }
+                            minimumHeight = px(56)
+                            setPadding(px(12), px(9), px(10), px(9))
+                        }
+                        val iconBadge = FrameLayout(this).apply {
+                            background = card(tint, 10, outlined = false).apply {
+                                setStroke(px(1), accent)
+                            }
+                            addView(
+                                Glyph(this@showBluetoothHidSheet, if (dev.isTvLikely || isThisTv) Mark.TV else Mark.WIFI, accent, 16),
+                                FrameLayout.LayoutParams(px(18), px(18), Gravity.CENTER)
+                            )
+                        }
+                        itemRow.addView(iconBadge, LinearLayout.LayoutParams(px(34), px(34)).apply { marginEnd = px(10) })
+
+                        val metaCol = column().apply {
+                            addView(text(dev.name, 14, ink, bold = true).apply {
+                                isSingleLine = true
+                                ellipsize = android.text.TextUtils.TruncateAt.END
+                            })
+                            val strength = rssiStrengthLabel(dev.rssi)
+                            val sub = buildString {
+                                append(dev.address)
+                                when {
+                                    isBondingThis -> append(" · Pairing…")
+                                    isThisTv -> append(" · This TV")
+                                    dev.isTvLikely && strength != null -> append(" · TV · $strength")
+                                    dev.isTvLikely -> append(" · TV")
+                                    strength != null -> append(" · $strength")
+                                }
+                            }
+                            addView(text(sub, 11, if (isThisTv || isBondingThis) accent else muted).apply {
+                                typeface = monoTypeface
+                                setPadding(0, px(2), 0, 0)
+                                isSingleLine = true
+                                ellipsize = android.text.TextUtils.TruncateAt.END
+                            })
+                        }
+                        itemRow.addView(metaCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+
+                        val pairPill = text(
+                            if (isBondingThis) "Pairing…" else "Pair",
+                            12,
+                            if (isBondingThis) muted else onAccent,
+                            bold = true
+                        ).apply {
+                            background = interactiveBackground(
+                                if (isBondingThis) card(surfaceElevated, 10, outlined = true) else card(accentStrong, 10, outlined = false),
+                                radius = 10
+                            )
+                            gravity = Gravity.CENTER
+                            minHeight = px(40)
+                            minimumHeight = px(40)
+                            setPadding(px(12), px(6), px(12), px(6))
+                            isClickable = !isBondingThis
+                            isFocusable = !isBondingThis
+                            contentDescription = "Pair and connect Bluetooth HID to ${dev.name}"
+                            setOnClickListener {
+                                pairDeviceDirectly(dev.address, dev.name)
+                            }
+                        }
+                        itemRow.addView(pairPill, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+                        nearbyListHost.addView(itemRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                            if (addBottomGap) bottomMargin = px(7)
+                        })
+                    }
+
+                    primaryNearby.forEachIndexed { idx, dev ->
+                        addNearbyRow(dev, addBottomGap = idx < primaryNearby.lastIndex || otherNearby.isNotEmpty())
+                    }
+
+                    if (otherNearby.isNotEmpty()) {
+                        val toggleNearby = textButton(
+                            if (showOtherNearby) "Hide other nearby devices (${otherNearby.size}) ▴"
+                            else "Other nearby devices (${otherNearby.size}) ▾"
+                        ) {
+                            showOtherNearby = !showOtherNearby
+                            renderAll()
+                        }.apply {
+                            textSize = 12f
+                            setTextColor(muted)
+                            contentDescription = "Toggle other nearby Bluetooth devices"
+                        }
+                        nearbyListHost.addView(toggleNearby, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+                            bottomMargin = if (showOtherNearby) px(6) else 0
+                        })
+                        if (showOtherNearby) {
+                            otherNearby.forEachIndexed { idx, dev ->
+                                addNearbyRow(dev, addBottomGap = idx < otherNearby.lastIndex)
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         toggleCard.setOnClickListener {
@@ -612,13 +1064,24 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                 if (next) "Hybrid Dual Connectivity enabled." else "Hybrid Dual Connectivity paused (Wi-Fi ADB only).",
                 NoticeTone.INFO
             )
-            renderAll(BluetoothHidController.currentStatus(this))
+            latestHidSnap = BluetoothHidController.currentStatus(this)
+            renderAll()
         }
 
         val statusListener: (BtHidStatusSnapshot) -> Unit = { nextSnap ->
             runOnUiThread {
+                latestHidSnap = nextSnap
                 if (popup.isShowing && !isFinishing && !isDestroyed) {
-                    renderAll(nextSnap)
+                    renderAll()
+                }
+            }
+        }
+
+        val discoveryListener: (BtDiscoverySnapshot) -> Unit = { nextDisc ->
+            runOnUiThread {
+                latestDiscoverySnap = nextDisc
+                if (popup.isShowing && !isFinishing && !isDestroyed) {
+                    renderAll()
                 }
             }
         }
@@ -634,16 +1097,19 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                 connectedTvBtIdentity = info
                 withContext(Dispatchers.Main) {
                     if (popup.isShowing && !isFinishing && !isDestroyed) {
-                        renderAll(BluetoothHidController.currentStatus(this@showBluetoothHidSheet))
+                        renderAll()
                     }
                 }
             }
         }
         BluetoothHidController.addListener(statusListener)
-        renderAll(BluetoothHidController.currentStatus(this))
+        BluetoothHidController.addDiscoveryListener(discoveryListener)
+        renderAll()
 
         popup.setOnDismissListener {
             BluetoothHidController.removeListener(statusListener)
+            BluetoothHidController.removeDiscoveryListener(discoveryListener)
+            BluetoothHidController.stopDiscovery(this)
         }
 
         attachSheetBody(frame, body)
