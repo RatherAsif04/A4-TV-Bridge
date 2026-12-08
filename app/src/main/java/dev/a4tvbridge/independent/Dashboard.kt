@@ -183,6 +183,19 @@ internal fun BridgeActivity.dashboard() {
                 }
             )
         }
+
+        // Ergonomic bottom-center circular Connect button in the natural thumb zone
+        val lastHost = preferences.getString("host", null)
+        val lastPort = preferences.getString("port", null)?.toIntOrNull()
+        val primarySavedTv = savedTvs.firstOrNull {
+            it.address.host == lastHost && (lastPort == null || it.address.port == lastPort)
+        } ?: savedTvs.firstOrNull()
+        content.addView(View(this).apply {
+            minimumHeight = px(18)
+        }, LinearLayout.LayoutParams(BridgeActivity.MATCH, 0, 1f))
+        content.addView(thumbConnectOrb(primarySavedTv), LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(10)
+        })
         return
     }
 
@@ -997,3 +1010,73 @@ private fun BridgeActivity.bluetoothConnectButton(): View {
     })
     return container
 }
+
+private fun BridgeActivity.thumbConnectOrb(primaryTv: SavedTv?): View {
+    val wrapper = column().apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(0, px(8), 0, px(4))
+    }
+
+    val haloRing = FrameLayout(this).apply {
+        background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(if (dark) 0x220EA5E9 else 0x16006B8F)
+            setStroke(px(2), if (dark) 0x5538BDF8 else 0x44006B8F)
+        }
+    }
+
+    val orb = column().apply {
+        gravity = Gravity.CENTER
+        val fill = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(accentStrong)
+            if (dark) setStroke(px(2), accent)
+        }
+        background = interactiveBackground(fill, focusFill = accentStrong, radius = 46)
+        elevation = px(6).toFloat()
+        isClickable = true
+        isFocusable = true
+        isLongClickable = true
+        contentDescription = if (primaryTv != null) {
+            "Quick connect to ${primaryTv.model}"
+        } else {
+            "Connect to TV"
+        }
+        addView(
+            Glyph(this@thumbConnectOrb, Mark.TV, onAccent, 26),
+            LinearLayout.LayoutParams(px(28), px(28)).apply { bottomMargin = px(4) }
+        )
+        addView(text("Connect", 13, onAccent, bold = true).apply {
+            gravity = Gravity.CENTER
+        })
+        setOnClickListener {
+            if (primaryTv != null) {
+                connect(primaryTv.address)
+            } else {
+                connectionPicker()
+            }
+        }
+        setOnLongClickListener {
+            connectionPicker()
+            true
+        }
+    }
+
+    haloRing.addView(orb, FrameLayout.LayoutParams(px(90), px(90), Gravity.CENTER))
+    wrapper.addView(haloRing, LinearLayout.LayoutParams(px(110), px(110)))
+
+    val caption = if (primaryTv != null) {
+        "1-tap · ${primaryTv.model}"
+    } else {
+        "Tap to scan & connect your TV"
+    }
+    wrapper.addView(text(caption, 11, muted).apply {
+        gravity = Gravity.CENTER
+        isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        setPadding(px(16), px(8), px(16), 0)
+    }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+
+    return wrapper
+}
+
