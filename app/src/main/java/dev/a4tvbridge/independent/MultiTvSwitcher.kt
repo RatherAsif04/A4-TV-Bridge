@@ -162,8 +162,13 @@ internal fun BridgeActivity.showMultiTvSwitcherSheet() {
                                 setPadding(px(11), px(6), px(11), px(6))
                                 isClickable = true
                                 isFocusable = true
+                                isLongClickable = true
                                 contentDescription = "Wake ${entry.tv.model} via Wake-on-LAN"
                                 setOnClickListener { wakeSavedTv(entry.tv) }
+                                setOnLongClickListener {
+                                    showWakeMacSheet(entry.tv, sendAfterSave = false)
+                                    true
+                                }
                             })
                         }
                         else -> {

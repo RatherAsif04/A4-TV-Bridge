@@ -178,15 +178,34 @@ internal fun BridgeActivity.showPowerMenuSheet() {
             powerRowCard(
                 if (savedMac != null) "Send Wake-on-LAN Now" else "Set TV MAC for Wake-on-LAN",
                 savedMac?.let { "Broadcast magic packet to $it" }
-                    ?: "Enter MAC manually if your TV hides it from ADB",
+                    ?: "Detect from TV or enter MAC manually for Wake-on-LAN",
                 Mark.WAKE,
                 green
             ) {
                 popup.dismiss()
-                wakeSavedTv(SavedTv(tv.address, tvLabel))
+                if (savedMac != null) {
+                    wakeSavedTv(SavedTv(tv.address, tvLabel, savedMac))
+                } else {
+                    showWakeMacSheet(SavedTv(tv.address, tvLabel), sendAfterSave = false)
+                }
             },
             LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) }
         )
+
+        if (savedMac != null) {
+            body.addView(
+                powerRowCard(
+                    "Edit / Re-detect TV MAC",
+                    "Currently $savedMac · Update or re-read from TV",
+                    Mark.SETTINGS,
+                    accentBright
+                ) {
+                    popup.dismiss()
+                    showWakeMacSheet(SavedTv(tv.address, tvLabel, savedMac), sendAfterSave = false)
+                },
+                LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) }
+            )
+        }
 
         body.addView(
             powerRowCard(

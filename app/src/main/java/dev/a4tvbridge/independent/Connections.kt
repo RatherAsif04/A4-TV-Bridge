@@ -52,6 +52,13 @@ internal class TvDirectory(private val context: Context) {
             .apply()
     }
 
+    fun clearMac(address: TvAddress) {
+        preferences.edit()
+            .remove("tv-mac-$address")
+            .remove("tv-mac-host-${address.host}")
+            .apply()
+    }
+
     fun saved(): List<SavedTv> {
         val newer = preferences.getStringSet("tv-addresses", emptySet()).orEmpty().mapNotNull { text ->
             TvAddress.parse(text)?.let { addr ->

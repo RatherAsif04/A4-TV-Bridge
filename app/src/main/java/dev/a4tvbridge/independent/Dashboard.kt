@@ -85,7 +85,7 @@ internal fun BridgeActivity.dashboard() {
                         isSingleLine = true
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
-                    val savedMeta = if (saved.mac != null) "${saved.address} · WoL ready" else "${saved.address} · Saved"
+                    val savedMeta = if (saved.mac != null) "${saved.address} · WoL" else "${saved.address} · Saved"
                     addView(text(savedMeta, 11, muted).apply {
                         typeface = monoTypeface
                         setPadding(0, px(2), 0, 0)
@@ -106,8 +106,13 @@ internal fun BridgeActivity.dashboard() {
                     setPadding(px(11), px(6), px(11), px(6))
                     isClickable = true
                     isFocusable = true
+                    isLongClickable = true
                     contentDescription = "Wake ${saved.model} via Wake-on-LAN"
                     setOnClickListener { wakeSavedTv(saved) }
+                    setOnLongClickListener {
+                        showWakeMacSheet(saved, sendAfterSave = false)
+                        true
+                    }
                 }
                 savedRow.addView(wakeBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
                 savedRow.addView(text("Connect", 12, onAccent, bold = true).apply {

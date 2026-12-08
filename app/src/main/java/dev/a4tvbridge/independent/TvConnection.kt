@@ -1457,13 +1457,31 @@ internal class TvConnection private constructor(
     }
 
     fun readMacAddress(): String? {
+        val hostEscaped = address.host.replace("'", "")
         val raw = command("""
+            echo __active
+            ip -o addr show 2>/dev/null | grep -F '$hostEscaped' | head -n 2 || true
+            echo __iplink
+            ip -o link show 2>/dev/null || true
             echo __eth
             cat /sys/class/net/eth0/address 2>/dev/null || true
             echo __wlan
             cat /sys/class/net/wlan0/address 2>/dev/null || true
-            echo __ip
-            ip link show 2>/dev/null | grep -i 'link/ether' | head -n 6 || true
+            echo __cmdwifi
+            cmd wifi status 2>/dev/null | grep -iE 'mac|address' | head -n 6 || true
+            echo __dumpsys_wifi
+            dumpsys wifi 2>/dev/null | grep -iE 'mWifiInfo|MAC:|macAddress|HardwareAddress|FactoryMac|mMacAddress' | head -n 14 || true
+            echo __dumpsys_eth
+            dumpsys ethernet 2>/dev/null | grep -iE 'hwAddr|mac|eth' | head -n 8 || true
+            echo __ifconfig_eth
+            ifconfig eth0 2>/dev/null | head -n 3 || true
+            echo __ifconfig_wlan
+            ifconfig wlan0 2>/dev/null | head -n 3 || true
+            echo __props
+            getprop ro.boot.wifimacaddr 2>/dev/null || true
+            getprop ro.boot.mac 2>/dev/null || true
+            getprop persist.vendor.wifi.mac 2>/dev/null || true
+            getprop ro.mac 2>/dev/null || true
         """.trimIndent()).text
         return parseTvMacAddress(raw)
     }

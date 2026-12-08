@@ -249,6 +249,27 @@ class NewFeaturesTest {
         assertEquals("A4:5E:60:11:22:33", mac)
         assertNull(normalizeMacAddress("00:00:00:00:00:00"))
         assertNull(normalizeMacAddress("02:00:00:00:00:00"))
+        assertNull(normalizeMacAddress("AA:BB:CC:DD:EE:FF"))
+        assertNull(normalizeMacAddress("11:22:33:44:55:66"))
+        assertNull(normalizeMacAddress("01:00:5E:00:00:01"))
+
+        val dumpsysRaw = """
+            __active
+            4: wlan0    inet 192.168.1.131/24 brd 192.168.1.255 scope global wlan0
+            __iplink
+            2: dummy0: <BROADCAST,NOARP> mtu 1500 link/ether 7a:1c:91:22:33:44 brd ff:ff:ff:ff:ff:ff
+            3: eth0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 link/ether 10:20:30:40:50:60 brd ff:ff:ff:ff:ff:ff
+            5: p2p0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 link/ether d6:3b:04:12:34:56 brd ff:ff:ff:ff:ff:ff
+            __dumpsys_wifi
+            mWifiInfo SSID: "HomeWiFi", BSSID: c0:56:27:88:99:aa, MAC: d4:3b:04:12:34:56, Supplicant state: COMPLETED
+        """.trimIndent()
+        assertEquals("D4:3B:04:12:34:56", parseTvMacAddress(dumpsysRaw))
+
+        val propsRaw = """
+            __props
+            d43b04123456
+        """.trimIndent()
+        assertEquals("D4:3B:04:12:34:56", parseTvMacAddress(propsRaw))
 
         val packet = buildWakeOnLanPacket(mac!!)
         assertEquals(102, packet.size)
@@ -265,6 +286,8 @@ class NewFeaturesTest {
         val addr = TvAddress("192.168.1.42", 5555)
         dir.saveMac(addr, mac)
         assertEquals("A4:5E:60:11:22:33", dir.macFor(addr))
+        dir.clearMac(addr)
+        assertNull(dir.macFor(addr))
     }
 
     @Test
