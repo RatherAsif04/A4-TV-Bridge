@@ -106,8 +106,8 @@ class BridgeActivityTest {
         }
     }
 
-    @Test fun supportsDarkLightSystemAppearanceAndVersion1472() {
-        assertEquals("1.4.7.2", BuildConfig.VERSION_NAME)
+    @Test fun supportsDarkLightSystemAppearanceAndVersion1471Dev1() {
+        assertEquals("1.4.7.1-dev1", BuildConfig.VERSION_NAME)
         assertEquals(20, BuildConfig.VERSION_CODE)
         assertEquals(Appearance.DARK, Appearance.read("AMOLED"))
         val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
@@ -139,9 +139,16 @@ class BridgeActivityTest {
                 .putString("tv-model-192.168.1.50:5555", "Living Room TV")
                 .commit()
             controller.setup()
-            val texts = flatten(app.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+            val allViews = flatten(app.window.decorView).toList()
+            val texts = allViews.filterIsInstance<TextView>().map { it.text.toString() }
             assertTrue("Living Room TV" in texts)
             assertTrue(texts.any { "192.168.1.50:5555" in it })
+            assertTrue("Connect via Bluetooth" in texts)
+            assertTrue(allViews.any { it.contentDescription == "Delete Living Room TV" })
+
+            // Deleting saved TV via swipe-left delete action removes it cleanly
+            allViews.first { it.contentDescription == "Delete Living Room TV" }.performClick()
+            assertTrue(TvDirectory(app).saved().none { it.address.toString() == "192.168.1.50:5555" })
         }
     }
 
