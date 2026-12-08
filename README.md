@@ -57,9 +57,9 @@
 - **Independent Open Source**: Authored and maintained by [RatherAsif04](https://github.com/RatherAsif04) under the [MIT License](LICENSE), with community TV debloat profiles powered by [CleanYourTV](https://github.com/Gathin23/cleanyourtv) (MIT).
 
 ### What’s New in Stable v1.4.7.2
-- **Hybrid Dual Connectivity (`+Bluetooth Fast` + Wi-Fi ADB)**: Pair your phone as a native Bluetooth HID Remote, Keyboard & Mouse (`~8–15ms`) alongside Wi-Fi ADB, with automatic fallback and a 1-tap connect reminder on Remote.
+- **Hybrid Dual Connectivity (`+Bluetooth Fast` + In-App Pairing)**: Pair your phone as a native Bluetooth HID Remote, Keyboard & Mouse (`~8–15ms`) alongside Wi-Fi ADB — with live **Available Nearby Devices** discovery, direct in-app pairing with PIN/passkey prompts, universal **Open TV BT Settings** shortcuts, and transparent Wi-Fi ADB fallback.
+- **Inline Air Mouse & Hardware TV Mouse Cursor**: **Air Mouse** opens directly inline inside Remote Control beside **D-Pad** and **Touchpad** (no pop-up), driving a real OS mouse pointer on your TV via Bluetooth HID Mouse or Kernel UHID virtual USB mouse in both **Lite** and **Advanced** modes.
 - **4 Resizable Home Screen Widgets**: Added **A4 TV Full Remote (`4×4`)**, **Quick Bar (`4×2`)**, **Mini D-Pad (`3×3`)**, and **Media & Tools (`4×2`)** — resize horizontally or vertically to expand/collapse controls, all routed over Bluetooth Fast first.
-- **Hardware TV Mouse Cursor for Air Mouse & Touchpad**: Renders a real OS pointer on your TV via Bluetooth HID Mouse or Kernel UHID virtual USB mouse (available in both **Lite** and **Advanced** modes).
 - **Lite Mode Default, Live TV Metrics Toggle & Phone-Mic TV Assistant**: Clean **Lite Mode** default with **Live TV Metrics On/Off** toggle to cut polling latency, D-Pad mic buttons triggering TV Assistant via phone mic, and **537** updated CleanYourTV profiles.
 
 ---

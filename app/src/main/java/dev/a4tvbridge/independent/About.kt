@@ -143,14 +143,14 @@ private fun BridgeActivity.openNotices() {
 
 internal fun BridgeActivity.openReleaseHighlights() {
     val highlights = listOf(
-        "Hybrid Dual Connectivity (Bluetooth Fast + Wi-Fi ADB)" to
-            "Pair your phone as a native Bluetooth HID Remote, Keyboard & Mouse (~8–15ms latency) alongside Wi-Fi ADB. Includes a 1-tap +Bluetooth Fast badge next to ADB and a Remote connect prompt.",
+        "Hybrid Dual Connectivity & In-App BT Pairing" to
+            "Pair your phone as a native Bluetooth HID Remote, Keyboard & Mouse (~8–15ms latency) alongside Wi-Fi ADB, with live nearby device scanning, PIN/passkey pairing, and universal TV Bluetooth Settings shortcuts.",
+        "Inline Air Mouse & Hardware TV Cursor" to
+            "Air Mouse now opens directly inline inside Remote Control beside D-Pad and Touchpad (no pop-up), driving a real OS mouse pointer on your TV via Bluetooth HID or Kernel UHID — in both Lite and Advanced modes.",
         "4 Resizable Home Screen Widgets (Full Remote & More)" to
             "Added resizable A4 TV Full Remote (4×4), Quick Bar (4×2), Mini D-Pad (3×3), and Media & Tools (4×2) widgets that dynamically expand or collapse buttons as you resize them, routing over Bluetooth Fast first.",
-        "Hardware TV Mouse Cursor for Air Mouse & Touchpad" to
-            "Air Mouse & Touchpad now render a real OS mouse pointer on your TV via Bluetooth HID Mouse or kernel UHID virtual USB mouse, with gravity-compensated gyro tracking — available in both Lite and Advanced modes.",
         "Lite Mode Default & Live TV Metrics Toggle" to
-            "Lite Mode is now the clean default with Air Mouse, ADB Shell, Apps, customizable Quick Actions, and a new Live TV Metrics On/Off toggle in both modes to reduce background polling latency.",
+            "Lite Mode is now the clean default with inline Air Mouse, ADB Shell, Apps, customizable Quick Actions, and a new Live TV Metrics On/Off toggle in both modes to reduce background polling latency.",
         "TV Voice Assistant via Phone Mic" to
             "Both D-Pad microphone buttons now trigger your TV’s voice assistant (Google Assistant, Gemini, Alexa) and stream speech directly from your phone microphone.",
         "Updated CleanYourTV Database ($CLEAN_YOUR_TV_LIST_COUNT Lists)" to
