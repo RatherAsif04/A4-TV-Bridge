@@ -4,7 +4,7 @@
   <h1>A4 TV Bridge</h1>
 
   <p>
-    <a href="https://github.com/RatherAsif04/A4-TV-Bridge/releases/download/v1.4.7.2/A4-TV-Bridge-1.4.7.2-release.apk">
+    <a href="https://github.com/RatherAsif04/A4-TV-Bridge/releases/download/v1.4.7.3/A4-TV-Bridge-1.4.7.3-release.apk">
       <img src="https://img.shields.io/badge/Direct%20Download-Latest%20APK-007ec6?style=for-the-badge&logo=android&logoColor=white&labelColor=005a9e" alt="Direct Download Latest APK" />
     </a>
     <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.a4tvbridge.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FRatherAsif04%2FA4-TV-Bridge%22%2C%22author%22%3A%22RatherAsif04%22%2C%22name%22%3A%22A4%20TV%20Bridge%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22release%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D">
@@ -56,11 +56,11 @@
 - **Modern Android Craftsmanship**: Bundled **Plus Jakarta Sans** &amp; **JetBrains Mono** typography, **System Default**, **Light**, **Dark**, and **AMOLED Black** themes with **Android 12+ Material You Dynamic Color**, adaptive &amp; monochrome launcher icons, Android 13+ Predictive Back, tactile connection haptics, edge-to-edge insets, and responsive phone/tablet layouts.
 - **Independent Open Source**: Authored and maintained by [RatherAsif04](https://github.com/RatherAsif04) under the [MIT License](LICENSE), with community TV debloat profiles powered by [CleanYourTV](https://github.com/Gathin23/cleanyourtv) (MIT).
 
-### What’s New in Stable v1.4.7.2
-- **Hybrid Dual Connectivity (`+Bluetooth Fast` + In-App Pairing)**: Pair your phone as a native Bluetooth HID Remote, Keyboard & Mouse (`~8–15ms`) alongside Wi-Fi ADB — with live **Available Nearby Devices** discovery, direct in-app pairing with PIN/passkey prompts, universal **Open TV BT Settings** shortcuts, and transparent Wi-Fi ADB fallback.
-- **Inline Air Mouse & Hardware TV Mouse Cursor**: **Air Mouse** opens directly inline inside Remote Control beside **D-Pad** and **Touchpad** (no pop-up), driving a real OS mouse pointer on your TV via Bluetooth HID Mouse or Kernel UHID virtual USB mouse in both **Lite** and **Advanced** modes.
-- **4 Resizable Home Screen Widgets**: Added **A4 TV Full Remote (`4×4`)**, **Quick Bar (`4×2`)**, **Mini D-Pad (`3×3`)**, and **Media & Tools (`4×2`)** — resize horizontally or vertically to expand/collapse controls, all routed over Bluetooth Fast first.
-- **Lite Mode Default, Live TV Metrics Toggle & Phone-Mic TV Assistant**: Clean **Lite Mode** default with **Live TV Metrics On/Off** toggle to cut polling latency, D-Pad mic buttons triggering TV Assistant via phone mic, and **537** updated CleanYourTV profiles.
+### What’s New in Stable v1.4.7.3
+- **Home Wi-Fi/ADB & Bluetooth Buttons, Thumb Connect Orb & Swipe-to-Delete**: Dedicated **Connect via Wi-Fi / ADB** and **Connect via Bluetooth** (`~10ms`) buttons with standalone **Bluetooth Remote Only** mode, an ergonomic bottom-center circular **Connect** button for 1-handed reconnect, and swipe-left deletion for saved TVs.
+- **Hybrid Dual Connectivity (`+Bluetooth Fast`) & Reliable In-App BT Pairing**: Pair your phone as a native Bluetooth HID Remote, Keyboard & Mouse (`~8–15ms`) alongside Wi-Fi ADB — with Classic-first **Available Nearby Devices** discovery, live PIN/passkey pairing, universal **Open TV BT Settings** shortcuts, and transparent Wi-Fi ADB fallback.
+- **Inline Air Mouse & 4 Resizable Vector-Icon Home Screen Widgets**: Inline **Air Mouse** with a real hardware TV mouse cursor in both Lite & Advanced modes, plus four resizable home widgets (**Full Remote 4×4**, **Quick Bar 4×2**, **Mini D-Pad 3×3**, **Media & Tools 4×2**) with crisp native vector icons routed over Bluetooth Fast first.
+- **Upgraded Wake-on-LAN MAC Detection, Persistent TV Rename & Lite Mode Polish**: Multi-source Android 7–15 TV MAC detection with a dedicated Wake MAC editor, persistent custom TV names across reconnects/ports, clean **Lite Mode** default with **Live TV Metrics On/Off** toggle, phone-mic TV Voice Assistant, and **537** updated CleanYourTV profiles.
 
 ---
 
@@ -233,7 +233,7 @@
 > See the complete step-by-step manual with troubleshooting in **[docs/USAGE.md](docs/USAGE.md)**.
 
 1. **Install the App**: Choose any open-source install method on your Android phone or tablet (Android 8.0+):
-   - **Direct APK**: Tap **[Direct Download Latest APK](https://github.com/RatherAsif04/A4-TV-Bridge/releases/download/v1.4.7.2/A4-TV-Bridge-1.4.7.2-release.apk)** above (or browse the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) page). Built-in SHA-256 verified in-app updates keep you current automatically.
+   - **Direct APK**: Tap **[Direct Download Latest APK](https://github.com/RatherAsif04/A4-TV-Bridge/releases/download/v1.4.7.3/A4-TV-Bridge-1.4.7.3-release.apk)** above (or browse the [Latest Release](https://github.com/RatherAsif04/A4-TV-Bridge/releases/latest) page). Built-in SHA-256 verified in-app updates keep you current automatically.
    - **Obtainium (Recommended for Auto-Updates)**: Tap **Get it on Obtainium** above (or import [`docs/obtainium.json`](docs/obtainium.json)) to track and auto-update stable signed releases straight from GitHub.
    - **Self-Hosted F-Droid Repo (`F-Droid` / `Droid-ify` / `Neo Store`)**: Open **[ratherasif04.github.io/A4-TV-Bridge](https://ratherasif04.github.io/A4-TV-Bridge/)** to scan the repo QR code or tap **Add to F-Droid / Droid-ify** in one click (repo URL: `https://ratherasif04.github.io/A4-TV-Bridge/fdroid/repo`).
 2. **Enable Debugging on Your TV**:

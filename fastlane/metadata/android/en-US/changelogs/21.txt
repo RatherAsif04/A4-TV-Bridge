@@ -1,0 +1,4 @@
+* Home Wi-Fi/ADB & Bluetooth buttons, standalone Bluetooth Remote Only mode, bottom-center thumb Connect button & swipe-left delete on saved TVs.
+* Hybrid Bluetooth HID (~10ms Remote, Keyboard & TV Mouse) + Wi-Fi ADB with reliable Classic-first nearby scanning & in-app PIN/passkey pairing.
+* Inline Air Mouse with real hardware TV cursor & 4 resizable vector-icon Home Screen Widgets.
+* Upgraded Wake-on-LAN MAC detection, persistent TV rename, Lite Mode default, Live Metrics toggle & 537 CleanYourTV lists.

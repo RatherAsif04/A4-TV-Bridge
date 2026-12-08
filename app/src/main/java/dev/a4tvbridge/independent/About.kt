@@ -143,23 +143,23 @@ private fun BridgeActivity.openNotices() {
 
 internal fun BridgeActivity.openReleaseHighlights() {
     val highlights = listOf(
-        "Hybrid Dual Connectivity & In-App BT Pairing" to
-            "Pair your phone as a native Bluetooth HID Remote, Keyboard & Mouse (~8–15ms latency) alongside Wi-Fi ADB, with live nearby device scanning, PIN/passkey pairing, and universal TV Bluetooth Settings shortcuts.",
+        "Home Bluetooth Connect, Thumb Connect & Swipe Delete" to
+            "Connect via Wi-Fi / ADB or Bluetooth right from Home, use standalone Bluetooth Remote Only mode without Wi-Fi, tap the new bottom-center circular Connect button for 1-handed reconnect, and swipe left on saved TVs to delete them.",
+        "Hybrid Dual Connectivity & Faster Nearby BT Scanning" to
+            "Pair your phone as a native Bluetooth HID Remote, Keyboard & Mouse (~8–15ms latency) alongside Wi-Fi ADB, with reliable Classic-first nearby device scanning, in-app PIN/passkey pairing, and universal TV Bluetooth Settings shortcuts.",
         "Inline Air Mouse & Hardware TV Cursor" to
-            "Air Mouse now opens directly inline inside Remote Control beside D-Pad and Touchpad (no pop-up), driving a real OS mouse pointer on your TV via Bluetooth HID or Kernel UHID — in both Lite and Advanced modes.",
-        "4 Resizable Home Screen Widgets (Full Remote & More)" to
-            "Added resizable A4 TV Full Remote (4×4), Quick Bar (4×2), Mini D-Pad (3×3), and Media & Tools (4×2) widgets that dynamically expand or collapse buttons as you resize them, routing over Bluetooth Fast first.",
-        "Lite Mode Default & Live TV Metrics Toggle" to
-            "Lite Mode is now the clean default with inline Air Mouse, ADB Shell, Apps, customizable Quick Actions, and a new Live TV Metrics On/Off toggle in both modes to reduce background polling latency.",
-        "TV Voice Assistant via Phone Mic" to
-            "Both D-Pad microphone buttons now trigger your TV’s voice assistant (Google Assistant, Gemini, Alexa) and stream speech directly from your phone microphone.",
-        "Updated CleanYourTV Database ($CLEAN_YOUR_TV_LIST_COUNT Lists)" to
-            "Synced bundled community TV debloat profiles from 518 to $CLEAN_YOUR_TV_LIST_COUNT devices with full Safety Guards."
+            "Air Mouse opens directly inline inside Remote Control beside D-Pad and Touchpad (no pop-up), driving a real OS mouse pointer on your TV via Bluetooth HID or Kernel UHID — in both Lite and Advanced modes.",
+        "4 Resizable Home Screen Widgets (Vector Icons)" to
+            "Added resizable A4 TV Full Remote (4×4), Quick Bar (4×2), Mini D-Pad (3×3), and Media & Tools (4×2) widgets with crisp native vector icons that dynamically adapt as you resize them and route over Bluetooth Fast first.",
+        "Upgraded Wake-on-LAN MAC Detection & Persistent TV Rename" to
+            "Multi-source TV MAC detection across Android 7–15 with a dedicated Wake MAC editor (long-press Wake or Power Menu), plus custom TV names that persist cleanly across disconnects, reconnects, and dynamic Wireless Debugging ports.",
+        "Lite Mode Default, Live Metrics Toggle & 537 CleanYourTV Lists" to
+            "Lite Mode is now the clean default with a Live TV Metrics On/Off toggle to cut polling latency, phone-mic TV Voice Assistant on both D-Pad mic buttons, and 537 updated CleanYourTV device profiles."
     )
     showSheet("What’s new in v${BuildConfig.VERSION_NAME}", closeIcon = false) { popup, frame ->
         val body = column()
         body.addView(
-            text("Highlights added and refined since Stable v1.4.7.1:", 13, muted).apply {
+            text("Key features and improvements in this release:", 13, muted).apply {
                 setPadding(0, 0, 0, px(10))
             }
         )
