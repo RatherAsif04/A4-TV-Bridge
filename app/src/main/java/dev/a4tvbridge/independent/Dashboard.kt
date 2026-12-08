@@ -49,7 +49,8 @@ internal fun BridgeActivity.dashboard() {
             contentDescription = getString(R.string.app_name)
         }, LinearLayout.LayoutParams(px(88), px(88)).apply { marginStart = px(8) })
         content.addView(welcome, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
-        content.addView(connectButton(), LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
+        content.addView(connectButton(), LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
+        content.addView(bluetoothConnectButton(), LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
         // 1-Tap Quick Reconnect for Saved TVs
         val savedTvs = TvDirectory(this).saved()
@@ -848,4 +849,107 @@ private fun BridgeActivity.connectButton() = row().apply {
     isClickable = true
     isFocusable = true
     setOnClickListener { connectionPicker() }
+}
+
+private fun BridgeActivity.bluetoothConnectButton(): View {
+    val container = row().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = px(52)
+        setPadding(px(16), px(12), px(14), px(12))
+        isClickable = true
+        isFocusable = true
+    }
+    val iconSlot = FrameLayout(this)
+    val labelView = text("Connect via Bluetooth", 15, if (dark) ink else accent, bold = true).apply {
+        isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        gravity = Gravity.CENTER
+    }
+    val badgeView = text("~10ms", 11, accent, bold = true).apply {
+        setPadding(px(9), px(4), px(9), px(4))
+        gravity = Gravity.CENTER
+    }
+
+    val centerGroup = row().apply {
+        gravity = Gravity.CENTER
+        addView(iconSlot, LinearLayout.LayoutParams(px(22), px(22)))
+        addView(labelView, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+            marginStart = px(8)
+        })
+    }
+
+    // Left spacer balances right ~10ms badge so icon + text stay visually centered
+    val leftSpacer = View(this)
+    container.addView(leftSpacer, LinearLayout.LayoutParams(px(52), px(1)))
+    container.addView(centerGroup, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+        marginStart = px(4)
+        marginEnd = px(4)
+    })
+    container.addView(badgeView, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+
+    fun syncState() {
+        val snap = BluetoothHidController.currentStatus(this)
+        val connected = BluetoothHidController.isReadyForFastInput(this)
+        iconSlot.removeAllViews()
+        if (connected) {
+            val host = snap.hostName?.takeIf { it.isNotBlank() } ?: "TV"
+            container.background = interactiveBackground(
+                card(greenBg, 18, outlined = false).apply { setStroke(px(1), greenStroke) },
+                focusFill = greenBg,
+                radius = 18
+            )
+            iconSlot.addView(Glyph(this, Mark.BLUETOOTH, green, 19), FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER))
+            labelView.text = "Bluetooth Remote · $host"
+            labelView.setTextColor(if (dark) ink else green)
+            badgeView.text = "Open ›"
+            badgeView.setTextColor(Color.WHITE)
+            badgeView.background = rounded(greenStroke, 10)
+            leftSpacer.visibility = View.GONE
+            container.contentDescription = "Open Bluetooth Remote for $host (long press for Bluetooth settings)"
+            container.setOnClickListener { show(Panel.REMOTE) }
+            container.isLongClickable = true
+            container.setOnLongClickListener {
+                showBluetoothHidSheet()
+                true
+            }
+        } else {
+            val pillFill = if (dark) surfaceElevated else 0xFFE8F4FA.toInt()
+            val pillStroke = if (dark) accent else 0xFF006288.toInt()
+            val textTint = if (dark) 0xFFB0DEFF.toInt() else 0xFF005577.toInt()
+            val badgeFill = if (dark) 0xFF0E293D.toInt() else 0xFFD2EAF5.toInt()
+            container.background = interactiveBackground(
+                card(pillFill, 18, outlined = false).apply { setStroke(px(1), pillStroke) },
+                focusFill = pillFill,
+                radius = 18
+            )
+            iconSlot.addView(Glyph(this, Mark.BLUETOOTH, textTint, 19), FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER))
+            labelView.text = "Connect via Bluetooth"
+            labelView.setTextColor(textTint)
+            badgeView.text = "~10ms"
+            badgeView.setTextColor(textTint)
+            badgeView.background = rounded(badgeFill, 10)
+            leftSpacer.visibility = View.VISIBLE
+            container.contentDescription = "Connect via Bluetooth (~10ms Remote, Keyboard & Air Mouse)"
+            container.setOnClickListener { showBluetoothHidSheet() }
+            container.isLongClickable = false
+            container.setOnLongClickListener(null)
+        }
+    }
+
+    syncState()
+    val listener: (BtHidStatusSnapshot) -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) syncState()
+        }
+    }
+    container.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            BluetoothHidController.addListener(listener)
+            syncState()
+        }
+        override fun onViewDetachedFromWindow(v: View) {
+            BluetoothHidController.removeListener(listener)
+        }
+    })
+    return container
 }

@@ -482,7 +482,7 @@ class BridgeActivity : Activity() {
         val code = event.keyCode
         if ((code == android.view.KeyEvent.KEYCODE_VOLUME_UP || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) &&
             page in setOf(Panel.REMOTE, Panel.MIRROR) &&
-            connection != null &&
+            (connection != null || BluetoothHidController.isReadyForFastInput(this)) &&
             hardwareVolumeKeysEnabled()
         ) {
             if (event.action == android.view.KeyEvent.ACTION_DOWN) {
@@ -847,7 +847,11 @@ class BridgeActivity : Activity() {
                 }
                 header.addView(backButton(label))
                 header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-                if (page != Panel.INFO) tvTitle()?.let { title ->
+                val headerTitle = tvTitle()
+                    ?: if (page == Panel.REMOTE && BluetoothHidController.isReadyForFastInput(this)) {
+                        BluetoothHidController.currentStatus(this).hostName?.takeIf { it.isNotBlank() } ?: "Bluetooth TV"
+                    } else null
+                if (page != Panel.INFO) headerTitle?.let { title ->
                     header.addView(text(title, 13, bold = true).apply {
                         background = card(tint, 30, false)
                         setPadding(px(12), px(6), px(12), px(6))
@@ -896,7 +900,8 @@ class BridgeActivity : Activity() {
         if (connection != null && page in activePrimaryPanels()) {
             shell.addView(dock(page, ::controls), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(14) })
         }
-        if (page !in setOf(Panel.DASHBOARD, Panel.APPEARANCE, Panel.ADB_GUIDE, Panel.SCANNER, Panel.SMART_HOME_WEBHOOKS) && connection == null) {
+        val btRemoteReady = page == Panel.REMOTE && BluetoothHidController.isReadyForFastInput(this)
+        if (page !in setOf(Panel.DASHBOARD, Panel.APPEARANCE, Panel.ADB_GUIDE, Panel.SCANNER, Panel.SMART_HOME_WEBHOOKS) && connection == null && !btRemoteReady) {
             pageHeader("Connect a TV", "Authorize a TV connection to use this tool.")
             addButton("Connect", emphasis = true) { connectionPicker() }
             return

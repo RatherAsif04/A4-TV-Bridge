@@ -636,7 +636,15 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
 
             // Sync Hero 1-Tap Action / Permission / Error Recovery slot
             heroSlot.removeAllViews()
-            if (snap.state == BtHidConnectionState.PERMISSION_NEEDED) {
+            if (snap.state == BtHidConnectionState.CONNECTED && connection == null) {
+                val openBtRemoteBtn = button("Open Bluetooth Remote & Air Mouse", emphasis = true) {
+                    popup.dismiss()
+                    show(Panel.REMOTE)
+                }
+                heroSlot.addView(openBtRemoteBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                    bottomMargin = px(10)
+                })
+            } else if (snap.state == BtHidConnectionState.PERMISSION_NEEDED) {
                 val grantBtn = button("Grant Bluetooth Permission", emphasis = true) {
                     requestBluetoothHidPermissions { granted ->
                         if (granted) {

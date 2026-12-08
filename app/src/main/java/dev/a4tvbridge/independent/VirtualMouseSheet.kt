@@ -415,7 +415,7 @@ internal class InlineAirMouseStage(
  * rather than as a modal pop-up sheet.
  */
 internal fun BridgeActivity.showAirMouseSheet() {
-    if (connection == null) return
+    if (connection == null && !BluetoothHidController.isReadyForFastInput(this)) return
     if (isOnPanel(Panel.REMOTE) && activeSwitchToAirMouse != null) {
         activeSwitchToAirMouse?.invoke()
     } else {
@@ -428,7 +428,7 @@ internal fun BridgeActivity.showAirMouseSheet() {
  * Builds the inline Air Mouse (Gyroscope + BT HID / UHID USB cursor) stage embedded directly
  * inside the Remote Control screen when the user selects the Air Mouse tab.
  */
-internal fun BridgeActivity.createInlineAirMouseStage(tv: TvConnection): InlineAirMouseStage {
+internal fun BridgeActivity.createInlineAirMouseStage(tv: TvConnection?): InlineAirMouseStage {
     val root = column().apply {
         visibility = View.GONE
     }
@@ -872,11 +872,13 @@ internal fun BridgeActivity.createInlineAirMouseStage(tv: TvConnection): InlineA
 
         if (!resolutionLoaded) {
             resolutionLoaded = true
-            scope.launch(Dispatchers.IO) {
-                val raw = runCatching { tv.command("wm size 2>/dev/null").text }.getOrDefault("")
-                val (w, h) = parseWmDisplayResolution(raw)
-                withContext(Dispatchers.Main) {
-                    trackpad.state = VirtualCursorState(x = w / 2, y = h / 2, screenWidth = w, screenHeight = h)
+            if (tv != null) {
+                scope.launch(Dispatchers.IO) {
+                    val raw = runCatching { tv.command("wm size 2>/dev/null").text }.getOrDefault("")
+                    val (w, h) = parseWmDisplayResolution(raw)
+                    withContext(Dispatchers.Main) {
+                        trackpad.state = VirtualCursorState(x = w / 2, y = h / 2, screenWidth = w, screenHeight = h)
+                    }
                 }
             }
         }
@@ -890,7 +892,7 @@ internal fun BridgeActivity.createInlineAirMouseStage(tv: TvConnection): InlineA
                 withContext(Dispatchers.Main) { if (stageActive.get()) syncStatusUi() }
                 return@launch
             }
-            val opened = tv.openUhidMouseSession()
+            val opened = tv?.openUhidMouseSession()
             if (!stageActive.get()) {
                 runCatching { opened?.close() }
                 return@launch
@@ -941,7 +943,7 @@ internal fun BridgeActivity.createInlineAirMouseStage(tv: TvConnection): InlineA
                             lastFallbackSentMs = now
                             lastFallbackX = st.x
                             lastFallbackY = st.y
-                            tv.mouseMoveFallback(st.x, st.y)
+                            tv?.mouseMoveFallback(st.x, st.y)
                         }
                     }
                 }
@@ -983,7 +985,7 @@ internal fun BridgeActivity.createInlineAirMouseStage(tv: TvConnection): InlineA
         runMouseActionOnIo(
             btAction = { BluetoothHidController.recenterMouseCursor(c.screenWidth, c.screenHeight) },
             uhidAction = { it.recenter(c.screenWidth, c.screenHeight) },
-            fallbackAction = { tv.mouseMoveFallback(c.screenWidth / 2, c.screenHeight / 2) }
+            fallbackAction = { tv?.mouseMoveFallback(c.screenWidth / 2, c.screenHeight / 2) }
         )
     }
 

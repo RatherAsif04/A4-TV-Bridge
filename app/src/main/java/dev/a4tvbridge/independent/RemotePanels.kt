@@ -129,7 +129,10 @@ internal fun BridgeActivity.setPinned(tv: TvConnection, id: String, enabled: Boo
 }
 
 internal fun BridgeActivity.remote() {
-    val tv = connection ?: return
+    val tv = connection
+    val btOnly = tv == null
+    if (btOnly && !BluetoothHidController.isReadyForFastInput(this)) return
+    val btHostTitle = BluetoothHidController.currentStatus(this).hostName?.takeIf { it.isNotBlank() } ?: "Bluetooth TV"
     var usingTouch = false
     val macroRecorder = RemoteMacroRecorder()
     var syncMacroUi: (() -> Unit)? = null
@@ -152,7 +155,12 @@ internal fun BridgeActivity.remote() {
     val titleView = text("Remote Control", currentMetrics.titleSizeSp, bold = true).apply {
         setPadding(0, 0, 0, px(2))
     }
-    val subtitleView = text("${tvTitle() ?: tv.model} · Live remote", currentMetrics.subtitleSizeSp, muted).apply {
+    val subtitleText = if (tv != null) {
+        "${tvTitle() ?: tv.model} · Live remote"
+    } else {
+        "$btHostTitle · Bluetooth HID (~10ms)"
+    }
+    val subtitleView = text(subtitleText, currentMetrics.subtitleSizeSp, muted).apply {
         isSingleLine = true
         ellipsize = android.text.TextUtils.TruncateAt.END
         setPadding(0, 0, 0, px(currentMetrics.headerBottomDp))
@@ -204,7 +212,11 @@ internal fun BridgeActivity.remote() {
     }
     fun syncBtFastChip() {
         val btActive = BluetoothHidController.isReadyForFastInput(this)
-        btFastChip.text = if (btActive) "BT + Wi-Fi" else "BT Fast"
+        btFastChip.text = when {
+            btActive && connection != null -> "BT + Wi-Fi"
+            btActive -> "BT Live"
+            else -> "BT Fast"
+        }
         btFastChip.setTextColor(if (btActive) green else muted)
         btFastChip.background = interactiveBackground(
             card(if (btActive) greenBg else surfaceElevated, 12, outlined = false).apply {
@@ -290,10 +302,26 @@ internal fun BridgeActivity.remote() {
     // 4-item Capture & Mirror Action Bar (Mirror, Screenshot, Record, Power Menu)
     val captureBar = row()
     val captureItems = listOf(
-        Triple("Mirror", accentBright) { show(Panel.MIRROR) },
-        Triple("Screenshot", green) { saveScreenshot() },
-        Triple("Record", rose) { handleScreenRecordTap() },
-        Triple("Power", orange) { showPowerMenuSheet() }
+        Triple("Mirror", accentBright) {
+            if (connection == null) report("Connect Wi-Fi ADB to use Screen Mirror.", NoticeTone.INFO)
+            else show(Panel.MIRROR)
+        },
+        Triple("Screenshot", green) {
+            if (connection == null) report("Connect Wi-Fi ADB to take TV screenshots.", NoticeTone.INFO)
+            else saveScreenshot()
+        },
+        Triple("Record", rose) {
+            if (connection == null) report("Connect Wi-Fi ADB to record TV screen.", NoticeTone.INFO)
+            else handleScreenRecordTap()
+        },
+        Triple("Power", orange) {
+            if (connection == null) {
+                sendKey(26)
+                report("Sent Power toggle via Bluetooth.", NoticeTone.SUCCESS)
+            } else {
+                showPowerMenuSheet()
+            }
+        }
     )
     var recordChipView: LinearLayout? = null
     var recordLabelView: android.widget.TextView? = null
@@ -404,7 +432,11 @@ internal fun BridgeActivity.remote() {
         )
         setOnClickListener { triggerAssistantMicTap() }
         setOnLongClickListener {
-            sendInput { triggerTvAssistant() }
+            if (connection != null) {
+                sendInput { triggerTvAssistant() }
+            } else {
+                sendKey(219)
+            }
             report("Triggered TV Assistant.", NoticeTone.INFO)
             true
         }
@@ -881,82 +913,106 @@ internal fun BridgeActivity.remote() {
         bottomMargin = px(12)
     })
 
-    // Always-visible customizable Quick App Launch Pad + Pin to Phone Home Screen
-    content.addView(
-        sectionLabel("Quick App Launch Pad", "Manage Pins") { showManageRemotePinsSheet(tv) },
-        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) }
-    )
-    val favorites = pinnedPackages(tv).sortedBy { displayName(it).lowercase() }
-    if (favorites.isEmpty()) {
-        val emptyCard = row().apply {
+    // Always-visible customizable Quick App Launch Pad + Pin to Phone Home Screen (Wi-Fi ADB)
+    if (tv != null) {
+        content.addView(
+            sectionLabel("Quick App Launch Pad", "Manage Pins") { showManageRemotePinsSheet(tv) },
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) }
+        )
+        val favorites = pinnedPackages(tv).sortedBy { displayName(it).lowercase() }
+        if (favorites.isEmpty()) {
+            val emptyCard = row().apply {
+                background = interactiveBackground(card(field, 16, outlined = true), radius = 16)
+                minimumHeight = px(56)
+                setPadding(px(14), px(12), px(12), px(12))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Pin favorite TV apps to Remote Launch Pad"
+                setOnClickListener { showManageRemotePinsSheet(tv) }
+                val copy = column().apply {
+                    addView(text("Pin your favorite TV apps", 14, ink, bold = true))
+                    addView(text("1-tap launch YouTube, Netflix, SmartTube or Jellyfin · Long-press to add phone home shortcut.", 11, muted).apply {
+                        setPadding(0, px(2), 0, 0)
+                    })
+                }
+                addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+                addView(text("+ Pin", 12, onAccent, bold = true).apply {
+                    background = rounded(accentStrong, 10)
+                    setPadding(px(12), px(7), px(12), px(7))
+                })
+            }
+            content.addView(emptyCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
+        } else {
+            for (pair in favorites.chunked(2)) {
+                val gridRow = row()
+                pair.forEachIndexed { idx, pkg ->
+                    val appTile = row().apply {
+                        background = interactiveBackground(card(field, 15, outlined = true), radius = 15)
+                        minimumHeight = px(54)
+                        setPadding(px(10), px(9), px(10), px(9))
+                        isClickable = true
+                        isFocusable = true
+                        isLongClickable = true
+                        contentDescription = "Launch ${displayName(pkg)} on TV (long press for options)"
+                        addView(appBadge(pkg), LinearLayout.LayoutParams(px(32), px(32)).apply { marginEnd = px(9) })
+                        addView(text(displayName(pkg), 13, ink, bold = true).apply {
+                            isSingleLine = true
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+                        setOnClickListener {
+                            if (macroRecorder.isRecording) {
+                                macroRecorder.recordLaunchApp(pkg)
+                                syncMacroUi?.invoke()
+                            }
+                            tvTask({ openApp(pkg) }) { report("Opened ${displayName(pkg)} on TV.", NoticeTone.SUCCESS) }
+                        }
+                        setOnLongClickListener {
+                            choose(displayName(pkg), listOf(
+                                "Pin to Phone Home Screen" to { pinTvAppToHomeScreen(pkg) },
+                                "Remove from Remote Pad" to {
+                                    setPinned(tv, pkg, false)
+                                    report("Unpinned ${displayName(pkg)}.", NoticeTone.INFO)
+                                    refresh()
+                                }
+                            ))
+                            true
+                        }
+                    }
+                    gridRow.addView(appTile, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+                        if (idx > 0) marginStart = px(8)
+                    })
+                }
+                if (pair.size == 1) {
+                    gridRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = px(8) })
+                }
+                content.addView(gridRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
+            }
+            content.addView(text("Tip: Long-press any pinned app to add a 1-tap shortcut to your phone home screen.", 11, dim).apply {
+                setPadding(px(2), 0, px(2), px(4))
+            })
+        }
+    } else {
+        val addWifiCard = row().apply {
             background = interactiveBackground(card(field, 16, outlined = true), radius = 16)
             minimumHeight = px(56)
-            setPadding(px(14), px(12), px(12), px(12))
+            setPadding(px(14), px(11), px(12), px(11))
             isClickable = true
             isFocusable = true
-            contentDescription = "Pin favorite TV apps to Remote Launch Pad"
-            setOnClickListener { showManageRemotePinsSheet(tv) }
+            contentDescription = "Connect Wi-Fi ADB for Mirror, Apps & Files"
+            setOnClickListener { connectionPicker() }
             val copy = column().apply {
-                addView(text("Pin your favorite TV apps", 14, ink, bold = true))
-                addView(text("1-tap launch YouTube, Netflix, SmartTube or Jellyfin · Long-press to add phone home shortcut.", 11, muted).apply {
+                addView(text("Unlock Apps, Mirror & Files", 14, ink, bold = true))
+                addView(text("Connect Wi-Fi ADB anytime while keeping ~10ms Bluetooth control active.", 11, muted).apply {
                     setPadding(0, px(2), 0, 0)
                 })
             }
             addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
-            addView(text("+ Pin", 12, onAccent, bold = true).apply {
+            addView(text("+ Wi-Fi", 12, onAccent, bold = true).apply {
                 background = rounded(accentStrong, 10)
                 setPadding(px(12), px(7), px(12), px(7))
             })
         }
-        content.addView(emptyCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
-    } else {
-        for (pair in favorites.chunked(2)) {
-            val gridRow = row()
-            pair.forEachIndexed { idx, pkg ->
-                val appTile = row().apply {
-                    background = interactiveBackground(card(field, 15, outlined = true), radius = 15)
-                    minimumHeight = px(54)
-                    setPadding(px(10), px(9), px(10), px(9))
-                    isClickable = true
-                    isFocusable = true
-                    isLongClickable = true
-                    contentDescription = "Launch ${displayName(pkg)} on TV (long press for options)"
-                    addView(appBadge(pkg), LinearLayout.LayoutParams(px(32), px(32)).apply { marginEnd = px(9) })
-                    addView(text(displayName(pkg), 13, ink, bold = true).apply {
-                        isSingleLine = true
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-                    setOnClickListener {
-                        if (macroRecorder.isRecording) {
-                            macroRecorder.recordLaunchApp(pkg)
-                            syncMacroUi?.invoke()
-                        }
-                        tvTask({ openApp(pkg) }) { report("Opened ${displayName(pkg)} on TV.", NoticeTone.SUCCESS) }
-                    }
-                    setOnLongClickListener {
-                        choose(displayName(pkg), listOf(
-                            "Pin to Phone Home Screen" to { pinTvAppToHomeScreen(pkg) },
-                            "Remove from Remote Pad" to {
-                                setPinned(tv, pkg, false)
-                                report("Unpinned ${displayName(pkg)}.", NoticeTone.INFO)
-                                refresh()
-                            }
-                        ))
-                        true
-                    }
-                }
-                gridRow.addView(appTile, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
-                    if (idx > 0) marginStart = px(8)
-                })
-            }
-            if (pair.size == 1) {
-                gridRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = px(8) })
-            }
-            content.addView(gridRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
-        }
-        content.addView(text("Tip: Long-press any pinned app to add a 1-tap shortcut to your phone home screen.", 11, dim).apply {
-            setPadding(px(2), 0, px(2), px(4))
-        })
+        content.addView(addWifiCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
     }
 
     content.addView(
