@@ -35,17 +35,15 @@
             android:textSize="12sp"
             android:textStyle="bold" />
 
-        <TextView
+        <ImageView
             android:id="@+id/widget_btn_power"
             android:layout_width="32dp"
             android:layout_height="28dp"
             android:background="@drawable/widget_btn_power_bg"
             android:contentDescription="@string/widget_power"
-            android:gravity="center"
-            android:text="@string/widget_power_short"
-            android:textColor="#FFF59E0B"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:padding="5dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_widget_power" />
     </LinearLayout>
 
     <!-- 3x3 Compact Directional Pad -->
@@ -63,18 +61,16 @@
             android:layout_weight="1"
             android:orientation="horizontal">
 
-            <TextView
+            <ImageView
                 android:id="@+id/widget_btn_back"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:background="@drawable/widget_btn_bg"
                 android:contentDescription="@string/widget_back"
-                android:gravity="center"
-                android:text="↩"
-                android:textColor="#FFCBD5E1"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:padding="8dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_widget_back" />
 
             <TextView
                 android:id="@+id/widget_btn_up"
@@ -91,18 +87,16 @@
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/widget_btn_home"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:background="@drawable/widget_btn_bg"
                 android:contentDescription="@string/widget_home"
-                android:gravity="center"
-                android:text="⌂"
-                android:textColor="#FFCBD5E1"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                android:padding="8dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_widget_home" />
         </LinearLayout>
 
         <LinearLayout

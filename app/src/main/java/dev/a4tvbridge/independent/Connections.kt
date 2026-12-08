@@ -69,6 +69,44 @@ internal class TvDirectory(private val context: Context) {
             .putString("tv-model-$address", title).putString("host", tv.address.host)
             .putString("port", tv.address.port.toString()).apply()
     }
+
+    fun forget(address: TvAddress) {
+        val targetKey = address.toString()
+        val remaining = preferences.getStringSet("tv-addresses", emptySet()).orEmpty()
+            .filterTo(mutableSetOf()) { raw -> raw != targetKey && TvAddress.parse(raw) != address }
+        val sameHostStillSaved = remaining.any { TvAddress.parse(it)?.host == address.host }
+
+        val editor = preferences.edit()
+            .putStringSet("tv-addresses", remaining)
+            .remove("tv-model-$targetKey")
+            .remove("tv-mac-$targetKey")
+        if (!sameHostStillSaved) {
+            editor.remove("tv-mac-host-${address.host}")
+        }
+        val storedHost = preferences.getString("host", null)
+        val storedPort = preferences.getString("port", null)?.toIntOrNull()
+        if (storedHost == address.host && (storedPort == null || storedPort == address.port)) {
+            val fallback = remaining.firstOrNull()?.let(TvAddress::parse)
+            if (fallback != null) {
+                editor.putString("host", fallback.host).putString("port", fallback.port.toString())
+            } else {
+                editor.remove("host").remove("port")
+            }
+        }
+        editor.apply()
+
+        // Also remove any legacy per-TV profile directory matching this address
+        File(context.filesDir, "tvs").listFiles().orEmpty().forEach { deviceDir ->
+            val profile = File(deviceDir, "tv.json")
+            if (!profile.isFile || profile.length() !in 1..65_536) return@forEach
+            val parsed = runCatching {
+                TvAddress.parse(JSONObject(profile.readText()).optString("host"))
+            }.getOrNull()
+            if (parsed == address) {
+                runCatching { deviceDir.deleteRecursively() }
+            }
+        }
+    }
 }
 
 internal enum class AdvertisedService(val protocol: String) {

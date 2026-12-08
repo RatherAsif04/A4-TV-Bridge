@@ -73,7 +73,7 @@
         android:layout_weight="1"
         android:orientation="horizontal">
 
-        <TextView
+        <ImageView
             android:id="@+id/widget_btn_rewind"
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -81,11 +81,9 @@
             android:layout_weight="0.95"
             android:background="@drawable/widget_btn_bg"
             android:contentDescription="@string/widget_rewind"
-            android:gravity="center"
-            android:text="⏪"
-            android:textColor="#FFF8FAFC"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_widget_rewind" />
 
         <TextView
             android:id="@+id/widget_btn_play_pause"
@@ -100,7 +98,7 @@
             android:textSize="12sp"
             android:textStyle="bold" />
 
-        <TextView
+        <ImageView
             android:id="@+id/widget_btn_forward"
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -108,11 +106,9 @@
             android:layout_weight="0.95"
             android:background="@drawable/widget_btn_bg"
             android:contentDescription="@string/widget_forward"
-            android:gravity="center"
-            android:text="⏩"
-            android:textColor="#FFF8FAFC"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_widget_forward" />
 
         <TextView
             android:id="@+id/widget_btn_mute"

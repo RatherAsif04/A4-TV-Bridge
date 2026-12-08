@@ -54,9 +54,16 @@ internal fun BridgeActivity.dashboard() {
         // 1-Tap Quick Reconnect for Saved TVs
         val savedTvs = TvDirectory(this).saved()
         if (savedTvs.isNotEmpty()) {
-            content.addView(sectionLabel("Saved TVs · 1-tap reconnect"),
+            val savedHeader = row().apply {
+                addView(text("SAVED TVS · 1-TAP RECONNECT", 11, dim, bold = true).apply {
+                    letterSpacing = 0.08f
+                }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+                addView(text("Swipe left to delete", 11, dim))
+            }
+            content.addView(savedHeader,
                 LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
-            savedTvs.take(4).forEachIndexed { idx, saved ->
+            var activeSwipeRow: SwipeDeleteRevealRow? = null
+            savedTvs.forEachIndexed { idx, saved ->
                 val savedRow = row().apply {
                     background = interactiveBackground(card(field, 18, outlined = true), radius = 18)
                     minimumHeight = px(62)
@@ -111,8 +118,24 @@ internal fun BridgeActivity.dashboard() {
                     gravity = Gravity.CENTER
                     setPadding(px(12), px(6), px(12), px(6))
                 })
-                content.addView(savedRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-                    bottomMargin = px(if (idx == savedTvs.take(4).lastIndex) 14 else 8)
+                val swipeWrapper = swipeToDeleteCard(
+                    foreground = savedRow,
+                    cornerRadiusDp = 18,
+                    deleteDescription = "Delete ${saved.model}",
+                    onRevealStart = { opened ->
+                        if (activeSwipeRow != null && activeSwipeRow !== opened) {
+                            activeSwipeRow?.close(animated = true)
+                        }
+                        activeSwipeRow = opened
+                    }
+                ) {
+                    TvDirectory(this).forget(saved.address)
+                    TvRemoteWidgetProvider.refreshAll(this)
+                    report("Removed ${saved.model} from saved TVs.", NoticeTone.INFO)
+                    refresh()
+                }
+                content.addView(swipeWrapper, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                    bottomMargin = px(if (idx == savedTvs.lastIndex) 14 else 8)
                 })
             }
         }

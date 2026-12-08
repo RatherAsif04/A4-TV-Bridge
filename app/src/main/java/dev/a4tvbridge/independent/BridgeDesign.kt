@@ -721,3 +721,238 @@ internal class PullToRefreshLayout(
         }
     }
 }
+
+internal class SwipeDeleteRevealRow(
+    private val activity: BridgeActivity,
+    private val foreground: View,
+    cornerRadiusDp: Int = 18,
+    deleteDescription: String = "Delete",
+    private val onRevealStart: ((SwipeDeleteRevealRow) -> Unit)? = null,
+    private val onDelete: () -> Unit
+) : FrameLayout(activity) {
+    private val revealWidthPx = activity.px(84).toFloat()
+    private val touchSlop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
+    private val radiusPx = activity.px(cornerRadiusDp).toFloat()
+
+    private var downX = 0f
+    private var downY = 0f
+    private var startTranslationX = 0f
+    private var dragging = false
+    private var tapForegroundToClose = false
+    private var velocityTracker: android.view.VelocityTracker? = null
+    private var openState = false
+
+    val isOpen: Boolean get() = openState
+
+    private val deleteFill = 0xFFE11D48.toInt()
+    private val deleteAction: LinearLayout
+    private val redBackdrop: View
+
+    init {
+        clipChildren = true
+        clipToPadding = true
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+            }
+        }
+        clipToOutline = true
+
+        redBackdrop = View(activity).apply {
+            background = activity.card(deleteFill, cornerRadiusDp, outlined = false)
+            visibility = View.INVISIBLE
+        }
+
+        deleteAction = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = RippleDrawable(
+                ColorStateList.valueOf(0x40FFFFFF),
+                android.graphics.drawable.ColorDrawable(deleteFill),
+                null
+            )
+            isClickable = true
+            isFocusable = true
+            visibility = View.INVISIBLE
+            contentDescription = deleteDescription
+            setPadding(activity.px(8), activity.px(6), activity.px(8), activity.px(6))
+            addView(
+                Glyph(activity, Mark.TRASH, Color.WHITE, 19),
+                LinearLayout.LayoutParams(activity.px(22), activity.px(22))
+            )
+            addView(
+                activity.text("Delete", 11, Color.WHITE, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, activity.px(3), 0, 0)
+                },
+                LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP)
+            )
+            setOnClickListener {
+                close(animated = false)
+                onDelete()
+            }
+        }
+
+        addView(
+            redBackdrop,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        )
+        addView(
+            deleteAction,
+            LayoutParams(revealWidthPx.toInt(), LayoutParams.MATCH_PARENT, Gravity.END)
+        )
+        addView(
+            foreground,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        )
+    }
+
+    private fun setRevealVisible(visible: Boolean) {
+        val state = if (visible) View.VISIBLE else View.INVISIBLE
+        if (redBackdrop.visibility != state) redBackdrop.visibility = state
+        if (deleteAction.visibility != state) deleteAction.visibility = state
+    }
+
+    fun open(animated: Boolean = true) {
+        openState = true
+        setRevealVisible(true)
+        onRevealStart?.invoke(this)
+        animateForegroundTo(-revealWidthPx, animated, hideWhenDone = false)
+    }
+
+    fun close(animated: Boolean = true) {
+        openState = false
+        animateForegroundTo(0f, animated, hideWhenDone = true)
+    }
+
+    private fun animateForegroundTo(targetX: Float, animated: Boolean, hideWhenDone: Boolean) {
+        foreground.animate().cancel()
+        if (animated) {
+            if (!hideWhenDone) setRevealVisible(true)
+            foreground.animate()
+                .translationX(targetX)
+                .setDuration(180L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .withEndAction {
+                    if (hideWhenDone && !openState && foreground.translationX >= -0.5f) {
+                        setRevealVisible(false)
+                    }
+                }
+                .start()
+        } else {
+            foreground.translationX = targetX
+            setRevealVisible(!hideWhenDone)
+        }
+    }
+
+    override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                foreground.animate().cancel()
+                downX = ev.x
+                downY = ev.y
+                startTranslationX = foreground.translationX
+                dragging = false
+                tapForegroundToClose = openState && ev.x < (width - revealWidthPx)
+                velocityTracker?.recycle()
+                velocityTracker = android.view.VelocityTracker.obtain().apply { addMovement(ev) }
+                return false
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                velocityTracker?.addMovement(ev)
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                val absDx = kotlin.math.abs(dx)
+                val absDy = kotlin.math.abs(dy)
+                if (absDx > touchSlop && absDx > absDy * 1.15f) {
+                    val canSlide = (dx < 0f && startTranslationX > -revealWidthPx) ||
+                        (dx > 0f && startTranslationX < 0f)
+                    if (canSlide) {
+                        dragging = true
+                        tapForegroundToClose = false
+                        setRevealVisible(true)
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        onRevealStart?.invoke(this)
+                        return true
+                    }
+                }
+            }
+            android.view.MotionEvent.ACTION_UP -> {
+                if (tapForegroundToClose) {
+                    tapForegroundToClose = false
+                    close(animated = true)
+                    return true
+                }
+                recycleVelocityTracker()
+            }
+            android.view.MotionEvent.ACTION_CANCEL -> {
+                tapForegroundToClose = false
+                recycleVelocityTracker()
+            }
+        }
+        return super.onInterceptTouchEvent(ev)
+    }
+
+    override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> return true
+            android.view.MotionEvent.ACTION_MOVE -> {
+                velocityTracker?.addMovement(ev)
+                val dx = ev.x - downX
+                if (!dragging && kotlin.math.abs(dx) > touchSlop) {
+                    dragging = true
+                    setRevealVisible(true)
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    onRevealStart?.invoke(this)
+                }
+                if (dragging) {
+                    val minX = -revealWidthPx * 1.12f
+                    val nextX = (startTranslationX + dx).coerceIn(minX, 0f)
+                    setRevealVisible(nextX < -0.5f)
+                    foreground.translationX = nextX
+                    return true
+                }
+            }
+            android.view.MotionEvent.ACTION_UP,
+            android.view.MotionEvent.ACTION_CANCEL -> {
+                velocityTracker?.addMovement(ev)
+                velocityTracker?.computeCurrentVelocity(1000)
+                val vx = velocityTracker?.xVelocity ?: 0f
+                recycleVelocityTracker()
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (dragging) {
+                    dragging = false
+                    val shouldOpen = vx < -450f || (vx <= 350f && foreground.translationX < -revealWidthPx * 0.35f)
+                    if (shouldOpen) open(animated = true) else close(animated = true)
+                    return true
+                } else if (tapForegroundToClose) {
+                    tapForegroundToClose = false
+                    close(animated = true)
+                    return true
+                }
+            }
+        }
+        return super.onTouchEvent(ev)
+    }
+
+    private fun recycleVelocityTracker() {
+        velocityTracker?.recycle()
+        velocityTracker = null
+    }
+}
+
+internal fun BridgeActivity.swipeToDeleteCard(
+    foreground: View,
+    cornerRadiusDp: Int = 18,
+    deleteDescription: String = "Delete",
+    onRevealStart: ((SwipeDeleteRevealRow) -> Unit)? = null,
+    onDelete: () -> Unit
+): SwipeDeleteRevealRow = SwipeDeleteRevealRow(
+    activity = this,
+    foreground = foreground,
+    cornerRadiusDp = cornerRadiusDp,
+    deleteDescription = deleteDescription,
+    onRevealStart = onRevealStart,
+    onDelete = onDelete
+)
+

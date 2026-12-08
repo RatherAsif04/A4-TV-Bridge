@@ -79,6 +79,7 @@ internal fun BridgeActivity.showMultiTvSwitcherSheet() {
                     setPadding(px(14), px(12), px(14), px(12))
                 }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
             } else {
+                var activeSwipeRow: SwipeDeleteRevealRow? = null
                 entries.forEachIndexed { idx, entry ->
                     val dotColor = when (entry.status) {
                         TvProbeStatus.ONLINE -> greenStroke
@@ -176,7 +177,29 @@ internal fun BridgeActivity.showMultiTvSwitcherSheet() {
                         }
                     }
 
-                    listHost.addView(rowCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                    val itemView: View = if (entry.isCurrent) {
+                        rowCard
+                    } else {
+                        swipeToDeleteCard(
+                            foreground = rowCard,
+                            cornerRadiusDp = 16,
+                            deleteDescription = "Delete ${entry.tv.model}",
+                            onRevealStart = { opened ->
+                                if (activeSwipeRow != null && activeSwipeRow !== opened) {
+                                    activeSwipeRow?.close(animated = true)
+                                }
+                                activeSwipeRow = opened
+                            }
+                        ) {
+                            directory.forget(entry.tv.address)
+                            TvRemoteWidgetProvider.refreshAll(this)
+                            entries.removeAll { !it.isCurrent && it.tv.address == entry.tv.address }
+                            report("Removed ${entry.tv.model} from saved TVs.", NoticeTone.INFO)
+                            renderEntries()
+                        }
+                    }
+
+                    listHost.addView(itemView, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                         bottomMargin = px(if (idx == entries.lastIndex) 12 else 8)
                     })
                 }
