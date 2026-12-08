@@ -356,13 +356,13 @@ abstract class BaseTvWidgetProvider : AppWidgetProvider() {
             transientStatus: String? = null
         ): Pair<String, String> {
             val active = ActiveTvConnectionHolder.current()
-            val saved = TvDirectory(context).saved().firstOrNull()
-            val prefs = context.getSharedPreferences("bridge", Context.MODE_PRIVATE)
+            val directory = TvDirectory(context)
+            val saved = directory.saved().firstOrNull()
             val btReady = BluetoothHidController.isReadyForFastInput(context)
             val btHostName = if (btReady) BluetoothHidController.currentStatus(context).hostName?.takeIf { it.isNotBlank() } else null
 
             val tvTitle = when {
-                active != null -> prefs.getString("tv-model-${active.address}", null)?.takeIf { it.isNotBlank() } ?: active.model
+                active != null -> directory.displayNameFor(active.address, active.model)
                 btReady && btHostName != null -> btHostName
                 saved != null -> saved.model
                 else -> context.getString(fallbackTitleRes)

@@ -1344,6 +1344,44 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun renamedTvPersistsAcrossDisconnectAndReconnect() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val dir = TvDirectory(app)
+            val tv1 = TvConnection.createForTest { TerminalResult(0, "") }
+            val tv2 = TvConnection.createForTest { TerminalResult(0, "") }
+            try {
+                dir.remember(tv1)
+                app.replaceConnection(tv1)
+                assertEquals(tv1.model, app.tvTitle())
+
+                // Rename TV
+                dir.setCustomName(tv1.address, "Living Room TV")
+                assertEquals("Living Room TV", app.tvTitle())
+                assertEquals("Living Room TV", dir.saved().first { it.address == tv1.address }.model)
+
+                // Disconnect & reconnect — custom name must NOT be overwritten by tv.model
+                app.replaceConnection(null)
+                dir.remember(tv2)
+                app.replaceConnection(tv2)
+                assertEquals("Living Room TV", app.tvTitle())
+                assertEquals("Living Room TV", dir.saved().first { it.address == tv2.address }.model)
+
+                // Same host on a new wireless debugging port should also inherit the custom name
+                assertEquals("Living Room TV", dir.displayNameFor(TvAddress(tv2.address.host, 41235), tv2.model))
+
+                // Clearing custom name resets back to hardware model
+                dir.clearCustomName(tv2.address, fallbackModel = tv2.model)
+                assertEquals(tv2.model, app.tvTitle())
+            } finally {
+                app.replaceConnection(null)
+                tv1.close()
+                tv2.close()
+            }
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

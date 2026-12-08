@@ -297,11 +297,18 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             }
         }
 
-        // 5. Paired TVs Section
+        // 5 & 6. Dynamic Sections Host (puts Available Nearby Devices on top while scanning or before a TV is paired)
+        val deviceSectionsHost = column()
+        body.addView(deviceSectionsHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+
+        val pairedSection = column()
         val pairedHeaderRow = row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(sectionLabel("Paired TVs"), LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
         }
+        val pairedSectionTitle = text("PAIRED TVS", 11, dim, bold = true).apply {
+            letterSpacing = 0.08f
+        }
+        pairedHeaderRow.addView(pairedSectionTitle, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
         val devicesListHost = column()
         val refreshListBtn = textButton("Refresh") {
             BluetoothHidController.clearError()
@@ -314,14 +321,14 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             minimumHeight = px(36)
         }
         pairedHeaderRow.addView(refreshListBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
-        body.addView(pairedHeaderRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        pairedSection.addView(pairedHeaderRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(6)
         })
-        body.addView(devicesListHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        pairedSection.addView(devicesListHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(10)
         })
 
-        // 6. Available Nearby Bluetooth Devices Section (In-App First-Time Pairing!)
+        val nearbySection = column()
         val nearbyHeaderRow = row().apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(sectionLabel("Available nearby devices"), LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
@@ -335,13 +342,15 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             contentDescription = "Scan for available Bluetooth devices nearby"
         }
         nearbyHeaderRow.addView(scanActionBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
-        body.addView(nearbyHeaderRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        nearbySection.addView(nearbyHeaderRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(6)
         })
         val nearbyListHost = column()
-        body.addView(nearbyListHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        nearbySection.addView(nearbyListHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(10)
         })
+
+        var lastNearbyFirst: Boolean? = null
 
         // 7. TV-Side Pairing Shortcuts (Fallback for strict TV boxes)
         val manualHeader = sectionLabel("TV-side pairing shortcuts")
@@ -727,6 +736,24 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                 }
             }
 
+            // Order sections so Available Nearby Devices is immediately visible when scanning or when no TV is paired yet
+            val hasLikelyPairedTv = snap.state == BtHidConnectionState.CONNECTED ||
+                matchedTv != null ||
+                hosts.any { isLikelyTvBluetoothName(it.name) }
+            pairedSectionTitle.text = if (hasLikelyPairedTv) "PAIRED TVS" else "PAIRED DEVICES"
+            val showNearbyFirst = disc.scanning || disc.devices.isNotEmpty() || !hasLikelyPairedTv
+            if (lastNearbyFirst != showNearbyFirst) {
+                lastNearbyFirst = showNearbyFirst
+                deviceSectionsHost.removeAllViews()
+                if (showNearbyFirst) {
+                    deviceSectionsHost.addView(nearbySection, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+                    deviceSectionsHost.addView(pairedSection, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+                } else {
+                    deviceSectionsHost.addView(pairedSection, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+                    deviceSectionsHost.addView(nearbySection, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+                }
+            }
+
             // Sync Paired TVs list
             devicesListHost.removeAllViews()
             if (!BluetoothHidController.isSupported()) {
@@ -933,6 +960,17 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                     noteCard.addView(text(disc.statusNote, 12, muted).apply {
                         setLineSpacing(px(2).toFloat(), 1f)
                     })
+                    if (!disc.scanning && BluetoothHidController.isLocationOffForScan(this)) {
+                        noteCard.addView(
+                            button("Turn On Location") {
+                                runCatching { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+                                    .onFailure { report("Open your phone's quick settings to turn on Location.", NoticeTone.INFO) }
+                            },
+                            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                                topMargin = px(8)
+                            }
+                        )
+                    }
                     nearbyListHost.addView(noteCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                         bottomMargin = px(8)
                     })

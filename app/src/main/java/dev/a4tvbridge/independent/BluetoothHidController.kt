@@ -19,12 +19,14 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
+import android.os.SystemClock
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -355,7 +357,7 @@ internal object BluetoothHidController {
     private const val PREF_LAST_BT_ADDR = "dual_bt_hid_last_address"
     private const val PREF_LAST_BT_NAME = "dual_bt_hid_last_name"
     private const val CONNECT_TIMEOUT_MS = 9_000L
-    private const val DISCOVERY_TIMEOUT_MS = 16_000L
+    private const val DISCOVERY_TIMEOUT_MS = 18_000L
     private const val PAIRING_TIMEOUT_MS = 28_000L
 
     private val lock = ReentrantLock()
@@ -365,6 +367,7 @@ internal object BluetoothHidController {
     private val listeners = CopyOnWriteArrayList<(BtHidStatusSnapshot) -> Unit>()
     private val discoveryListeners = CopyOnWriteArrayList<(BtDiscoverySnapshot) -> Unit>()
     private val discoveredDevices = ConcurrentHashMap<String, BtDiscoveredDevice>()
+    private val discoveryGeneration = AtomicLong(0L)
 
     @Volatile private var appContext: Context? = null
     @Volatile private var hidProxy: BluetoothHidDevice? = null
@@ -378,9 +381,13 @@ internal object BluetoothHidController {
     @Volatile private var needsRepairHint: Boolean = false
     @Volatile private var connectWatchdog: ScheduledFuture<*>? = null
     @Volatile private var discoveryWatchdog: ScheduledFuture<*>? = null
+    @Volatile private var discoveryRetryFuture: ScheduledFuture<*>? = null
+    @Volatile private var bleStartFuture: ScheduledFuture<*>? = null
     @Volatile private var pairingWatchdog: ScheduledFuture<*>? = null
     @Volatile private var bondReceiverRegistered = false
     @Volatile private var scanningNow = false
+    @Volatile private var classicDiscoveryStartedReceived = false
+    @Volatile private var ignoreDiscoveryFinishedUntilMs = 0L
     @Volatile private var activeBleCallback: ScanCallback? = null
     @Volatile private var pairingAddress: String? = null
     @Volatile private var pairingName: String? = null
@@ -555,46 +562,83 @@ internal object BluetoothHidController {
                             intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                         }
 
+                    fun resolveDeviceLabel(device: BluetoothDevice, extraName: String? = null): String {
+                        val fromExtra = extraName?.trim().orEmpty()
+                        if (fromExtra.isNotEmpty()) return fromExtra
+                        val fromName = runCatching { device.name }.getOrNull()?.trim().orEmpty()
+                        if (fromName.isNotEmpty()) return fromName
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            val fromAlias = runCatching { device.alias }.getOrNull()?.trim().orEmpty()
+                            if (fromAlias.isNotEmpty()) return fromAlias
+                        }
+                        return ""
+                    }
+
+                    fun recordClassicDevice(device: BluetoothDevice, extraName: String?, rssiVal: Int?) {
+                        val addr = device.address ?: return
+                        val bondState = runCatching { device.bondState }.getOrDefault(BluetoothDevice.BOND_NONE)
+                        if (bondState == BluetoothDevice.BOND_BONDED) return
+                        val rawName = resolveDeviceLabel(device, extraName)
+                        val majorClass = runCatching { device.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0
+                        val existing = discoveredDevices[addr]
+                        val resolvedName = when {
+                            rawName.isNotEmpty() -> rawName
+                            existing != null && existing.name.isNotBlank() && !existing.name.equals(addr, ignoreCase = true) -> existing.name
+                            else -> addr
+                        }
+                        val tvLikely = isLikelyTvBluetoothName(resolvedName) || isTvBluetoothMajorClass(majorClass)
+                        discoveredDevices[addr] = BtDiscoveredDevice(
+                            name = resolvedName,
+                            address = addr,
+                            rssi = rssiVal ?: existing?.rssi,
+                            isTvLikely = tvLikely || (existing?.isTvLikely == true),
+                            isBonded = false
+                        )
+                        publishDiscovery()
+                    }
+
                     when (intent.action) {
                         BluetoothDevice.ACTION_FOUND -> {
                             val device = extractDevice() ?: return
-                            val addr = device.address ?: return
-                            val bondState = runCatching { device.bondState }.getOrDefault(BluetoothDevice.BOND_NONE)
-                            if (bondState == BluetoothDevice.BOND_BONDED) return
-                            val rawName = runCatching { device.name }.getOrNull()?.trim().orEmpty()
+                            val extraName = intent.getStringExtra(BluetoothDevice.EXTRA_NAME)
                             val rssiVal = if (intent.hasExtra(BluetoothDevice.EXTRA_RSSI)) {
                                 intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, Short.MIN_VALUE)
                                     .takeIf { it != Short.MIN_VALUE }?.toInt()
                             } else {
                                 null
                             }
-                            val majorClass = runCatching { device.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0
-                            val existing = discoveredDevices[addr]
-                            val resolvedName = when {
-                                rawName.isNotEmpty() -> rawName
-                                existing != null && existing.name.isNotBlank() && !existing.name.equals(addr, ignoreCase = true) -> existing.name
-                                else -> addr
-                            }
-                            val tvLikely = isLikelyTvBluetoothName(resolvedName) || isTvBluetoothMajorClass(majorClass)
-                            discoveredDevices[addr] = BtDiscoveredDevice(
-                                name = resolvedName,
-                                address = addr,
-                                rssi = rssiVal ?: existing?.rssi,
-                                isTvLikely = tvLikely || (existing?.isTvLikely == true),
-                                isBonded = false
-                            )
-                            publishDiscovery()
+                            recordClassicDevice(device, extraName, rssiVal)
+                        }
+                        BluetoothDevice.ACTION_NAME_CHANGED -> {
+                            val device = extractDevice() ?: return
+                            val addr = device.address ?: return
+                            if (!scanningNow && !discoveredDevices.containsKey(addr)) return
+                            val extraName = intent.getStringExtra(BluetoothDevice.EXTRA_NAME)
+                            recordClassicDevice(device, extraName, null)
                         }
                         BluetoothAdapter.ACTION_DISCOVERY_STARTED -> {
+                            classicDiscoveryStartedReceived = true
+                            ignoreDiscoveryFinishedUntilMs = 0L
                             scanningNow = true
                             discoveryStatusNote = null
                             publishDiscovery()
                         }
                         BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
-                            cancelDiscoveryWatchdog()
+                            // Ignore stale ACTION_DISCOVERY_FINISHED broadcast caused by cancelling a prior scan
+                            // right before starting a new discovery session.
+                            if (scanningNow && SystemClock.elapsedRealtime() < ignoreDiscoveryFinishedUntilMs) {
+                                return
+                            }
+                            if (!scanningNow) return
+                            cancelDiscoveryTimers()
+                            stopBleScanLocked(bluetoothAdapter(app))
                             scanningNow = false
                             if (discoveredDevices.isEmpty() && pairingAddress == null) {
-                                discoveryStatusNote = "No unpaired Bluetooth devices found nearby. Open Bluetooth pairing / Add accessory on your TV and scan again."
+                                discoveryStatusNote = if (isLocationServiceOff(app)) {
+                                    "No devices found while Location is off. Some Xiaomi & Android phones block third-party Bluetooth scan results when Location is off — turn on Location briefly and scan again, or use Phone BT Settings below."
+                                } else {
+                                    "No unpaired Bluetooth devices found nearby. Open Bluetooth pairing / Add accessory on your TV and scan again."
+                                }
                             }
                             publishDiscovery()
                         }
@@ -670,13 +714,15 @@ internal object BluetoothHidController {
                         BluetoothAdapter.ACTION_STATE_CHANGED -> {
                             val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
                             if (state == BluetoothAdapter.STATE_OFF) {
+                                discoveryGeneration.incrementAndGet()
                                 cancelWatchdog()
-                                cancelDiscoveryWatchdog()
+                                cancelDiscoveryTimers()
                                 cancelPairingWatchdog()
                                 connectedDevice = null
                                 connectingAddress = null
                                 appRegistered = false
                                 scanningNow = false
+                                ignoreDiscoveryFinishedUntilMs = 0L
                                 pairingAddress = null
                                 pairingName = null
                                 activePairingPrompt = null
@@ -694,6 +740,7 @@ internal object BluetoothHidController {
                 addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
                 addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
                 addAction(BluetoothDevice.ACTION_FOUND)
+                addAction(BluetoothDevice.ACTION_NAME_CHANGED)
                 addAction(BluetoothAdapter.ACTION_DISCOVERY_STARTED)
                 addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
                 addAction(BluetoothDevice.ACTION_PAIRING_REQUEST)
@@ -709,6 +756,8 @@ internal object BluetoothHidController {
         }
     }
 
+    fun isLocationOffForScan(context: Context): Boolean = isLocationServiceOff(context)
+
     @SuppressLint("MissingPermission")
     fun startDiscovery(context: Context): Boolean {
         val app = context.applicationContext
@@ -717,42 +766,79 @@ internal object BluetoothHidController {
         val adapter = bluetoothAdapter(app) ?: return false
         if (!adapter.isEnabled) return false
 
-        ensureInitialized(app, autoConnectSaved = false)
+        val gen = discoveryGeneration.incrementAndGet()
+        cancelDiscoveryTimers()
         ensureBondReceiverRegistered(app)
         stopBleScanLocked(adapter)
+
         val wasDiscovering = runCatching { adapter.isDiscovering }.getOrDefault(false)
-        if (wasDiscovering) {
-            runCatching { adapter.cancelDiscovery() }
-        }
         discoveredDevices.clear()
         discoveryStatusNote = null
+        classicDiscoveryStartedReceived = false
         scanningNow = true
+        // Protect this scan session from stale ACTION_DISCOVERY_FINISHED fired when cancelling a prior scan.
+        ignoreDiscoveryFinishedUntilMs = SystemClock.elapsedRealtime() + 1_300L
         publishDiscovery()
 
-        val bleStarted = startBleScanLocked(adapter)
-        val classicStarted = if (wasDiscovering) false else runCatching { adapter.startDiscovery() }.getOrDefault(false)
+        if (wasDiscovering) {
+            runCatching { adapter.cancelDiscovery() }
+            discoveryRetryFuture = scheduler.schedule({
+                if (!scanningNow || discoveryGeneration.get() != gen) return@schedule
+                val started = runCatching { adapter.startDiscovery() }.getOrDefault(false)
+                if (!started) {
+                    scheduleSecondClassicRetry(app, adapter, gen)
+                }
+            }, 300L, TimeUnit.MILLISECONDS)
+        } else {
+            // Start Classic inquiry FIRST (matches Phone Settings and prevents BLE from starving the 2.4GHz radio).
+            val classicStarted = runCatching { adapter.startDiscovery() }.getOrDefault(false)
+            if (!classicStarted) {
+                scheduleSecondClassicRetry(app, adapter, gen)
+            } else {
+                // Self-healing fallback: if Android never emits ACTION_DISCOVERY_STARTED within 1.1s, retry once.
+                discoveryRetryFuture = scheduler.schedule({
+                    if (!scanningNow || discoveryGeneration.get() != gen || classicDiscoveryStartedReceived) return@schedule
+                    runCatching {
+                        if (!adapter.isDiscovering) {
+                            adapter.startDiscovery()
+                        }
+                    }
+                }, 1_100L, TimeUnit.MILLISECONDS)
+            }
+        }
 
-        if (!classicStarted) {
-            // Xiaomi/MIUI/HyperOS & QTI stacks often reject startDiscovery() immediately after cancelDiscovery()
-            // or while HID SDP is binding — retry once after a brief settle delay.
-            scheduler.schedule({
-                if (!scanningNow) return@schedule
-                val retryOk = runCatching { adapter.startDiscovery() }.getOrDefault(false)
-                if (!retryOk && !bleStarted) {
+        // Start lightweight balanced BLE scan slightly after Classic inquiry begins so dual-mode / BLE TVs
+        // are also picked up without starving Classic inquiry on Xiaomi / Qualcomm stacks.
+        bleStartFuture = scheduler.schedule({
+            if (!scanningNow || discoveryGeneration.get() != gen) return@schedule
+            startBleScanLocked(adapter)
+        }, 650L, TimeUnit.MILLISECONDS)
+
+        scheduleDiscoveryWatchdog(app, gen)
+        return true
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun scheduleSecondClassicRetry(app: Context, adapter: BluetoothAdapter, gen: Long) {
+        discoveryRetryFuture?.cancel(false)
+        discoveryRetryFuture = scheduler.schedule({
+            if (!scanningNow || discoveryGeneration.get() != gen) return@schedule
+            val retryOk = runCatching { adapter.startDiscovery() }.getOrDefault(false)
+            if (!retryOk && activeBleCallback == null) {
+                val bleFallback = startBleScanLocked(adapter)
+                if (!bleFallback) {
+                    cancelDiscoveryTimers()
                     scanningNow = false
                     val locOff = isLocationServiceOff(app)
                     discoveryStatusNote = if (locOff) {
-                        "Your phone blocked Bluetooth scanning while Location is turned off. Turn on Location briefly to scan, or tap Guided TV Pair below."
+                        "Your phone blocked Bluetooth scanning while Location is turned off. Turn on Location briefly to scan, or tap Phone BT Settings below."
                     } else {
-                        "Could not start Bluetooth scan on this phone. Tap Guided TV Pair or Open TV BT Settings below to pair."
+                        "Could not start Bluetooth scan on this phone. Tap Guided TV Pair or Phone BT Settings below to pair."
                     }
                     publishDiscovery()
                 }
-            }, 260L, TimeUnit.MILLISECONDS)
-        }
-
-        scheduleDiscoveryWatchdog(app)
-        return true
+            }
+        }, 420L, TimeUnit.MILLISECONDS)
     }
 
     private fun isLocationServiceOff(context: Context): Boolean {
@@ -768,36 +854,53 @@ internal object BluetoothHidController {
     @SuppressLint("MissingPermission")
     private fun startBleScanLocked(adapter: BluetoothAdapter): Boolean {
         val scanner = runCatching { adapter.bluetoothLeScanner }.getOrNull() ?: return false
+        fun handleBleResult(result: ScanResult) {
+            if (!scanningNow) return
+            val dev = result.device ?: return
+            val addr = dev.address ?: return
+            val bondState = runCatching { dev.bondState }.getOrDefault(BluetoothDevice.BOND_NONE)
+            if (bondState == BluetoothDevice.BOND_BONDED) return
+            val devName = runCatching { dev.name }.getOrNull()?.trim().orEmpty()
+            val aliasName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                runCatching { dev.alias }.getOrNull()?.trim().orEmpty()
+            } else {
+                ""
+            }
+            val recName = result.scanRecord?.deviceName?.trim().orEmpty()
+            val chosenName = when {
+                devName.isNotEmpty() -> devName
+                recName.isNotEmpty() -> recName
+                aliasName.isNotEmpty() -> aliasName
+                else -> return // Skip anonymous BLE beacons so only real identifiable devices appear
+            }
+            val existing = discoveredDevices[addr]
+            val tvLikely = isLikelyTvBluetoothName(chosenName) ||
+                isTvBluetoothMajorClass(runCatching { dev.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0)
+            discoveredDevices[addr] = BtDiscoveredDevice(
+                name = chosenName,
+                address = addr,
+                rssi = result.rssi,
+                isTvLikely = tvLikely || (existing?.isTvLikely == true),
+                isBonded = false
+            )
+            publishDiscovery()
+        }
         val cb = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                if (!scanningNow) return
-                val dev = result.device ?: return
-                val addr = dev.address ?: return
-                val bondState = runCatching { dev.bondState }.getOrDefault(BluetoothDevice.BOND_NONE)
-                if (bondState == BluetoothDevice.BOND_BONDED) return
-                val devName = runCatching { dev.name }.getOrNull()?.trim().orEmpty()
-                val recName = result.scanRecord?.deviceName?.trim().orEmpty()
-                val chosenName = when {
-                    devName.isNotEmpty() -> devName
-                    recName.isNotEmpty() -> recName
-                    else -> return // Skip anonymous BLE beacons so only real identifiable devices appear
-                }
-                val existing = discoveredDevices[addr]
-                val tvLikely = isLikelyTvBluetoothName(chosenName) ||
-                    isTvBluetoothMajorClass(runCatching { dev.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0)
-                discoveredDevices[addr] = BtDiscoveredDevice(
-                    name = chosenName,
-                    address = addr,
-                    rssi = result.rssi,
-                    isTvLikely = tvLikely || (existing?.isTvLikely == true),
-                    isBonded = false
-                )
-                publishDiscovery()
+                handleBleResult(result)
+            }
+
+            override fun onBatchScanResults(results: MutableList<ScanResult>) {
+                for (r in results) handleBleResult(r)
+            }
+
+            override fun onScanFailed(errorCode: Int) {
+                activeBleCallback = null
             }
         }
         return runCatching {
             val settings = ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
                 .build()
             scanner.startScan(null, settings, cb)
             activeBleCallback = cb
@@ -815,7 +918,9 @@ internal object BluetoothHidController {
     @SuppressLint("MissingPermission")
     fun stopDiscovery(context: Context) {
         val app = context.applicationContext
-        cancelDiscoveryWatchdog()
+        discoveryGeneration.incrementAndGet()
+        cancelDiscoveryTimers()
+        ignoreDiscoveryFinishedUntilMs = 0L
         val adapter = bluetoothAdapter(app)
         if (hasScanPermission(app)) {
             stopBleScanLocked(adapter)
@@ -894,18 +999,31 @@ internal object BluetoothHidController {
         return sent
     }
 
-    private fun scheduleDiscoveryWatchdog(app: Context) {
-        cancelDiscoveryWatchdog()
+    private fun scheduleDiscoveryWatchdog(app: Context, gen: Long) {
+        discoveryWatchdog?.cancel(false)
         discoveryWatchdog = scheduler.schedule({
-            if (scanningNow) {
+            if (scanningNow && discoveryGeneration.get() == gen) {
+                val emptyBeforeStop = discoveredDevices.isEmpty() && pairingAddress == null
                 stopDiscovery(app)
+                if (emptyBeforeStop) {
+                    discoveryStatusNote = if (isLocationServiceOff(app)) {
+                        "No devices found while Location is off. Some Xiaomi & Android phones block third-party Bluetooth scan results when Location is off — turn on Location briefly and scan again, or use Phone BT Settings below."
+                    } else {
+                        "No unpaired Bluetooth devices found nearby. Open Bluetooth pairing / Add accessory on your TV and scan again."
+                    }
+                    publishDiscovery()
+                }
             }
         }, DISCOVERY_TIMEOUT_MS, TimeUnit.MILLISECONDS)
     }
 
-    private fun cancelDiscoveryWatchdog() {
+    private fun cancelDiscoveryTimers() {
         discoveryWatchdog?.cancel(false)
         discoveryWatchdog = null
+        discoveryRetryFuture?.cancel(false)
+        discoveryRetryFuture = null
+        bleStartFuture?.cancel(false)
+        bleStartFuture = null
     }
 
     private fun schedulePairingWatchdog(label: String) {

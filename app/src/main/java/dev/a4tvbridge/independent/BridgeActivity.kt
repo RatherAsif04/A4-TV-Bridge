@@ -1558,19 +1558,19 @@ class BridgeActivity : Activity() {
 
     internal fun tvTitle(): String? {
         val tv = connection ?: return null
-        return preferences.getString("tv-model-${tv.address}", null)?.takeIf { it.isNotBlank() } ?: tv.model
+        return TvDirectory(this).displayNameFor(tv.address, tv.model)
     }
 
     internal fun renameConnectedTv() {
         val tv = connection ?: return
         ask("Rename TV", tvTitle().orEmpty()) { entered ->
             val trimmed = entered.trim().take(48)
-            val key = "tv-model-${tv.address}"
+            val directory = TvDirectory(this)
             if (trimmed.isEmpty()) {
-                preferences.edit().remove(key).apply()
+                directory.clearCustomName(tv.address, fallbackModel = tv.model)
                 report("TV name reset to ${tv.model}.", NoticeTone.SUCCESS)
             } else {
-                preferences.edit().putString(key, trimmed).apply()
+                directory.setCustomName(tv.address, trimmed)
                 report("Renamed TV to $trimmed.", NoticeTone.SUCCESS)
             }
             TvRemoteWidgetProvider.refreshAll(this)

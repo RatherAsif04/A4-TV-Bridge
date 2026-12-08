@@ -50,7 +50,28 @@ internal fun BridgeActivity.dashboard() {
         }, LinearLayout.LayoutParams(px(88), px(88)).apply { marginStart = px(8) })
         content.addView(welcome, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
         content.addView(connectButton(), LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
-        content.addView(bluetoothConnectButton(), LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
+        content.addView(bluetoothConnectButton(), LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
+        val dualTip = row().apply {
+            background = card(if (dark) surfaceElevated else tint, 12, outlined = false).apply {
+                setStroke(px(1), edge)
+            }
+            setPadding(px(12), px(9), px(12), px(9))
+            addView(
+                Glyph(this@dashboard, Mark.INFO, accent, 15),
+                LinearLayout.LayoutParams(px(16), px(16)).apply { marginEnd = px(8) }
+            )
+            addView(
+                text(
+                    "Tip: For all features to work together, connect both Wi-Fi / ADB & Bluetooth.",
+                    12,
+                    muted
+                ).apply {
+                    setLineSpacing(px(2).toFloat(), 1f)
+                },
+                LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f)
+            )
+        }
+        content.addView(dualTip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
         // 1-Tap Quick Reconnect for Saved TVs
         val savedTvs = TvDirectory(this).saved()
@@ -918,14 +939,14 @@ private fun BridgeActivity.bluetoothConnectButton(): View {
             )
             iconBadge.background = rounded(if (dark) 0x2210B981 else 0x1F059669, 11)
             iconBadge.addView(Glyph(this, Mark.BLUETOOTH, green, 20), FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER))
-            labelView.text = "Bluetooth Remote · $host"
+            labelView.text = "Bluetooth Remote Only"
             labelView.setTextColor(if (dark) ink else green)
-            detailView.text = "Connected · Fast Remote, Air Mouse & Keys"
+            detailView.text = "Connected to $host · Fast Remote, Air Mouse & Keys"
             detailView.setTextColor(if (dark) muted else 0xFF15803D.toInt())
             badgeView.text = "Open ›"
             badgeView.setTextColor(Color.WHITE)
             badgeView.background = rounded(greenStroke, 10)
-            container.contentDescription = "Open Bluetooth Remote for $host (long press for Bluetooth settings)"
+            container.contentDescription = "Open Bluetooth Remote Only for $host (long press for Bluetooth settings)"
             container.setOnClickListener { show(Panel.REMOTE) }
             container.isLongClickable = true
             container.setOnLongClickListener {

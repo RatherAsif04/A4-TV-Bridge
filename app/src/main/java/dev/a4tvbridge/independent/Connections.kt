@@ -59,10 +59,41 @@ internal class TvDirectory(private val context: Context) {
             .apply()
     }
 
+    fun customNameFor(address: TvAddress): String? =
+        preferences.getString("tv-custom-name-$address", null)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: preferences.getString("tv-custom-name-host-${address.host}", null)?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun displayNameFor(address: TvAddress, fallbackModel: String): String =
+        customNameFor(address)
+            ?: preferences.getString("tv-model-$address", null)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: fallbackModel
+
+    fun setCustomName(address: TvAddress, name: String) {
+        val clean = name.trim().take(48)
+        if (clean.isEmpty()) return
+        preferences.edit()
+            .putString("tv-custom-name-$address", clean)
+            .putString("tv-custom-name-host-${address.host}", clean)
+            .putString("tv-model-$address", clean)
+            .apply()
+    }
+
+    fun clearCustomName(address: TvAddress, fallbackModel: String? = null) {
+        val editor = preferences.edit()
+            .remove("tv-custom-name-$address")
+            .remove("tv-custom-name-host-${address.host}")
+        if (!fallbackModel.isNullOrBlank()) {
+            editor.putString("tv-model-$address", fallbackModel)
+        } else {
+            editor.remove("tv-model-$address")
+        }
+        editor.apply()
+    }
+
     fun saved(): List<SavedTv> {
         val newer = preferences.getStringSet("tv-addresses", emptySet()).orEmpty().mapNotNull { text ->
             TvAddress.parse(text)?.let { addr ->
-                SavedTv(addr, preferences.getString("tv-model-$text", null) ?: "Android TV", macFor(addr))
+                SavedTv(addr, displayNameFor(addr, "Android TV"), macFor(addr))
             }
         }
         return (newer + previous()).distinctBy(SavedTv::address).sortedBy(SavedTv::model)
@@ -71,7 +102,9 @@ internal class TvDirectory(private val context: Context) {
     fun remember(tv: TvConnection) {
         val address = tv.address.toString()
         val addresses = preferences.getStringSet("tv-addresses", emptySet()).orEmpty() + address
-        val title = previous().firstOrNull { it.address.host == tv.address.host }?.model ?: tv.model
+        val title = customNameFor(tv.address)
+            ?: previous().firstOrNull { it.address.host == tv.address.host }?.model
+            ?: tv.model
         preferences.edit().putStringSet("tv-addresses", addresses)
             .putString("tv-model-$address", title).putString("host", tv.address.host)
             .putString("port", tv.address.port.toString()).apply()
@@ -86,9 +119,11 @@ internal class TvDirectory(private val context: Context) {
         val editor = preferences.edit()
             .putStringSet("tv-addresses", remaining)
             .remove("tv-model-$targetKey")
+            .remove("tv-custom-name-$targetKey")
             .remove("tv-mac-$targetKey")
         if (!sameHostStillSaved) {
             editor.remove("tv-mac-host-${address.host}")
+            editor.remove("tv-custom-name-host-${address.host}")
         }
         val storedHost = preferences.getString("host", null)
         val storedPort = preferences.getString("port", null)?.toIntOrNull()
