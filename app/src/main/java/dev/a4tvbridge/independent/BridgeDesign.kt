@@ -807,6 +807,18 @@ internal class SwipeDeleteRevealRow(
         )
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        measureChildWithMargins(foreground, widthMeasureSpec, 0, heightMeasureSpec, 0)
+        val w = foreground.measuredWidth
+        val h = foreground.measuredHeight
+        val exactW = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY)
+        val exactH = MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
+        val actionW = MeasureSpec.makeMeasureSpec(revealWidthPx.toInt(), MeasureSpec.EXACTLY)
+        redBackdrop.measure(exactW, exactH)
+        deleteAction.measure(actionW, exactH)
+        setMeasuredDimension(w, h)
+    }
+
     private fun setRevealVisible(visible: Boolean) {
         val state = if (visible) View.VISIBLE else View.INVISIBLE
         if (redBackdrop.visibility != state) redBackdrop.visibility = state
