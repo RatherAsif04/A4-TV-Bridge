@@ -184,18 +184,23 @@ internal fun BridgeActivity.dashboard() {
             )
         }
 
-        // Ergonomic bottom-center circular Connect button in the natural thumb zone
+        // Ergonomic floating bottom-center circular Connect button anchored in the thumb zone
         val lastHost = preferences.getString("host", null)
         val lastPort = preferences.getString("port", null)?.toIntOrNull()
         val primarySavedTv = savedTvs.firstOrNull {
             it.address.host == lastHost && (lastPort == null || it.address.port == lastPort)
         } ?: savedTvs.firstOrNull()
-        content.addView(View(this).apply {
-            minimumHeight = px(18)
-        }, LinearLayout.LayoutParams(BridgeActivity.MATCH, 0, 1f))
-        content.addView(thumbConnectOrb(primarySavedTv), LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-            bottomMargin = px(10)
-        })
+        content.setPadding(0, px(6), 0, px(164))
+        screenBody.addView(
+            thumbConnectOrb(primarySavedTv),
+            FrameLayout.LayoutParams(
+                BridgeActivity.WRAP,
+                BridgeActivity.WRAP,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                bottomMargin = px(10)
+            }
+        )
         return
     }
 
@@ -1014,15 +1019,20 @@ private fun BridgeActivity.bluetoothConnectButton(): View {
 private fun BridgeActivity.thumbConnectOrb(primaryTv: SavedTv?): View {
     val wrapper = column().apply {
         gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(0, px(8), 0, px(4))
+        clipChildren = false
+        clipToPadding = false
+        setPadding(px(12), px(10), px(12), px(6))
     }
 
     val haloRing = FrameLayout(this).apply {
+        clipChildren = false
+        clipToPadding = false
         background = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(if (dark) 0x220EA5E9 else 0x16006B8F)
-            setStroke(px(2), if (dark) 0x5538BDF8 else 0x44006B8F)
+            setColor(if (dark) 0xD90A1624.toInt() else 0xE6EDF6FA.toInt())
+            setStroke(px(2), if (dark) 0x6638BDF8 else 0x55006B8F)
         }
+        elevation = px(8).toFloat()
     }
 
     val orb = column().apply {
@@ -1033,7 +1043,7 @@ private fun BridgeActivity.thumbConnectOrb(primaryTv: SavedTv?): View {
             if (dark) setStroke(px(2), accent)
         }
         background = interactiveBackground(fill, focusFill = accentStrong, radius = 46)
-        elevation = px(6).toFloat()
+        elevation = px(10).toFloat()
         isClickable = true
         isFocusable = true
         isLongClickable = true
@@ -1070,12 +1080,19 @@ private fun BridgeActivity.thumbConnectOrb(primaryTv: SavedTv?): View {
     } else {
         "Tap to scan & connect your TV"
     }
-    wrapper.addView(text(caption, 11, muted).apply {
+    wrapper.addView(text(caption, 11, muted, bold = true).apply {
         gravity = Gravity.CENTER
         isSingleLine = true
+        maxWidth = px(220)
         ellipsize = android.text.TextUtils.TruncateAt.END
-        setPadding(px(16), px(8), px(16), 0)
-    }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+        background = card(if (dark) 0xE80D1524.toInt() else 0xF2FFFFFF.toInt(), 999, outlined = false).apply {
+            setStroke(px(1), edge)
+        }
+        elevation = px(4).toFloat()
+        setPadding(px(12), px(4), px(12), px(4))
+    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+        topMargin = px(6)
+    })
 
     return wrapper
 }
