@@ -986,7 +986,7 @@ private fun BridgeActivity.bluetoothConnectButton(): View {
             iconBadge.addView(Glyph(this, Mark.BLUETOOTH, textTint, 20), FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER))
             labelView.text = "Connect via Bluetooth"
             labelView.setTextColor(textTint)
-            detailView.text = "Any TV, PC, Mac or Phone · Remote, Mouse & Keys"
+            detailView.text = "Fast Remote, Air Mouse & Keyboard"
             detailView.setTextColor(subTint)
             badgeView.text = "~10ms"
             badgeView.setTextColor(textTint)
