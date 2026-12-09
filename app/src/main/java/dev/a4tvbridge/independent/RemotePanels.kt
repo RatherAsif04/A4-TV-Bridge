@@ -132,7 +132,8 @@ internal fun BridgeActivity.remote() {
     val tv = connection
     val btOnly = tv == null
     if (btOnly && !BluetoothHidController.isReadyForFastInput(this)) return
-    val btHostTitle = BluetoothHidController.currentStatus(this).hostName?.takeIf { it.isNotBlank() } ?: "Bluetooth TV"
+    val initialBtSnap = BluetoothHidController.currentStatus(this)
+    val btHostTitle = initialBtSnap.hostName?.takeIf { it.isNotBlank() } ?: "Bluetooth Device"
     var usingTouch = false
     val macroRecorder = RemoteMacroRecorder()
     var syncMacroUi: (() -> Unit)? = null
@@ -158,7 +159,7 @@ internal fun BridgeActivity.remote() {
     val subtitleText = if (tv != null) {
         "${tvTitle() ?: tv.model} · Live remote"
     } else {
-        "$btHostTitle · Bluetooth HID (~10ms)"
+        "$btHostTitle · BT HID (${initialBtSnap.activeProfile.shortLabel})"
     }
     val subtitleView = text(subtitleText, currentMetrics.subtitleSizeSp, muted).apply {
         isSingleLine = true
@@ -207,15 +208,31 @@ internal fun BridgeActivity.remote() {
         setPadding(px(10), px(4), px(10), px(4))
         isClickable = true
         isFocusable = true
+        isLongClickable = true
         contentDescription = "Open Hybrid Dual Connectivity (Bluetooth HID + Wi-Fi) settings"
         setOnClickListener { showBluetoothHidSheet() }
+        setOnLongClickListener {
+            val st = BluetoothHidController.currentStatus(this@remote)
+            val addr = st.hostAddress
+            if (st.state == BtHidConnectionState.CONNECTED && !addr.isNullOrBlank()) {
+                showBluetoothHostProfilePicker(addr, st.hostName ?: addr)
+                true
+            } else {
+                false
+            }
+        }
     }
     fun syncBtFastChip() {
+        val btSnap = BluetoothHidController.currentStatus(this)
         val btActive = BluetoothHidController.isReadyForFastInput(this)
         btFastChip.text = when {
             btActive && connection != null -> "BT + Wi-Fi"
-            btActive -> "BT Live"
+            btActive -> "BT · ${btSnap.activeProfile.shortLabel}"
             else -> "BT Fast"
+        }
+        if (connection == null && btActive) {
+            val hName = btSnap.hostName?.takeIf { it.isNotBlank() } ?: "Bluetooth Device"
+            subtitleView.text = "$hName · BT HID (${btSnap.activeProfile.shortLabel})"
         }
         btFastChip.setTextColor(if (btActive) green else muted)
         btFastChip.background = interactiveBackground(
@@ -579,12 +596,22 @@ internal fun BridgeActivity.remote() {
         val vPad = px(currentMetrics.textCardPadDp)
         setPadding(px(14), vPad, px(14), vPad)
     }
-    val textCardLabel = text("SEND TEXT TO TV KEYBOARD", 10, dim, bold = true).apply {
+    val textCardLabel = text(
+        if (btOnly) "SEND TEXT TO DEVICE KEYBOARD" else "SEND TEXT TO TV KEYBOARD",
+        10,
+        dim,
+        bold = true
+    ).apply {
         letterSpacing = 0.08f
         isSingleLine = true
         ellipsize = android.text.TextUtils.TruncateAt.END
     }
-    val imeQuickBtn = text("TV Keyboard / Hide IME", 10, accent, bold = true).apply {
+    val imeQuickBtn = text(
+        if (btOnly) "Key Profile & Shortcuts" else "TV Keyboard / Hide IME",
+        10,
+        accent,
+        bold = true
+    ).apply {
         background = interactiveBackground(
             card(tint, 8, outlined = false).apply { setStroke(px(1), accent) },
             radius = 8
@@ -592,8 +619,11 @@ internal fun BridgeActivity.remote() {
         setPadding(px(8), px(3), px(8), px(3))
         isClickable = true
         isFocusable = true
-        contentDescription = "Manage TV Virtual Keyboard and Auto-Hide On-Screen Keyboard"
-        setOnClickListener { showImeKeyboardManagerSheet() }
+        contentDescription = if (btOnly) "Open Bluetooth Key Profile and PC/Mac/Phone Shortcuts"
+        else "Manage TV Virtual Keyboard and Auto-Hide On-Screen Keyboard"
+        setOnClickListener {
+            if (btOnly) showUniversalBtKeysSheet() else showImeKeyboardManagerSheet()
+        }
     }
     val textCardHeaderRow = row().apply {
         gravity = Gravity.CENTER_VERTICAL
@@ -622,6 +652,10 @@ internal fun BridgeActivity.remote() {
         if (cleaned.isNotEmpty()) {
             val sentViaBt = BluetoothHidController.trySendAsciiText(this, cleaned)
             if (!sentViaBt) {
+                if (connection == null) {
+                    report("Only standard ASCII text can be typed over Bluetooth keyboard.", NoticeTone.INFO)
+                    return
+                }
                 sendInput { sendText(cleaned) }
             }
             if (confirmWithEnter) {
@@ -631,8 +665,8 @@ internal fun BridgeActivity.remote() {
             textField.setText("")
             report(
                 when {
-                    sentViaBt && confirmWithEnter -> "Text & Enter sent to TV (BT Fast)."
-                    sentViaBt -> "Text sent to TV (BT Fast)."
+                    sentViaBt && confirmWithEnter -> "Text & Enter sent (BT Fast)."
+                    sentViaBt -> "Text sent (BT Fast)."
                     confirmWithEnter -> "Text & Enter sent to TV."
                     else -> "Text sent to TV."
                 },
@@ -640,7 +674,7 @@ internal fun BridgeActivity.remote() {
             )
         } else if (confirmWithEnter) {
             sendRemoteKey(66) // KEYCODE_ENTER
-            report("Sent OK / Enter to TV.", NoticeTone.SUCCESS)
+            report("Sent OK / Enter.", NoticeTone.SUCCESS)
         }
     }
     textField.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
@@ -656,28 +690,27 @@ internal fun BridgeActivity.remote() {
             false
         }
     }
-    val sendBtn = button("Send", emphasis = true) {
-        submitTvText(confirmWithEnter = false)
-    }.apply {
-        minHeight = px(48)
-        minimumHeight = px(48)
-        setPadding(px(14), px(8), px(14), px(8))
-    }
-    val enterOkBtn = button("OK ↵", "Send OK / Enter to TV") {
+    val sendOkBtn = button("Send ↵", "Send OK / Enter to TV", emphasis = true) {
         submitTvText(confirmWithEnter = true)
     }.apply {
         minHeight = px(48)
         minimumHeight = px(48)
-        setPadding(px(12), px(8), px(12), px(8))
-        background = interactiveBackground(card(surfaceElevated, 12, outlined = true), radius = 12)
-        setTextColor(accent)
+        setPadding(px(16), px(8), px(16), px(8))
+        isLongClickable = true
+        setOnLongClickListener {
+            if (textField.text.toString().trim().isNotEmpty()) {
+                submitTvText(confirmWithEnter = false)
+            } else {
+                submitTvText(confirmWithEnter = true)
+            }
+            true
+        }
     }
     inputRow.addView(textField.apply {
         minHeight = px(48)
         minimumHeight = px(48)
     }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-    inputRow.addView(sendBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(6) })
-    inputRow.addView(enterOkBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(6) })
+    inputRow.addView(sendOkBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(8) })
     textCard.addView(inputRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
     // Adaptive quick strip: Paste Clip | Pull TV | Voice | Snippets | Scan TV | HDMI
@@ -745,12 +778,18 @@ internal fun BridgeActivity.remote() {
             textField.setSelection(selectedText.length)
         }
     }
-    val scanTvPill = remoteToolPill("Scan TV", "Read TV Screen QR codes, URLs & 6–8 char activation codes", accentBright) {
-        showTvScreenActivationSheet()
+    val fourthToolPill = if (btOnly) {
+        remoteToolPill("Shortcuts", "Open PC, Mac, Phone & Smart TV Bluetooth Shortcuts", accentBright) {
+            showUniversalBtKeysSheet()
+        }
+    } else {
+        remoteToolPill("Scan TV", "Read TV Screen QR codes, URLs & 6–8 char activation codes", accentBright) {
+            showTvScreenActivationSheet()
+        }
     }
     adaptiveGrid(
         parent = remoteToolsRow,
-        views = listOf(voicePill, pasteClipPill, snippetsPill, scanTvPill),
+        views = listOf(voicePill, pasteClipPill, snippetsPill, fourthToolPill),
         compactCols = 4,
         wideCols = 4,
         gapDp = 6,
@@ -906,15 +945,22 @@ internal fun BridgeActivity.remote() {
     val channelsBtn = extraModeBtn("Ch 0–9", "Open Live TV & IPTV Channel Keypad", green) {
         showChannelZapperSheet { sendRemoteKey(it) }
     }
-    val moreModesBtn = extraModeBtn("More ▾", "More remote modes, playback & TV tools", ink) {
+    val moreModesBtn = extraModeBtn("More ▾", "More remote modes, shortcuts & device tools", ink) {
         val modeChoices = mutableListOf<Pair<String, () -> Unit>>(
-            "Air Mouse · Gyroscope Laser Pointer" to { showAirMouseSheet() }
-        )
-        modeChoices += listOf(
+            "Air Mouse · Gyroscope Laser Pointer" to { showAirMouseSheet() },
             "Touchpad · Virtual Mouse & 2-Finger Scroll" to { showVirtualMouseSheet() },
+            "Universal Shortcuts (PC, Mac, Phone & Smart TV Keys)" to { showUniversalBtKeysSheet() }
+        )
+        val btSt = BluetoothHidController.currentStatus(this)
+        if (btSt.state == BtHidConnectionState.CONNECTED && !btSt.hostAddress.isNullOrBlank()) {
+            modeChoices += "Switch Bluetooth Key Profile (${btSt.activeProfile.shortLabel})" to {
+                showBluetoothHostProfilePicker(btSt.hostAddress, btSt.hostName ?: btSt.hostAddress)
+            }
+        }
+        modeChoices += listOf(
             "Picture-in-Picture (PiP) Window" to {
                 sendRemoteKey(171)
-                report("Sent Picture-in-Picture (KEYCODE_WINDOW) to TV.", NoticeTone.SUCCESS)
+                report("Sent Picture-in-Picture (KEYCODE_WINDOW).", NoticeTone.SUCCESS)
             },
             "Subtitles / Closed Captions (CC)" to { sendRemoteKey(175) },
             "Switch Audio Track" to { sendRemoteKey(222) },
@@ -931,7 +977,7 @@ internal fun BridgeActivity.remote() {
                 }
             }
         )
-        choose("Remote Modes & TV Controls", modeChoices)
+        choose("Remote Modes & Device Controls", modeChoices)
     }
     listOf(familyBtn, gamepadBtn, channelsBtn, moreModesBtn).forEachIndexed { idx, btn ->
         extraModesStrip.addView(btn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
@@ -1064,6 +1110,143 @@ internal fun BridgeActivity.remote() {
         Tile("Instant Local Media Caster", Mark.CAST, "Stream phone videos, music & photos to TV over Wi-Fi (no upload wait)") { show(Panel.MEDIA_CAST) },
         Tile("TV Routines, Macros & Schedules", Mark.SCHEDULE, "1-tap shortcuts, live macro recorder & time-based automations") { show(Panel.ROUTINES) }
     )
+}
+
+internal fun BridgeActivity.showUniversalBtKeysSheet() {
+    showSheet("Universal Keyboard & Shortcuts", icon = Mark.KEY) { popup, frame ->
+        val body = column()
+        val snap = BluetoothHidController.currentStatus(this)
+        val activeProfile = snap.activeProfile
+        val isApple = activeProfile == BtHostProfile.MAC || activeProfile == BtHostProfile.IOS
+        val primaryMod = if (isApple) 0x08 else 0x01 // Left GUI (Cmd) vs Left Ctrl
+        val modLabel = if (isApple) "Cmd" else "Ctrl"
+
+        // Profile Switcher Header Card
+        val hostAddr = snap.hostAddress
+        if (snap.state == BtHidConnectionState.CONNECTED && !hostAddr.isNullOrBlank()) {
+            val hostLabel = snap.hostName ?: hostAddr
+            val profBanner = row().apply {
+                background = interactiveBackground(card(tint, 14, outlined = false).apply { setStroke(px(1), accent) }, radius = 14)
+                minimumHeight = px(52)
+                setPadding(px(12), px(9), px(12), px(9))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Switch Bluetooth Key Profile"
+                val copy = column().apply {
+                    addView(text("Connected: $hostLabel", 13, ink, bold = true))
+                    val pText = if (snap.selectedProfile == BtHostProfile.AUTO) {
+                        "Key Profile: Auto · ${activeProfile.label}"
+                    } else {
+                        "Key Profile: ${activeProfile.label}"
+                    }
+                    addView(text(pText, 11, accent).apply { setPadding(0, px(2), 0, 0) })
+                }
+                addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+                addView(text("Switch ▾", 12, accent, bold = true))
+                setOnClickListener {
+                    popup.dismiss()
+                    showBluetoothHostProfilePicker(hostAddr, hostLabel) { showUniversalBtKeysSheet() }
+                }
+            }
+            body.addView(profBanner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                bottomMargin = px(12)
+            })
+        } else {
+            val hintCard = outlinedCard(surfaceElevated, radius = 14, stroke = 1)
+            hintCard.addView(text("Connect Bluetooth to send PC, Mac, Phone & Smart TV shortcuts.", 12, muted))
+            body.addView(hintCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                bottomMargin = px(10)
+            })
+        }
+
+        fun sendCombo(label: String, usage: Int, modifier: Int = 0, fallbackKeyCode: Int? = null) {
+            if (BluetoothHidController.trySendHidCombo(this, usage, modifier)) {
+                report("Sent $label.", NoticeTone.SUCCESS)
+            } else if (fallbackKeyCode != null && connection != null) {
+                sendKey(fallbackKeyCode)
+                report("Sent $label.", NoticeTone.SUCCESS)
+            } else {
+                report("Connect a Bluetooth device to send $label.", NoticeTone.INFO)
+            }
+        }
+
+        fun sendConsumer(label: String, usage16: Int, fallbackKeyCode: Int? = null) {
+            if (BluetoothHidController.trySendConsumerUsage(this, usage16)) {
+                report("Sent $label.", NoticeTone.SUCCESS)
+            } else if (fallbackKeyCode != null && connection != null) {
+                sendKey(fallbackKeyCode)
+                report("Sent $label.", NoticeTone.SUCCESS)
+            } else {
+                report("Connect a Bluetooth device to send $label.", NoticeTone.INFO)
+            }
+        }
+
+        fun shortcutGrid(title: String, items: List<Pair<String, () -> Unit>>) {
+            body.addView(sectionLabel(title), LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                bottomMargin = px(6)
+            })
+            val grid = column()
+            val btns = items.map { (lbl, fn) ->
+                button(lbl) { fn() }.apply {
+                    textSize = 12.5f
+                    minHeight = px(46)
+                    minimumHeight = px(46)
+                    setPadding(px(8), px(6), px(8), px(6))
+                }
+            }
+            adaptiveGrid(grid, btns, compactCols = 2, wideCols = 3, gapDp = 7, rowGapDp = 7, compactThresholdDp = 320)
+            body.addView(grid, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                bottomMargin = px(12)
+            })
+        }
+
+        shortcutGrid(
+            "Essential keyboard keys",
+            listOf(
+                "Esc" to { sendCombo("Esc", 0x29, 0, 111) },
+                "Backspace" to { sendCombo("Backspace", 0x2A, 0, 67) },
+                "Tab" to { sendCombo("Tab", 0x2B, 0, 61) },
+                "Space" to { sendCombo("Space", 0x2C, 0, 62) },
+                "Delete" to { sendCombo("Delete", 0x4C, 0, 112) },
+                "Enter ↵" to { sendCombo("Enter", 0x28, 0, 66) }
+            )
+        )
+
+        shortcutGrid(
+            "System & app switching (${activeProfile.shortLabel})",
+            listOf(
+                (if (isApple) "Cmd + Tab" else "Alt + Tab") to {
+                    sendCombo(if (isApple) "Cmd+Tab" else "Alt+Tab", 0x2B, if (isApple) 0x08 else 0x04)
+                },
+                (if (isApple) "Spotlight" else "Win / Start") to {
+                    if (isApple) sendCombo("Spotlight", 0x2C, 0x08) else sendCombo("Win/Super", 0x00, 0x08)
+                },
+                (if (isApple) "Mission Control" else "Show Desktop") to {
+                    if (isApple) sendConsumer("Mission Control", 0x029F) else sendCombo("Win+D", 0x07, 0x08)
+                },
+                "AC Back" to { sendConsumer("AC Back", 0x0224, 4) },
+                "AC Home" to { sendConsumer("AC Home", 0x0223, 3) },
+                "TV Menu" to { sendConsumer("TV Menu", 0x0040, 82) }
+            )
+        )
+
+        shortcutGrid(
+            "Editing & scrolling",
+            listOf(
+                "$modLabel + C (Copy)" to { sendCombo("$modLabel+C", 0x06, primaryMod) },
+                "$modLabel + V (Paste)" to { sendCombo("$modLabel+V", 0x19, primaryMod) },
+                "$modLabel + Z (Undo)" to { sendCombo("$modLabel+Z", 0x1D, primaryMod) },
+                "$modLabel + A (All)" to { sendCombo("$modLabel+A", 0x04, primaryMod) },
+                "Page Up" to { sendCombo("Page Up", 0x4B, 0, 92) },
+                "Page Down" to { sendCombo("Page Down", 0x4E, 0, 93) }
+            )
+        )
+
+        attachSheetBody(frame, body)
+        frame.addView(button("Done") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            topMargin = px(6)
+        })
+    }
 }
 
 private fun BridgeActivity.showManageRemotePinsSheet(tv: TvConnection) {

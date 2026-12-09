@@ -65,6 +65,15 @@ internal val BT_HID_COMPOSITE_DESCRIPTOR = byteArrayOf(
     0x19, 0x00,             //   Usage Minimum (0)
     0x29, 0x65,             //   Usage Maximum (101)
     0x81.toByte(), 0x00,    //   Input (Data, Array) -> 6 Keycodes
+    0x05, 0x08,             //   Usage Page (LEDs)
+    0x19, 0x01,             //   Usage Minimum (Num Lock)
+    0x29, 0x05,             //   Usage Maximum (Kana)
+    0x95.toByte(), 0x05,    //   Report Count (5)
+    0x75, 0x01,             //   Report Size (1)
+    0x91.toByte(), 0x02,    //   Output (Data, Var, Abs) -> Keyboard LEDs (Windows/macOS/Linux compliance)
+    0x95.toByte(), 0x01,    //   Report Count (1)
+    0x75, 0x03,             //   Report Size (3)
+    0x91.toByte(), 0x01,    //   Output (Const) -> LED Padding
     0xC0.toByte(),          // End Collection
 
     // --- Report ID 2: Consumer Control / TV Remote (2 bytes) ---
@@ -112,6 +121,28 @@ internal val BT_HID_COMPOSITE_DESCRIPTOR = byteArrayOf(
     0xC0.toByte()           // End Collection
 )
 
+internal enum class BtDeviceCategory(val badge: String) {
+    TV("TV"),
+    PC("PC"),
+    MAC("Mac"),
+    PHONE_TABLET("Phone / Tablet"),
+    OTHER("Device")
+}
+
+internal enum class BtHostProfile(val id: String, val label: String, val shortLabel: String) {
+    AUTO("auto", "Auto-Detect (Recommended)", "Auto"),
+    ANDROID("android", "Android TV / Phone / Tablet", "Android"),
+    SMART_TV("smart_tv", "Smart TV (Samsung / LG / Apple TV)", "Smart TV"),
+    PC("pc", "PC (Windows / Linux)", "PC"),
+    MAC("mac", "Mac (macOS)", "Mac"),
+    IOS("ios", "iPhone / iPad (iOS)", "iOS");
+
+    companion object {
+        fun fromId(raw: String?): BtHostProfile =
+            entries.firstOrNull { it.id.equals(raw, ignoreCase = true) } ?: AUTO
+    }
+}
+
 internal sealed class BtHidKeyMapping {
     data class Keyboard(val usage: Int, val modifier: Int = 0) : BtHidKeyMapping()
     data class Consumer(val usage16: Int) : BtHidKeyMapping()
@@ -119,53 +150,111 @@ internal sealed class BtHidKeyMapping {
 
 /**
  * Translates common Android KeyEvent keycodes into native Bluetooth HID keyboard or
- * Consumer Control usages. Returns null for TV-specific specialty keycodes so callers
- * seamlessly fall back to Wi-Fi ADB.
+ * Consumer Control usages adapted for the target device profile (Android TV/Phone,
+ * Samsung/LG/Apple Smart TV, Windows/Linux PC, macOS, or iOS/iPadOS).
+ * Returns null for TV-specific specialty keycodes so callers seamlessly fall back to Wi-Fi ADB.
  */
-internal fun mapAndroidKeyCodeToBtHid(keyCode: Int): BtHidKeyMapping? = when (keyCode) {
-    // D-Pad & Navigation
-    19 -> BtHidKeyMapping.Keyboard(0x52)            // DPAD_UP -> Up Arrow
-    20 -> BtHidKeyMapping.Keyboard(0x51)            // DPAD_DOWN -> Down Arrow
-    21 -> BtHidKeyMapping.Keyboard(0x50)            // DPAD_LEFT -> Left Arrow
-    22 -> BtHidKeyMapping.Keyboard(0x4F)            // DPAD_RIGHT -> Right Arrow
-    23, 66 -> BtHidKeyMapping.Keyboard(0x28)        // DPAD_CENTER / ENTER -> Enter
-    4 -> BtHidKeyMapping.Consumer(0x0224)           // BACK -> AC Back
-    3 -> BtHidKeyMapping.Consumer(0x0223)           // HOME -> AC Home
-    82 -> BtHidKeyMapping.Keyboard(0x65)            // MENU -> Application / Menu
-    61 -> BtHidKeyMapping.Keyboard(0x2B)            // TAB
-    62 -> BtHidKeyMapping.Keyboard(0x2C)            // SPACE
-    67 -> BtHidKeyMapping.Keyboard(0x2A)            // DEL / Backspace
-    111 -> BtHidKeyMapping.Keyboard(0x29)           // ESCAPE
-    // Volume & Media
-    24 -> BtHidKeyMapping.Consumer(0x00E9)          // VOLUME_UP
-    25 -> BtHidKeyMapping.Consumer(0x00EA)          // VOLUME_DOWN
-    164 -> BtHidKeyMapping.Consumer(0x00E2)         // VOLUME_MUTE
-    85 -> BtHidKeyMapping.Consumer(0x00CD)          // MEDIA_PLAY_PAUSE
-    126 -> BtHidKeyMapping.Consumer(0x00B0)         // MEDIA_PLAY
-    127 -> BtHidKeyMapping.Consumer(0x00B1)         // MEDIA_PAUSE
-    86 -> BtHidKeyMapping.Consumer(0x00B7)          // MEDIA_STOP
-    87 -> BtHidKeyMapping.Consumer(0x00B5)          // MEDIA_NEXT
-    88 -> BtHidKeyMapping.Consumer(0x00B6)          // MEDIA_PREVIOUS
-    89 -> BtHidKeyMapping.Consumer(0x00B4)          // MEDIA_REWIND
-    90 -> BtHidKeyMapping.Consumer(0x00B3)          // MEDIA_FAST_FORWARD
-    // Power, Channels, Search & Assistant
-    26 -> BtHidKeyMapping.Consumer(0x0030)          // POWER
-    166 -> BtHidKeyMapping.Consumer(0x009C)         // CHANNEL_UP
-    167 -> BtHidKeyMapping.Consumer(0x009D)         // CHANNEL_DOWN
-    84 -> BtHidKeyMapping.Consumer(0x0221)          // SEARCH -> AC Search
-    219, 231 -> BtHidKeyMapping.Consumer(0x00CF)    // ASSIST / VOICE_ASSIST -> Voice Command
-    // Number pad 0..9
-    7 -> BtHidKeyMapping.Keyboard(0x27)             // 0
-    8 -> BtHidKeyMapping.Keyboard(0x1E)             // 1
-    9 -> BtHidKeyMapping.Keyboard(0x1F)             // 2
-    10 -> BtHidKeyMapping.Keyboard(0x20)            // 3
-    11 -> BtHidKeyMapping.Keyboard(0x21)            // 4
-    12 -> BtHidKeyMapping.Keyboard(0x22)            // 5
-    13 -> BtHidKeyMapping.Keyboard(0x23)            // 6
-    14 -> BtHidKeyMapping.Keyboard(0x24)            // 7
-    15 -> BtHidKeyMapping.Keyboard(0x25)            // 8
-    16 -> BtHidKeyMapping.Keyboard(0x26)            // 9
-    else -> null
+internal fun mapAndroidKeyCodeToBtHid(
+    keyCode: Int,
+    profile: BtHostProfile = BtHostProfile.ANDROID
+): BtHidKeyMapping? {
+    val effective = if (profile == BtHostProfile.AUTO) BtHostProfile.ANDROID else profile
+    return when (keyCode) {
+        // D-Pad & Navigation
+        19 -> BtHidKeyMapping.Keyboard(0x52)            // DPAD_UP -> Up Arrow
+        20 -> BtHidKeyMapping.Keyboard(0x51)            // DPAD_DOWN -> Down Arrow
+        21 -> BtHidKeyMapping.Keyboard(0x50)            // DPAD_LEFT -> Left Arrow
+        22 -> BtHidKeyMapping.Keyboard(0x4F)            // DPAD_RIGHT -> Right Arrow
+        23, 66 -> BtHidKeyMapping.Keyboard(0x28)        // DPAD_CENTER / ENTER -> Enter
+        4 -> when (effective) {
+            BtHostProfile.ANDROID -> BtHidKeyMapping.Consumer(0x0224) // AC Back (native Android Back)
+            BtHostProfile.SMART_TV,
+            BtHostProfile.PC,
+            BtHostProfile.MAC,
+            BtHostProfile.IOS -> BtHidKeyMapping.Keyboard(0x29)       // Escape (universal Back/Exit on Samsung/LG/Apple TV/PC/Mac/iOS)
+            BtHostProfile.AUTO -> BtHidKeyMapping.Consumer(0x0224)
+        }
+        3 -> when (effective) {
+            BtHostProfile.PC -> BtHidKeyMapping.Keyboard(0x00, modifier = 0x08)      // Left GUI (Windows / Super key -> Start / Activities)
+            BtHostProfile.MAC -> BtHidKeyMapping.Keyboard(0x2C, modifier = 0x08)     // Cmd + Space (macOS Spotlight)
+            else -> BtHidKeyMapping.Consumer(0x0223)                                  // AC Home (Android TV, Android Phone, iOS/iPadOS, Samsung/LG/Apple TV)
+        }
+        82 -> when (effective) {
+            BtHostProfile.SMART_TV -> BtHidKeyMapping.Consumer(0x0040)               // Consumer Menu (Samsung/LG/Smart TV native Menu)
+            BtHostProfile.MAC -> BtHidKeyMapping.Consumer(0x029F)                    // AC Desktop Show All Windows (macOS Mission Control)
+            BtHostProfile.IOS -> BtHidKeyMapping.Keyboard(0x2B, modifier = 0x08)     // Cmd + Tab (iOS/iPadOS App Switcher)
+            else -> BtHidKeyMapping.Keyboard(0x65)                                    // Application / Context Menu (Android & Windows/Linux)
+        }
+        61 -> BtHidKeyMapping.Keyboard(0x2B)            // TAB
+        62 -> BtHidKeyMapping.Keyboard(0x2C)            // SPACE
+        67 -> BtHidKeyMapping.Keyboard(0x2A)            // DEL / Backspace
+        112 -> BtHidKeyMapping.Keyboard(0x4C)           // FORWARD_DEL -> Delete
+        111 -> BtHidKeyMapping.Keyboard(0x29)           // ESCAPE
+        92 -> BtHidKeyMapping.Keyboard(0x4B)            // PAGE_UP
+        93 -> BtHidKeyMapping.Keyboard(0x4E)            // PAGE_DOWN
+        122 -> BtHidKeyMapping.Keyboard(0x4A)           // MOVE_HOME -> Home key
+        123 -> BtHidKeyMapping.Keyboard(0x4D)           // MOVE_END -> End key
+        // Volume & Media (universal across Android, iOS, Windows, macOS, Linux, Samsung/LG/Apple TV)
+        24 -> BtHidKeyMapping.Consumer(0x00E9)          // VOLUME_UP
+        25 -> BtHidKeyMapping.Consumer(0x00EA)          // VOLUME_DOWN
+        164 -> BtHidKeyMapping.Consumer(0x00E2)         // VOLUME_MUTE
+        85 -> BtHidKeyMapping.Consumer(0x00CD)          // MEDIA_PLAY_PAUSE
+        126 -> BtHidKeyMapping.Consumer(0x00B0)         // MEDIA_PLAY
+        127 -> BtHidKeyMapping.Consumer(0x00B1)         // MEDIA_PAUSE
+        86 -> BtHidKeyMapping.Consumer(0x00B7)          // MEDIA_STOP
+        87 -> BtHidKeyMapping.Consumer(0x00B5)          // MEDIA_NEXT
+        88 -> BtHidKeyMapping.Consumer(0x00B6)          // MEDIA_PREVIOUS
+        89 -> BtHidKeyMapping.Consumer(0x00B4)          // MEDIA_REWIND
+        90 -> BtHidKeyMapping.Consumer(0x00B3)          // MEDIA_FAST_FORWARD
+        // Power, Channels / Page Scroll, Search & Assistant
+        26 -> when (effective) {
+            BtHostProfile.PC, BtHostProfile.MAC -> BtHidKeyMapping.Consumer(0x0032)  // Sleep (safe & universal on Windows/Linux/macOS)
+            else -> BtHidKeyMapping.Consumer(0x0030)                                  // Power / Lock Screen
+        }
+        166 -> when (effective) {
+            BtHostProfile.PC, BtHostProfile.MAC -> BtHidKeyMapping.Keyboard(0x4B)    // Page Up (scroll slides/docs/web on PC/Mac)
+            else -> BtHidKeyMapping.Consumer(0x009C)                                  // CHANNEL_UP
+        }
+        167 -> when (effective) {
+            BtHostProfile.PC, BtHostProfile.MAC -> BtHidKeyMapping.Keyboard(0x4E)    // Page Down
+            else -> BtHidKeyMapping.Consumer(0x009D)                                  // CHANNEL_DOWN
+        }
+        84 -> when (effective) {
+            BtHostProfile.PC -> BtHidKeyMapping.Keyboard(0x16, modifier = 0x08)      // Win + S (Windows Search)
+            BtHostProfile.MAC, BtHostProfile.IOS -> BtHidKeyMapping.Keyboard(0x2C, modifier = 0x08) // Cmd + Space (Spotlight)
+            else -> BtHidKeyMapping.Consumer(0x0221)                                  // AC Search
+        }
+        219, 231 -> when (effective) {
+            BtHostProfile.PC -> BtHidKeyMapping.Keyboard(0x16, modifier = 0x08)      // Win + S
+            else -> BtHidKeyMapping.Consumer(0x00CF)                                  // Voice Command (Google Assistant / Siri / Smart TV Voice)
+        }
+        // Number pad 0..9
+        7 -> BtHidKeyMapping.Keyboard(0x27)             // 0
+        8 -> BtHidKeyMapping.Keyboard(0x1E)             // 1
+        9 -> BtHidKeyMapping.Keyboard(0x1F)             // 2
+        10 -> BtHidKeyMapping.Keyboard(0x20)            // 3
+        11 -> BtHidKeyMapping.Keyboard(0x21)            // 4
+        12 -> BtHidKeyMapping.Keyboard(0x22)            // 5
+        13 -> BtHidKeyMapping.Keyboard(0x23)            // 6
+        14 -> BtHidKeyMapping.Keyboard(0x24)            // 7
+        15 -> BtHidKeyMapping.Keyboard(0x25)            // 8
+        16 -> BtHidKeyMapping.Keyboard(0x26)            // 9
+        else -> null
+    }
+}
+
+internal fun normalizeAsciiForBtHid(raw: String): String = buildString(raw.length) {
+    val cleaned = raw.replace("\r\n", "\n").replace('\r', '\n')
+    for (ch in cleaned) {
+        when (ch) {
+            '\u2018', '\u2019', '\u2032' -> append('\'')
+            '\u201C', '\u201D', '\u2033' -> append('"')
+            '\u2013', '\u2014', '\u2212' -> append('-')
+            '\u2026' -> append("...")
+            '\u00A0' -> append(' ')
+            else -> append(ch)
+        }
+    }
 }
 
 /**
@@ -245,7 +334,9 @@ internal fun zeroReportForHidId(reportId: Int): ByteArray = when (reportId) {
 
 internal data class BtPairedHost(
     val name: String,
-    val address: String
+    val address: String,
+    val category: BtDeviceCategory = BtDeviceCategory.OTHER,
+    val majorClass: Int = 0
 )
 
 internal enum class BtHidConnectionState {
@@ -263,28 +354,97 @@ internal data class BtHidStatusSnapshot(
     val hostAddress: String? = null,
     val registered: Boolean = false,
     val lastError: String? = null,
-    val needsRepairHint: Boolean = false
+    val needsRepairHint: Boolean = false,
+    val hostCategory: BtDeviceCategory = BtDeviceCategory.OTHER,
+    val selectedProfile: BtHostProfile = BtHostProfile.AUTO,
+    val activeProfile: BtHostProfile = BtHostProfile.ANDROID
 )
+
+internal fun isLikelyAudioOnlyBluetoothDevice(name: String, majorClass: Int = 0): Boolean {
+    val n = name.lowercase()
+    if (listOf(
+            "airpods", "buds", "earbud", "earphone", "headphone", "headset",
+            "echo ", "echo-", "homepod", "jbl", "bose", "beats", "wh-1000", "wf-1000",
+            "soundbar", "speaker", "anker soundcore", "soundcore", "marshall",
+            "mi band", "smart band", "watch", "fitbit", "garmin", "amazfit"
+        ).any { it in n }
+    ) {
+        return true
+    }
+    return majorClass == BluetoothClass.Device.Major.WEARABLE ||
+        majorClass == BluetoothClass.Device.Major.HEALTH
+}
 
 internal fun isLikelyTvBluetoothName(name: String): Boolean {
     val n = name.lowercase()
+    if (isLikelyAudioOnlyBluetoothDevice(n)) return false
     return listOf(
         "tv", "bravia", "shield", "chromecast", "google tv", "fire tv", "firestick",
-        "mi box", "mibox", "mi stick", "onn", "xiaomi", "tcl", "hisense", "sony",
+        "mi box", "mibox", "mi stick", "onn", "tcl", "hisense", "sony",
         "philips", "thomson", "android box", "tv box", "set top", "streamer", "mecool",
-        "homatics", "nokia", "strong", "formuler", "xstream", "jio"
-    ).any { it in n }
+        "homatics", "strong", "formuler", "xstream", "jio",
+        "webos", "tizen", "apple tv", "appletv", "roku", "vizio", "vidaa",
+        "panasonic", "sharp", "toshiba", "skyworth", "haier", "qled", "oled",
+        "projector", "xgimi", "nebula", "epson", "benq"
+    ).any { it in n } || (n.contains("xiaomi") && (n.contains("box") || n.contains("stick") || n.contains("tv")))
 }
 
 internal fun isTvBluetoothMajorClass(majorDeviceClass: Int): Boolean =
     majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO
+
+internal fun classifyBtHidHostDevice(name: String, majorClass: Int = 0): BtDeviceCategory {
+    val n = name.lowercase()
+    if (isLikelyAudioOnlyBluetoothDevice(n, majorClass)) return BtDeviceCategory.OTHER
+    if (isLikelyTvBluetoothName(n)) return BtDeviceCategory.TV
+    if (listOf("macbook", "imac", "mac mini", "mac studio", "mac pro", "macos").any { it in n }) {
+        return BtDeviceCategory.MAC
+    }
+    if (majorClass == BluetoothClass.Device.Major.COMPUTER || listOf(
+            "desktop-", "laptop-", "windows", "win10", "win11", "thinkpad", "ideapad",
+            "zenbook", "vivobook", "surface", "xps", "latitude", "inspiron", "pavilion",
+            "envy", "spectre", "omen", "legion", "predator", "nitro", "alienware",
+            "chromebook", "ubuntu", "fedora", "linux", "steamdeck", "steam deck",
+            "workstation", "notebook", "computer", "laptop", "pc"
+        ).any { it in n }
+    ) {
+        return BtDeviceCategory.PC
+    }
+    if (majorClass == BluetoothClass.Device.Major.PHONE || listOf(
+            "iphone", "ipad", "galaxy", "pixel", "redmi", "poco", "oneplus",
+            "realme", "oppo", "vivo", "iqoo", "nothing phone", "motorola", "moto ",
+            "xperia", "huawei", "honor", "infinix", "tecno", "tablet", "phone",
+            "xiaomi", "nokia", "samsung"
+        ).any { it in n }
+    ) {
+        // Samsung/LG models with TV hints were already matched by isLikelyTvBluetoothName above
+        return BtDeviceCategory.PHONE_TABLET
+    }
+    if (majorClass == BluetoothClass.Device.Major.AUDIO_VIDEO) return BtDeviceCategory.TV
+    return BtDeviceCategory.OTHER
+}
+
+internal fun inferBtHostProfile(name: String, majorClass: Int = 0): BtHostProfile {
+    val n = name.lowercase()
+    val category = classifyBtHidHostDevice(n, majorClass)
+    return when {
+        listOf("iphone", "ipad").any { it in n } -> BtHostProfile.IOS
+        category == BtDeviceCategory.MAC -> BtHostProfile.MAC
+        category == BtDeviceCategory.PC -> BtHostProfile.PC
+        listOf("apple tv", "appletv", "webos", "tizen", "roku", "vidaa", "vizio", "lg ", "samsung").any { it in n } &&
+            !listOf("android", "google tv", "galaxy", "tab").any { it in n } -> BtHostProfile.SMART_TV
+        category == BtDeviceCategory.TV || category == BtDeviceCategory.PHONE_TABLET -> BtHostProfile.ANDROID
+        else -> BtHostProfile.ANDROID
+    }
+}
 
 internal data class BtDiscoveredDevice(
     val name: String,
     val address: String,
     val rssi: Int? = null,
     val isTvLikely: Boolean = false,
-    val isBonded: Boolean = false
+    val isBonded: Boolean = false,
+    val category: BtDeviceCategory = BtDeviceCategory.OTHER,
+    val majorClass: Int = 0
 )
 
 internal enum class BtPairingVariant {
@@ -356,7 +516,8 @@ internal object BluetoothHidController {
     private const val PREF_DUAL_BT_ENABLED = "dual_bt_hid_enabled"
     private const val PREF_LAST_BT_ADDR = "dual_bt_hid_last_address"
     private const val PREF_LAST_BT_NAME = "dual_bt_hid_last_name"
-    private const val CONNECT_TIMEOUT_MS = 9_000L
+    private const val PREF_HOST_PROFILE_PREFIX = "dual_bt_hid_profile_"
+    private const val CONNECT_TIMEOUT_MS = 11_000L
     private const val DISCOVERY_TIMEOUT_MS = 18_000L
     private const val PAIRING_TIMEOUT_MS = 28_000L
 
@@ -377,6 +538,7 @@ internal object BluetoothHidController {
     @Volatile private var pendingConnectAddress: String? = null
     @Volatile private var retriedAddress: String? = null
     @Volatile private var activeMouseButtons: Int = 0
+    @Volatile private var activeProtocolMode: Byte = BluetoothHidDevice.PROTOCOL_REPORT_MODE
     @Volatile private var lastErrorMessage: String? = null
     @Volatile private var needsRepairHint: Boolean = false
     @Volatile private var connectWatchdog: ScheduledFuture<*>? = null
@@ -474,6 +636,31 @@ internal object BluetoothHidController {
             .apply()
     }
 
+    fun hostProfileFor(context: Context, address: String?): BtHostProfile {
+        if (address.isNullOrBlank()) return BtHostProfile.AUTO
+        val stored = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(PREF_HOST_PROFILE_PREFIX + address.uppercase(), null)
+        return BtHostProfile.fromId(stored)
+    }
+
+    fun setHostProfileFor(context: Context, address: String, profile: BtHostProfile) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(PREF_HOST_PROFILE_PREFIX + address.uppercase(), profile.id)
+            .apply()
+        publishStatus(context)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun resolvedProfileForConnectedHost(context: Context): BtHostProfile {
+        val dev = connectedDevice ?: return BtHostProfile.ANDROID
+        val saved = hostProfileFor(context, dev.address)
+        if (saved != BtHostProfile.AUTO) return saved
+        val label = runCatching { dev.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: dev.address
+        val majorClass = runCatching { dev.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0
+        return inferBtHostProfile(label, majorClass)
+    }
+
     fun clearError() {
         lastErrorMessage = null
         needsRepairHint = false
@@ -513,7 +700,9 @@ internal object BluetoothHidController {
             adapter.bondedDevices.orEmpty()
                 .map { dev ->
                     val label = runCatching { dev.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: dev.address
-                    BtPairedHost(name = label, address = dev.address)
+                    val majorClass = runCatching { dev.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0
+                    val category = classifyBtHidHostDevice(label, majorClass)
+                    BtPairedHost(name = label, address = dev.address, category = category, majorClass = majorClass)
                 }
                 .sortedBy { it.name.lowercase() }
         }.getOrDefault(emptyList())
@@ -586,13 +775,16 @@ internal object BluetoothHidController {
                             existing != null && existing.name.isNotBlank() && !existing.name.equals(addr, ignoreCase = true) -> existing.name
                             else -> addr
                         }
-                        val tvLikely = isLikelyTvBluetoothName(resolvedName) || isTvBluetoothMajorClass(majorClass)
+                        val category = classifyBtHidHostDevice(resolvedName, majorClass)
+                        val tvLikely = category == BtDeviceCategory.TV || isLikelyTvBluetoothName(resolvedName) || isTvBluetoothMajorClass(majorClass)
                         discoveredDevices[addr] = BtDiscoveredDevice(
                             name = resolvedName,
                             address = addr,
                             rssi = rssiVal ?: existing?.rssi,
                             isTvLikely = tvLikely || (existing?.isTvLikely == true),
-                            isBonded = false
+                            isBonded = false,
+                            category = if (category != BtDeviceCategory.OTHER) category else (existing?.category ?: BtDeviceCategory.OTHER),
+                            majorClass = if (majorClass != 0) majorClass else (existing?.majorClass ?: 0)
                         )
                         publishDiscovery()
                     }
@@ -637,7 +829,7 @@ internal object BluetoothHidController {
                                 discoveryStatusNote = if (isLocationServiceOff(app)) {
                                     "No devices found while Location is off. Some Xiaomi & Android phones block third-party Bluetooth scan results when Location is off — turn on Location briefly and scan again, or use Phone BT Settings below."
                                 } else {
-                                    "No unpaired Bluetooth devices found nearby. Open Bluetooth pairing / Add accessory on your TV and scan again."
+                                    "No unpaired Bluetooth devices found nearby. Open Bluetooth settings / pairing on your TV, PC, Mac, or Phone and scan again."
                                 }
                             }
                             publishDiscovery()
@@ -689,12 +881,13 @@ internal object BluetoothHidController {
                                     if (prevState == BluetoothDevice.BOND_BONDING) {
                                         clearError()
                                         if (isDualModeEnabled(app) && hasConnectPermission(app)) {
-                                            // Brief delay lets Android TV finish SDP service discovery before HID L2CAP connect
+                                            // Wait briefly so TVs, Windows PCs, Macs & Phones finish SDP service discovery
+                                            // (or open the HID link themselves) without L2CAP collision.
                                             scheduler.schedule({
-                                                if (connectedDevice == null) {
+                                                if (connectedDevice == null && connectingAddress == null) {
                                                     connectByAddress(app, addr)
                                                 }
-                                            }, 750L, TimeUnit.MILLISECONDS)
+                                            }, 1_100L, TimeUnit.MILLISECONDS)
                                         }
                                     }
                                 }
@@ -704,7 +897,7 @@ internal object BluetoothHidController {
                                         pairingAddress = null
                                         pairingName = null
                                         activePairingPrompt = null
-                                        discoveryStatusNote = "Pairing with $label did not finish. Accept the Pair popup on both phone & TV, or try Guided TV Pair."
+                                        discoveryStatusNote = "Pairing with $label did not finish. Accept the Pair popup on both devices, or tap Guided Pair / Make Discoverable below."
                                         publishDiscovery()
                                     }
                                 }
@@ -874,14 +1067,17 @@ internal object BluetoothHidController {
                 else -> return // Skip anonymous BLE beacons so only real identifiable devices appear
             }
             val existing = discoveredDevices[addr]
-            val tvLikely = isLikelyTvBluetoothName(chosenName) ||
-                isTvBluetoothMajorClass(runCatching { dev.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0)
+            val majorClass = runCatching { dev.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0
+            val category = classifyBtHidHostDevice(chosenName, majorClass)
+            val tvLikely = category == BtDeviceCategory.TV || isLikelyTvBluetoothName(chosenName) || isTvBluetoothMajorClass(majorClass)
             discoveredDevices[addr] = BtDiscoveredDevice(
                 name = chosenName,
                 address = addr,
                 rssi = result.rssi,
                 isTvLikely = tvLikely || (existing?.isTvLikely == true),
-                isBonded = false
+                isBonded = false,
+                category = if (category != BtDeviceCategory.OTHER) category else (existing?.category ?: BtDeviceCategory.OTHER),
+                majorClass = if (majorClass != 0) majorClass else (existing?.majorClass ?: 0)
             )
             publishDiscovery()
         }
@@ -1143,13 +1339,12 @@ internal object BluetoothHidController {
             if (appRegistered) return
             val sdp = BluetoothHidDeviceAppSdpSettings(
                 "A4 TV Bridge Remote",
-                "Hybrid Bluetooth TV Remote & Air Mouse",
+                "Universal Bluetooth Remote, Keyboard & Mouse",
                 "A4 TV Bridge",
                 BluetoothHidDevice.SUBCLASS1_COMBO,
                 BT_HID_COMPOSITE_DESCRIPTOR
             )
-            // Pass null for inQos/outQos so Android/BlueZ negotiates universally compatible L2CAP parameters
-            // across Xiaomi/MIUI/HyperOS, Samsung, Pixel, and Android TV / Fire TV stacks.
+            // Pass null for inQos/outQos so Android/BlueZ/Windows/macOS/iOS negotiate universally compatible L2CAP parameters.
             val started = runCatching {
                 hid.registerApp(sdp, null, null, callbackExecutor, object : BluetoothHidDevice.Callback() {
                     override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
@@ -1158,6 +1353,7 @@ internal object BluetoothHidController {
                             cancelWatchdog()
                             connectedDevice = null
                             connectingAddress = null
+                            activeProtocolMode = BluetoothHidDevice.PROTOCOL_REPORT_MODE
                         } else {
                             syncAlreadyConnectedHost(hid, app)
                             val targetAddr = pendingConnectAddress
@@ -1178,6 +1374,7 @@ internal object BluetoothHidController {
                                 connectedDevice = device
                                 connectingAddress = null
                                 retriedAddress = null
+                                activeProtocolMode = BluetoothHidDevice.PROTOCOL_REPORT_MODE
                                 clearError()
                                 if (device != null) {
                                     val devName = runCatching { device.name }.getOrNull()
@@ -1195,6 +1392,7 @@ internal object BluetoothHidController {
                                     (devAddr == null || connectingAddress.equals(devAddr, ignoreCase = true))
                                 if (device == null || connectedDevice?.address == devAddr) {
                                     connectedDevice = null
+                                    activeProtocolMode = BluetoothHidDevice.PROTOCOL_REPORT_MODE
                                 }
                                 if (state == BluetoothProfile.STATE_DISCONNECTED && wasConnectingThis && devAddr != null) {
                                     cancelWatchdog()
@@ -1210,11 +1408,11 @@ internal object BluetoothHidController {
                                             if (proxy != null && connectedDevice == null) {
                                                 registerHidAppLocked(proxy, app, forceReregister = true)
                                             }
-                                        }, 400L, TimeUnit.MILLISECONDS)
+                                        }, 650L, TimeUnit.MILLISECONDS)
                                     } else {
                                         retriedAddress = null
                                         needsRepairHint = true
-                                        lastErrorMessage = "TV declined the Bluetooth HID link. If paired before opening A4 TV Bridge, forget this phone in TV Bluetooth settings and tap Re-Pair as HID Remote."
+                                        lastErrorMessage = "Device declined the Bluetooth HID link. If paired earlier, forget this phone in that device's Bluetooth settings and tap Re-Pair as HID Remote."
                                     }
                                 } else if (connectingAddress == devAddr) {
                                     cancelWatchdog()
@@ -1227,8 +1425,10 @@ internal object BluetoothHidController {
 
                     override fun onGetReport(device: BluetoothDevice?, type: Byte, id: Byte, bufferSize: Int) {
                         if (device == null) return
+                        val reportId = id.toInt() and 0xFF
+                        val safeId = if (reportId == 0) BT_HID_REPORT_KEYBOARD else reportId
                         runCatching {
-                            hid.replyReport(device, type, id, zeroReportForHidId(id.toInt() and 0xFF))
+                            hid.replyReport(device, type, id, zeroReportForHidId(safeId))
                         }
                     }
 
@@ -1241,9 +1441,14 @@ internal object BluetoothHidController {
 
                     override fun onSetProtocol(device: BluetoothDevice?, protocol: Byte) {
                         if (device == null) return
+                        activeProtocolMode = protocol
                         runCatching {
                             hid.reportError(device, BluetoothHidDevice.ERROR_RSP_SUCCESS)
                         }
+                    }
+
+                    override fun onInterruptData(device: BluetoothDevice?, reportId: Byte, data: ByteArray?) {
+                        // Host LED status updates (NumLock/CapsLock/ScrollLock) from Windows/macOS/Linux — accept cleanly.
                     }
 
                     override fun onVirtualCableUnplug(device: BluetoothDevice?) {
@@ -1251,6 +1456,7 @@ internal object BluetoothHidController {
                             cancelWatchdog()
                             connectedDevice = null
                             connectingAddress = null
+                            activeProtocolMode = BluetoothHidDevice.PROTOCOL_REPORT_MODE
                             publishStatus(app)
                         }
                     }
@@ -1271,7 +1477,7 @@ internal object BluetoothHidController {
                 pendingConnectAddress = null
                 retriedAddress = null
                 needsRepairHint = true
-                lastErrorMessage = "Connection timed out. Make sure your TV is awake — or if paired earlier, forget this phone on TV and tap Re-Pair as HID Remote."
+                lastErrorMessage = "Connection timed out. Make sure the target TV, PC, or Phone is awake with Bluetooth on — or tap Re-Pair as HID Remote."
                 publishStatus(app)
             }
         }, CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
@@ -1337,7 +1543,7 @@ internal object BluetoothHidController {
                     cancelWatchdog()
                     connectingAddress = null
                     needsRepairHint = true
-                    lastErrorMessage = "Phone could not open Bluetooth HID to this TV. Forget this phone in TV Bluetooth settings and tap Re-Pair as HID Remote."
+                    lastErrorMessage = "Phone could not open Bluetooth HID to this device. Forget this phone in that device's Bluetooth settings and tap Re-Pair as HID Remote."
                     publishStatus(app)
                     false
                 }
@@ -1357,6 +1563,7 @@ internal object BluetoothHidController {
         pendingConnectAddress = null
         retriedAddress = null
         activeMouseButtons = 0
+        activeProtocolMode = BluetoothHidDevice.PROTOCOL_REPORT_MODE
         if (hid != null && dev != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching { hid.disconnect(dev) }
         }
@@ -1364,7 +1571,9 @@ internal object BluetoothHidController {
     }
 
     /**
-     * Dispatches an Android TV keycode directly over hardware Bluetooth HID (~8-15ms).
+     * Dispatches an Android keycode directly over hardware Bluetooth HID (~8-15ms),
+     * automatically adapting Back, Home, Menu, Search, Power & Channel keys to the
+     * active host profile (Android TV/Phone, Samsung/LG/Apple TV, Windows/Linux PC, Mac, iOS).
      * Returns true if handled via BT HID; returns false if unmapped or disconnected so
      * the caller immediately falls back to Wi-Fi ADB.
      */
@@ -1372,7 +1581,8 @@ internal object BluetoothHidController {
     fun trySendAndroidKeyCode(context: Context, keyCode: Int): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
         if (!isReadyForFastInput(context)) return false
-        val mapping = mapAndroidKeyCodeToBtHid(keyCode) ?: return false
+        val profile = resolvedProfileForConnectedHost(context)
+        val mapping = mapAndroidKeyCodeToBtHid(keyCode, profile) ?: return false
         val hid = hidProxy ?: return false
         val dev = connectedDevice ?: return false
         sendExecutor.execute {
@@ -1395,14 +1605,55 @@ internal object BluetoothHidController {
     }
 
     /**
+     * Sends a raw USB HID keyboard usage + modifier bitmask (e.g. Ctrl+C, Cmd+V, Alt+Tab, Win+D, Esc)
+     * directly over Bluetooth HID for universal PC, Mac, Phone & Smart TV control.
+     */
+    @SuppressLint("MissingPermission")
+    fun trySendHidCombo(context: Context, usage: Int, modifier: Int = 0): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        if (!isReadyForFastInput(context)) return false
+        val hid = hidProxy ?: return false
+        val dev = connectedDevice ?: return false
+        sendExecutor.execute {
+            runCatching {
+                hid.sendReport(dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(usage, modifier))
+                Thread.sleep(20L)
+                hid.sendReport(dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0, 0))
+            }
+        }
+        return true
+    }
+
+    /**
+     * Sends a raw 16-bit HID Consumer Control usage (e.g. 0x0223 AC Home, 0x0040 Menu, 0x00CF Voice).
+     */
+    @SuppressLint("MissingPermission")
+    fun trySendConsumerUsage(context: Context, usage16: Int): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        if (!isReadyForFastInput(context)) return false
+        val hid = hidProxy ?: return false
+        val dev = connectedDevice ?: return false
+        sendExecutor.execute {
+            runCatching {
+                hid.sendReport(dev, BT_HID_REPORT_CONSUMER, buildBtConsumerReport(usage16))
+                Thread.sleep(20L)
+                hid.sendReport(dev, BT_HID_REPORT_CONSUMER, buildBtConsumerReport(0))
+            }
+        }
+        return true
+    }
+
+    /**
      * Types printable ASCII text straight over Bluetooth HID keyboard reports.
-     * Returns false for non-ASCII strings so Wi-Fi ADB handles Unicode/emojis.
+     * Normalizes curly quotes/dashes/newlines for reliable cross-device typing on PCs, Phones & TVs.
+     * Returns false for non-ASCII strings so Wi-Fi ADB handles Unicode/emojis when available.
      */
     @SuppressLint("MissingPermission")
     fun trySendAsciiText(context: Context, text: String): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
         if (!isReadyForFastInput(context) || text.isEmpty()) return false
-        val mapped = text.map { mapAsciiCharToBtHid(it) ?: return false }
+        val normalized = normalizeAsciiForBtHid(text)
+        val mapped = normalized.map { mapAsciiCharToBtHid(it) ?: return false }
         val hid = hidProxy ?: return false
         val dev = connectedDevice ?: return false
         sendExecutor.execute {
@@ -1416,6 +1667,15 @@ internal object BluetoothHidController {
             }
         }
         return true
+    }
+
+    private fun buildMousePayload(buttons: Int, dx: Int, dy: Int, wheel: Int): ByteArray {
+        val full = buildBtMouseReport(buttons, dx, dy, wheel)
+        return if (activeProtocolMode == BluetoothHidDevice.PROTOCOL_BOOT_MODE) {
+            byteArrayOf(full[0], full[1], full[2])
+        } else {
+            full
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -1434,7 +1694,7 @@ internal object BluetoothHidController {
             remX -= stepX
             remY -= stepY
             val ok = runCatching {
-                hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildBtMouseReport(activeMouseButtons, stepX, stepY, 0))
+                hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildMousePayload(activeMouseButtons, stepX, stepY, 0))
             }.getOrDefault(false)
             if (!ok) {
                 allOk = false
@@ -1452,7 +1712,7 @@ internal object BluetoothHidController {
         val hid = hidProxy ?: return false
         val dev = connectedDevice ?: return false
         return runCatching {
-            hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildBtMouseReport(activeMouseButtons, 0, 0, wheelSteps))
+            hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildMousePayload(activeMouseButtons, 0, 0, wheelSteps))
         }.getOrDefault(false)
     }
 
@@ -1463,10 +1723,10 @@ internal object BluetoothHidController {
         val dev = connectedDevice ?: return false
         return runCatching {
             activeMouseButtons = activeMouseButtons or (buttonMask and 0x07)
-            hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildBtMouseReport(activeMouseButtons, 0, 0, 0))
+            hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildMousePayload(activeMouseButtons, 0, 0, 0))
             if (holdMs > 0L) Thread.sleep(holdMs)
             activeMouseButtons = activeMouseButtons and (buttonMask and 0x07).inv()
-            hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildBtMouseReport(activeMouseButtons, 0, 0, 0))
+            hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildMousePayload(activeMouseButtons, 0, 0, 0))
             true
         }.getOrDefault(false)
     }
@@ -1501,11 +1761,18 @@ internal object BluetoothHidController {
         val dev = connectedDevice
         if (dev != null) {
             val label = runCatching { dev.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: dev.address
+            val majorClass = runCatching { dev.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0
+            val cat = classifyBtHidHostDevice(label, majorClass)
+            val selected = hostProfileFor(context, dev.address)
+            val active = if (selected == BtHostProfile.AUTO) inferBtHostProfile(label, majorClass) else selected
             return BtHidStatusSnapshot(
                 state = BtHidConnectionState.CONNECTED,
                 hostName = label,
                 hostAddress = dev.address,
-                registered = appRegistered
+                registered = appRegistered,
+                hostCategory = cat,
+                selectedProfile = selected,
+                activeProfile = active
             )
         }
         val pending = connectingAddress

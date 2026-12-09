@@ -124,6 +124,16 @@ internal fun BridgeActivity.showQuickSnippetsSheet(onFilledField: ((String) -> U
             }
             val tv = connection
             if (tv == null) {
+                if (BluetoothHidController.isReadyForFastInput(this)) {
+                    val sent = BluetoothHidController.trySendAsciiText(this, secret)
+                    if (sent) {
+                        secretInput.setText("")
+                        report("Typed login directly over Bluetooth HID (no clipboard used).", NoticeTone.SUCCESS)
+                    } else {
+                        report("Contains non-ASCII characters unsupported by Bluetooth keyboard.", NoticeTone.INFO)
+                    }
+                    return@button
+                }
                 popup.dismiss()
                 connectionPicker()
                 return@button
@@ -216,9 +226,18 @@ internal fun BridgeActivity.showQuickSnippetsSheet(onFilledField: ((String) -> U
                 })
 
                 val actionHost = column()
-                val typeBtn = button("Type on TV", emphasis = true) {
+                val typeBtn = button(if (connection == null) "Type via BT" else "Type on TV", emphasis = true) {
                     val tv = connection
                     if (tv == null) {
+                        if (BluetoothHidController.isReadyForFastInput(this)) {
+                            val sent = BluetoothHidController.trySendAsciiText(this, item.value)
+                            if (sent) {
+                                report("Typed ${item.label} over Bluetooth.", NoticeTone.SUCCESS)
+                            } else {
+                                report("${item.label} contains non-ASCII characters unsupported by Bluetooth keyboard.", NoticeTone.INFO)
+                            }
+                            return@button
+                        }
                         popup.dismiss()
                         connectionPicker()
                         return@button

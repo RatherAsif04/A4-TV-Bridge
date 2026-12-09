@@ -849,7 +849,7 @@ class BridgeActivity : Activity() {
                 header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
                 val headerTitle = tvTitle()
                     ?: if (page == Panel.REMOTE && BluetoothHidController.isReadyForFastInput(this)) {
-                        BluetoothHidController.currentStatus(this).hostName?.takeIf { it.isNotBlank() } ?: "Bluetooth TV"
+                        BluetoothHidController.currentStatus(this).hostName?.takeIf { it.isNotBlank() } ?: "Bluetooth Device"
                     } else null
                 if (page != Panel.INFO) headerTitle?.let { title ->
                     header.addView(text(title, 13, bold = true).apply {
@@ -1453,7 +1453,7 @@ class BridgeActivity : Activity() {
                     "Family remote, touchpad, gamepad, channels, QR scan & intercom",
                     Mark.REMOTE,
                     columns = 2,
-                    Tile("Family Remote", Mark.REMOTE, "Big-button guest mode") { open { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } } },
+                    Tile("Family Remote", Mark.REMOTE, "Big-button guest mode") { open { showSimpleFamilyRemoteSheet { code -> sendKey(code) } } },
                     Tile("Air Mouse", Mark.REMOTE, "Gyroscope laser pointer") { open(::showAirMouseSheet) },
                     Tile("Touchpad", Mark.REMOTE, "Cursor & 2-finger scroll") { open(::showVirtualMouseSheet) },
                     Tile("Gamepad", Mark.GAMEPAD, "A/B/X/Y & triggers") { open(::showVirtualGamepadSheet) },
@@ -1522,11 +1522,16 @@ class BridgeActivity : Activity() {
      * and immediately opens the phone's microphone so the spoken command is executed on the TV.
      */
     internal fun startAssistantWithPhoneMic(onRecognized: ((String) -> Unit)? = null) {
-        if (connection == null) return report("Connect a TV first.", NoticeTone.ERROR)
-        sendInput { triggerTvAssistant() }
+        val btReady = BluetoothHidController.isReadyForFastInput(this)
+        if (connection == null && !btReady) return report("Connect a TV or Bluetooth device first.", NoticeTone.ERROR)
+        if (connection != null) {
+            sendInput { triggerTvAssistant() }
+        } else {
+            sendKey(219)
+        }
         launchPhoneMicForTv(
             target = VoiceInputTarget.TV_ASSISTANT,
-            prompt = "Speak to TV Assistant (Google, Gemini, Alexa…)",
+            prompt = if (connection != null) "Speak to TV Assistant (Google, Gemini, Alexa…)" else "Speak to type & submit via Bluetooth",
             onRecognized = onRecognized
         )
     }
@@ -1537,7 +1542,8 @@ class BridgeActivity : Activity() {
         prompt: String,
         onRecognized: ((String) -> Unit)? = null
     ) {
-        if (connection == null) return report("Connect a TV first.", NoticeTone.ERROR)
+        val btReady = BluetoothHidController.isReadyForFastInput(this)
+        if (connection == null && !btReady) return report("Connect a TV or Bluetooth device first.", NoticeTone.ERROR)
         val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
                 android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
@@ -1911,6 +1917,46 @@ class BridgeActivity : Activity() {
                 ?.firstOrNull()?.trim().orEmpty()
             if (spoken.isEmpty()) return
             callback?.invoke(spoken)
+            if (connection == null && BluetoothHidController.isReadyForFastInput(this)) {
+                when (target) {
+                    VoiceInputTarget.TV_ASSISTANT -> {
+                        val typed = BluetoothHidController.trySendAsciiText(this, spoken)
+                        if (typed) {
+                            sendKey(66)
+                            report("Sent \"$spoken\" via Bluetooth.", NoticeTone.SUCCESS)
+                        } else {
+                            report("Voice text contained non-ASCII characters unsupported by Bluetooth keyboard.", NoticeTone.INFO)
+                        }
+                    }
+                    VoiceInputTarget.TV_SEARCH -> {
+                        sendKey(84)
+                        scope.launch(Dispatchers.IO) {
+                            kotlinx.coroutines.delay(350L)
+                            val typed = BluetoothHidController.trySendAsciiText(this@BridgeActivity, spoken)
+                            if (typed) {
+                                kotlinx.coroutines.delay(120L)
+                                BluetoothHidController.trySendAndroidKeyCode(this@BridgeActivity, 66)
+                            }
+                            withContext(Dispatchers.Main) {
+                                report(
+                                    if (typed) "Searched \"$spoken\" via Bluetooth."
+                                    else "Search text contained non-ASCII characters unsupported by Bluetooth keyboard.",
+                                    if (typed) NoticeTone.SUCCESS else NoticeTone.INFO
+                                )
+                            }
+                        }
+                    }
+                    VoiceInputTarget.TYPE_TEXT -> {
+                        val typed = BluetoothHidController.trySendAsciiText(this, spoken)
+                        report(
+                            if (typed) "Typed \"$spoken\" via Bluetooth."
+                            else "Voice text contained non-ASCII characters unsupported by Bluetooth keyboard.",
+                            if (typed) NoticeTone.SUCCESS else NoticeTone.INFO
+                        )
+                    }
+                }
+                return
+            }
             when (target) {
                 VoiceInputTarget.TV_ASSISTANT -> {
                     tvTask({

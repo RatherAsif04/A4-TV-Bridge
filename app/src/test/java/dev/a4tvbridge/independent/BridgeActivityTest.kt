@@ -1204,6 +1204,46 @@ class BridgeActivityTest {
         assertEquals(BtHidKeyMapping.Keyboard(0x2C, 0), mapAsciiCharToBtHid(' '))
         org.junit.Assert.assertNull(mapAsciiCharToBtHid('é'))
         org.junit.Assert.assertNull(mapAsciiCharToBtHid('\u2603'))
+
+        // Universal device classification covers TVs (incl. Samsung/LG/Apple TV/Roku), PCs, Macs, Phones & excludes audio-only
+        assertEquals(BtDeviceCategory.TV, classifyBtHidHostDevice("LG webOS TV OLED55C3"))
+        assertEquals(BtDeviceCategory.TV, classifyBtHidHostDevice("Samsung QLED 65"))
+        assertEquals(BtDeviceCategory.TV, classifyBtHidHostDevice("Apple TV 4K"))
+        assertEquals(BtDeviceCategory.PC, classifyBtHidHostDevice("DESKTOP-9X4K2"))
+        assertEquals(BtDeviceCategory.MAC, classifyBtHidHostDevice("Asif's MacBook Pro"))
+        assertEquals(BtDeviceCategory.PHONE_TABLET, classifyBtHidHostDevice("Galaxy S24 Ultra"))
+        assertEquals(BtDeviceCategory.PHONE_TABLET, classifyBtHidHostDevice("iPhone 16 Pro"))
+        assertTrue(isLikelyAudioOnlyBluetoothDevice("AirPods Pro"))
+        assertTrue(isLikelyAudioOnlyBluetoothDevice("Echo Dot-37H"))
+        assertTrue(!isLikelyAudioOnlyBluetoothDevice("DESKTOP-9X4K2"))
+
+        // Auto-detected host profiles adapt Back, Home, Menu, Power & Channels for every device type
+        assertEquals(BtHostProfile.SMART_TV, inferBtHostProfile("LG webOS TV"))
+        assertEquals(BtHostProfile.PC, inferBtHostProfile("DESKTOP-WORK"))
+        assertEquals(BtHostProfile.MAC, inferBtHostProfile("MacBook Air"))
+        assertEquals(BtHostProfile.IOS, inferBtHostProfile("iPad Pro"))
+        assertEquals(BtHostProfile.ANDROID, inferBtHostProfile("Pixel 9 Pro"))
+        assertEquals(BtHostProfile.ANDROID, inferBtHostProfile("Google TV Streamer"))
+
+        // Smart TV: Back = Escape, Home = AC Home, Menu = Consumer Menu (0x0040)
+        assertEquals(BtHidKeyMapping.Keyboard(0x29), mapAndroidKeyCodeToBtHid(4, BtHostProfile.SMART_TV))
+        assertEquals(BtHidKeyMapping.Consumer(0x0223), mapAndroidKeyCodeToBtHid(3, BtHostProfile.SMART_TV))
+        assertEquals(BtHidKeyMapping.Consumer(0x0040), mapAndroidKeyCodeToBtHid(82, BtHostProfile.SMART_TV))
+
+        // PC (Windows/Linux): Back = Escape, Home = Win/Super key, CH+/CH- = PageUp/PageDown, Power = Sleep
+        assertEquals(BtHidKeyMapping.Keyboard(0x29), mapAndroidKeyCodeToBtHid(4, BtHostProfile.PC))
+        assertEquals(BtHidKeyMapping.Keyboard(0x00, 0x08), mapAndroidKeyCodeToBtHid(3, BtHostProfile.PC))
+        assertEquals(BtHidKeyMapping.Keyboard(0x4B), mapAndroidKeyCodeToBtHid(166, BtHostProfile.PC))
+        assertEquals(BtHidKeyMapping.Keyboard(0x4E), mapAndroidKeyCodeToBtHid(167, BtHostProfile.PC))
+        assertEquals(BtHidKeyMapping.Consumer(0x0032), mapAndroidKeyCodeToBtHid(26, BtHostProfile.PC))
+
+        // Mac & iOS profiles
+        assertEquals(BtHidKeyMapping.Keyboard(0x2C, 0x08), mapAndroidKeyCodeToBtHid(3, BtHostProfile.MAC))
+        assertEquals(BtHidKeyMapping.Consumer(0x0223), mapAndroidKeyCodeToBtHid(3, BtHostProfile.IOS))
+        assertEquals(BtHidKeyMapping.Keyboard(0x2B, 0x08), mapAndroidKeyCodeToBtHid(82, BtHostProfile.IOS))
+
+        // Smart ASCII normalization cleans curly quotes, dashes, ellipsis & CRLF for BT HID typing
+        assertEquals("it's \"ok\" - yes...\nline2", normalizeAsciiForBtHid("it\u2019s \u201Cok\u201D \u2014 yes\u2026\r\nline2"))
     }
 
     @Test fun dualConnectivitySurfaceAndPreferencesWorkInLiteAndAdvanced() {

@@ -104,12 +104,38 @@ internal fun rssiStrengthLabel(rssi: Int?): String? = when {
     else -> "Nearby"
 }
 
+internal fun BridgeActivity.showBluetoothHostProfilePicker(
+    hostAddress: String,
+    hostName: String,
+    onChanged: (() -> Unit)? = null
+) {
+    val current = BluetoothHidController.hostProfileFor(this, hostAddress)
+    val options: List<Pair<String, () -> Unit>> = BtHostProfile.entries.map { profile ->
+        val mark = if (profile == current) "✓ " else ""
+        val hint = when (profile) {
+            BtHostProfile.AUTO -> "Auto-maps Back, Home & Menu from device type"
+            BtHostProfile.ANDROID -> "Back = AC Back · Home = Home · Android TV, Phones & Tablets"
+            BtHostProfile.SMART_TV -> "Back = Esc · Home = Home · Menu = TV Menu (Samsung / LG / Apple TV)"
+            BtHostProfile.PC -> "Back = Esc · Home = Win/Super · CH± = Page Up/Down · Power = Sleep"
+            BtHostProfile.MAC -> "Back = Esc · Home = Spotlight · Menu = Mission Control · CH± = Page±"
+            BtHostProfile.IOS -> "Back = Esc · Home = Home · Menu = App Switcher · Mic = Siri"
+        }
+        val action: () -> Unit = {
+            BluetoothHidController.setHostProfileFor(this, hostAddress, profile)
+            report("Key profile for $hostName set to ${profile.shortLabel}.", NoticeTone.SUCCESS)
+            onChanged?.invoke()
+        }
+        "$mark${profile.label}\n$hint" to action
+    }
+    choose("Bluetooth Key Profile · $hostName", options)
+}
+
 /**
  * Interactive in-app setup, live device scanner, direct pairing (with PIN / 6-digit passkey UI),
- * and connection manager for Hybrid Dual Connectivity (Bluetooth HID + Wi-Fi ADB).
+ * and connection manager for Universal Bluetooth HID (TVs, PCs, Macs, Phones) + Wi-Fi ADB.
  */
 internal fun BridgeActivity.showBluetoothHidSheet() {
-    showSheet("Dual Connectivity (BT + Wi-Fi)", icon = Mark.WIFI) { popup, frame ->
+    showSheet("Bluetooth Remote & Dual Mode", icon = Mark.BLUETOOTH) { popup, frame ->
         val body = column()
         var showOtherPaired = false
         var showOtherNearby = false
@@ -154,7 +180,7 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
         }
         val toggleCopy = column().apply {
             addView(text("Route Remote, Keyboard & Mouse over BT HID", 14, ink, bold = true))
-            addView(text("Ultra-low latency (~8–15ms) + native TV mouse cursor. Apps, Files, Mirror & Shell stay on Wi-Fi ADB.", 11, muted).apply {
+            addView(text("Works with any Bluetooth TV, PC, Mac, Phone or Tablet (~10ms) + native mouse cursor. Apps, Files & Mirror stay on Wi-Fi ADB.", 11, muted).apply {
                 setPadding(0, px(3), 0, 0)
                 setLineSpacing(px(2).toFloat(), 1f)
             })
@@ -273,11 +299,11 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                 requestBluetoothDiscoverable()
                 report(
                     if (isRepair) {
-                        "In TV Bluetooth settings, Forget this phone first, then Pair it again — A4 TV Bridge will auto-connect as a Remote & Mouse."
+                        "In your TV, PC, or Phone Bluetooth settings, Forget this phone first, then Pair it again — A4 TV Bridge will auto-connect as a Remote, Keyboard & Mouse."
                     } else if (tv != null) {
-                        "Opened TV Bluetooth pairing & made phone discoverable — select this phone on your TV to auto-connect."
+                        "Opened TV Bluetooth pairing & made phone discoverable — select this phone on your TV, PC, or Phone to auto-connect."
                     } else {
-                        "Phone is now discoverable as a Bluetooth Remote — pair it from your TV's Bluetooth settings to auto-connect."
+                        "Phone is now discoverable as a Bluetooth Remote, Keyboard & Mouse — pair it from any TV, PC, Mac, or Phone's Bluetooth settings."
                     },
                     NoticeTone.INFO
                 )
@@ -352,15 +378,15 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
 
         var lastNearbyFirst: Boolean? = null
 
-        // 7. TV-Side Pairing Shortcuts (Fallback for strict TV boxes)
-        val manualHeader = sectionLabel("TV-side pairing shortcuts")
+        // 7. Pairing Shortcuts (Discoverable mode for PC, Mac, iPhone, Samsung/LG/Android TV)
+        val manualHeader = sectionLabel("Pairing shortcuts (TV, PC, Mac & Phone)")
         body.addView(manualHeader, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             topMargin = px(2)
             bottomMargin = px(6)
         })
         val pairGridHost = column()
         val pairButtons = mutableListOf<android.widget.Button>()
-        pairButtons += button("Guided TV Pair") { launchGuidedPairFlow(isRepair = false) }
+        pairButtons += button("Make Phone Discoverable") { launchGuidedPairFlow(isRepair = false) }
         if (connection != null) {
             pairButtons += button("Open TV BT Settings") {
                 tvTask({ ensureBluetoothEnabledAndOpenPairing(openAccessoryScreen = true) }) { opened ->
@@ -389,12 +415,12 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             bottomMargin = px(10)
         })
 
-        // 8. Latency Tip Card
+        // 8. Universal Compatibility Tip Card
         val tipCard = outlinedCard(surfaceElevated, radius = 14, stroke = 1)
-        tipCard.addView(text("Latency Tip · First-Time Pairing", 12, accent, bold = true))
+        tipCard.addView(text("Works With Any Bluetooth Device", 12, accent, bold = true))
         tipCard.addView(
             text(
-                "Pair directly from Available Nearby Devices above (or Guided TV Pair for strict Android TV boxes). Android will show a 1-tap system Pair confirmation, and A4 TV Bridge will auto-connect as a ~10ms Remote & Air Mouse right after.",
+                "Pair with Android TV, Samsung/LG/Apple TV, Windows/Linux PC, Mac, iPhone, iPad, or another Android phone. Scan below or tap Make Phone Discoverable and add this phone from the target device's Bluetooth settings.",
                 11,
                 muted
             ).apply {
@@ -468,16 +494,21 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                     )
                 }
                 snap.state == BtHidConnectionState.CONNECTED -> {
-                    val hostLabel = snap.hostName ?: snap.hostAddress ?: "Paired TV"
+                    val hostLabel = snap.hostName ?: snap.hostAddress ?: "Paired Device"
+                    val profLabel = if (snap.selectedProfile == BtHostProfile.AUTO) {
+                        "Auto · ${snap.activeProfile.shortLabel}"
+                    } else {
+                        snap.activeProfile.shortLabel
+                    }
                     StatusStyle(
                         green, greenBg, greenStroke,
-                        if (wifiOnline) "Dual Mode Active · BT HID + Wi-Fi ADB" else "Bluetooth HID Active ($hostLabel)",
-                        if (wifiOnline) "Fast BT HID connected to $hostLabel (~8–15ms). Apps, Files, Mirror & Shell are live on Wi-Fi."
-                        else "Remote & Mouse connected to $hostLabel over Bluetooth. Connect Wi-Fi ADB for Apps, Files & Mirror."
+                        if (wifiOnline) "Dual Mode Active · BT HID + Wi-Fi ADB" else "Bluetooth Remote Active ($hostLabel)",
+                        if (wifiOnline) "Fast BT HID connected to $hostLabel ($profLabel, ~10ms). Apps, Files, Mirror & Shell are live on Wi-Fi."
+                        else "Universal Remote, Air Mouse & Keyboard live on $hostLabel ($profLabel). Works on any TV, PC, Mac or Phone."
                     )
                 }
                 isPairingNow -> {
-                    val pName = disc.pairingPrompt?.deviceName ?: disc.pairingName ?: "Bluetooth TV"
+                    val pName = disc.pairingPrompt?.deviceName ?: disc.pairingName ?: "Bluetooth Device"
                     StatusStyle(
                         accent, tint, accent,
                         "Pairing with $pName…",
@@ -487,18 +518,18 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                 snap.state == BtHidConnectionState.CONNECTING -> {
                     StatusStyle(
                         accent, tint, accent,
-                        "Connecting to Bluetooth TV…",
-                        "Establishing low-latency HID link (${snap.hostAddress ?: "paired TV"}). Auto-retrying if needed…"
+                        "Connecting to Bluetooth Device…",
+                        "Establishing low-latency HID link (${snap.hostAddress ?: "paired device"}). Auto-retrying if needed…"
                     )
                 }
                 else -> {
                     StatusStyle(
                         accent, tint, accent,
-                        if (wifiOnline) "Ready to Connect BT HID · Wi-Fi ADB Live" else "Ready to Pair TV over Bluetooth",
+                        if (wifiOnline) "Ready to Connect BT HID · Wi-Fi ADB Live" else "Ready to Pair Any Bluetooth Device",
                         when {
                             matchedTv != null -> "Tap Connect below to link ${matchedTv.name} for ~10ms input."
                             !tvBtInfo?.address.isNullOrBlank() -> "Detected your Wi-Fi TV’s Bluetooth address — tap Pair & Connect Directly below."
-                            else -> "Scan Available Nearby Devices below to pair your TV directly from this app."
+                            else -> "Scan Available Nearby Devices below to pair any TV, PC, Mac, Phone, or Tablet."
                         }
                     )
                 }
@@ -643,16 +674,57 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                 }
             }
 
-            // Sync Hero 1-Tap Action / Permission / Error Recovery slot
+            // Sync Hero 1-Tap Action / Profile / Permission / Error Recovery slot
             heroSlot.removeAllViews()
-            if (snap.state == BtHidConnectionState.CONNECTED && connection == null) {
-                val openBtRemoteBtn = button("Open Bluetooth Remote & Air Mouse", emphasis = true) {
-                    popup.dismiss()
-                    show(Panel.REMOTE)
+            if (snap.state == BtHidConnectionState.CONNECTED) {
+                if (connection == null) {
+                    val openBtRemoteBtn = button("Open Bluetooth Remote & Air Mouse", emphasis = true) {
+                        popup.dismiss()
+                        show(Panel.REMOTE)
+                    }
+                    heroSlot.addView(openBtRemoteBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                        bottomMargin = px(8)
+                    })
                 }
-                heroSlot.addView(openBtRemoteBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-                    bottomMargin = px(10)
-                })
+                val hostAddr = snap.hostAddress
+                if (!hostAddr.isNullOrBlank()) {
+                    val hostLabel = snap.hostName ?: hostAddr
+                    val profileDesc = if (snap.selectedProfile == BtHostProfile.AUTO) {
+                        "Auto · ${snap.activeProfile.label}"
+                    } else {
+                        snap.activeProfile.label
+                    }
+                    val profileCard = row().apply {
+                        background = interactiveBackground(card(surfaceElevated, 14, outlined = true), radius = 14)
+                        minimumHeight = px(54)
+                        setPadding(px(12), px(9), px(12), px(9))
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = "Change Bluetooth Key Profile for $hostLabel"
+                        val pCopy = column().apply {
+                            addView(text("Device Key Profile", 13, ink, bold = true))
+                            addView(text(profileDesc, 11, accent).apply {
+                                setPadding(0, px(2), 0, 0)
+                                isSingleLine = true
+                                ellipsize = android.text.TextUtils.TruncateAt.END
+                            })
+                        }
+                        addView(pCopy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+                        addView(text("Switch ▾", 12, accent, bold = true).apply {
+                            background = card(tint, 9, outlined = false).apply { setStroke(px(1), accent) }
+                            setPadding(px(10), px(5), px(10), px(5))
+                        })
+                        setOnClickListener {
+                            showBluetoothHostProfilePicker(hostAddr, hostLabel) {
+                                latestHidSnap = BluetoothHidController.currentStatus(this@showBluetoothHidSheet)
+                                renderAll()
+                            }
+                        }
+                    }
+                    heroSlot.addView(profileCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                        bottomMargin = px(10)
+                    })
+                }
             } else if (snap.state == BtHidConnectionState.PERMISSION_NEEDED) {
                 val grantBtn = button("Grant Bluetooth Permission", emphasis = true) {
                     requestBluetoothHidPermissions { granted ->
@@ -736,12 +808,16 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                 }
             }
 
-            // Order sections so Available Nearby Devices is immediately visible when scanning or when no TV is paired yet
-            val hasLikelyPairedTv = snap.state == BtHidConnectionState.CONNECTED ||
-                matchedTv != null ||
-                hosts.any { isLikelyTvBluetoothName(it.name) }
-            pairedSectionTitle.text = if (hasLikelyPairedTv) "PAIRED TVS" else "PAIRED DEVICES"
-            val showNearbyFirst = disc.scanning || disc.devices.isNotEmpty() || !hasLikelyPairedTv
+            // Order sections so Available Nearby Devices is immediately visible when scanning or when no host is paired yet
+            val controllablePaired = hosts.filter { host ->
+                host.address.equals(snap.hostAddress, ignoreCase = true) ||
+                    (matchedTv != null && host.address.equals(matchedTv.address, ignoreCase = true)) ||
+                    host.address.equals(savedAddr, ignoreCase = true) ||
+                    !isLikelyAudioOnlyBluetoothDevice(host.name, host.majorClass)
+            }
+            val hasControllablePaired = snap.state == BtHidConnectionState.CONNECTED || controllablePaired.isNotEmpty()
+            pairedSectionTitle.text = "PAIRED DEVICES (TV, PC & PHONE)"
+            val showNearbyFirst = disc.scanning || disc.devices.isNotEmpty() || !hasControllablePaired
             if (lastNearbyFirst != showNearbyFirst) {
                 lastNearbyFirst = showNearbyFirst
                 deviceSectionsHost.removeAllViews()
@@ -754,22 +830,22 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                 }
             }
 
-            // Sync Paired TVs list
+            // Sync Paired Devices list (TVs, PCs, Macs, Phones, Tablets all first-class)
             devicesListHost.removeAllViews()
             if (!BluetoothHidController.isSupported()) {
                 devicesListHost.addView(text("Not available on this Android version.", 12, muted))
             } else if (!BluetoothHidController.hasConnectPermission(this)) {
                 devicesListHost.addView(
-                    text("Grant Bluetooth permission above to list your paired TVs.", 12, muted).apply {
+                    text("Grant Bluetooth permission above to list your paired devices.", 12, muted).apply {
                         setPadding(px(4), px(4), px(4), px(4))
                     }
                 )
             } else if (hosts.isEmpty()) {
                 val emptyCard = outlinedCard(surfaceElevated, radius = 14, stroke = 1)
-                emptyCard.addView(text("No paired Bluetooth TVs yet.", 13, ink, bold = true))
+                emptyCard.addView(text("No paired Bluetooth devices yet.", 13, ink, bold = true))
                 emptyCard.addView(
                     text(
-                        "Tap Scan in Available Nearby Devices below to pair your TV directly inside this app.",
+                        "Tap Scan in Available Nearby Devices to pair any TV, PC, Mac, Phone, or Tablet directly inside this app.",
                         12,
                         muted
                     ).apply {
@@ -783,7 +859,10 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                     compareByDescending<BtPairedHost> { it.address.equals(snap.hostAddress, ignoreCase = true) }
                         .thenByDescending { matchedTv != null && it.address.equals(matchedTv.address, ignoreCase = true) }
                         .thenByDescending { it.address.equals(savedAddr, ignoreCase = true) }
-                        .thenByDescending { isLikelyTvBluetoothName(it.name) }
+                        .thenByDescending { !isLikelyAudioOnlyBluetoothDevice(it.name, it.majorClass) }
+                        .thenByDescending { it.category == BtDeviceCategory.TV }
+                        .thenByDescending { it.category == BtDeviceCategory.PC || it.category == BtDeviceCategory.MAC }
+                        .thenByDescending { it.category == BtDeviceCategory.PHONE_TABLET }
                         .thenBy { it.name.lowercase() }
                 )
 
@@ -791,8 +870,8 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                     host.address.equals(snap.hostAddress, ignoreCase = true) ||
                         (matchedTv != null && host.address.equals(matchedTv.address, ignoreCase = true)) ||
                         host.address.equals(savedAddr, ignoreCase = true) ||
-                        isLikelyTvBluetoothName(host.name)
-                }.ifEmpty { ordered.take(3) }
+                        !isLikelyAudioOnlyBluetoothDevice(host.name, host.majorClass)
+                }.ifEmpty { ordered.take(4) }
 
                 val otherHosts = ordered.filterNot { h -> primaryHosts.any { it.address == h.address } }
 
@@ -801,6 +880,7 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                     val isConnecting = snap.state == BtHidConnectionState.CONNECTING && snap.hostAddress.equals(host.address, ignoreCase = true)
                     val isThisTv = !tvBtInfo?.address.isNullOrBlank() && host.address.equals(tvBtInfo.address, ignoreCase = true)
                     val isSaved = savedAddr.equals(host.address, ignoreCase = true)
+                    val hostGlyph = if (host.category == BtDeviceCategory.TV || isThisTv) Mark.TV else Mark.BLUETOOTH
 
                     val itemRow = row().apply {
                         background = card(if (isConnected) greenBg else field, 14, outlined = false).apply {
@@ -814,7 +894,7 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                             setStroke(px(1), if (isConnected) greenStroke else accent)
                         }
                         addView(
-                            Glyph(this@showBluetoothHidSheet, Mark.TV, if (isConnected) green else accent, 16),
+                            Glyph(this@showBluetoothHidSheet, hostGlyph, if (isConnected) green else accent, 16),
                             FrameLayout.LayoutParams(px(18), px(18), Gravity.CENTER)
                         )
                     }
@@ -825,12 +905,13 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                             isSingleLine = true
                             ellipsize = android.text.TextUtils.TruncateAt.END
                         })
+                        val typeTag = if (host.category != BtDeviceCategory.OTHER) " · ${host.category.badge}" else ""
                         val sub = when {
-                            isConnected -> "Connected · BT HID Active"
+                            isConnected -> "Connected · ${snap.activeProfile.shortLabel} Profile"
                             isConnecting -> "Connecting…"
                             isThisTv -> "${host.address} · This TV"
-                            isSaved -> "${host.address} · Last TV"
-                            else -> host.address
+                            isSaved -> "${host.address}$typeTag · Last Used"
+                            else -> "${host.address}$typeTag"
                         }
                         addView(text(sub, 11, if (isConnected) green else if (isThisTv) accent else muted).apply {
                             typeface = monoTypeface
@@ -891,8 +972,8 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
 
                 if (otherHosts.isNotEmpty()) {
                     val toggleOthers = textButton(
-                        if (showOtherPaired) "Hide other paired devices (${otherHosts.size}) ▴"
-                        else "Other paired devices (${otherHosts.size}) ▾"
+                        if (showOtherPaired) "Hide audio & other paired devices (${otherHosts.size}) ▴"
+                        else "Audio & other paired devices (${otherHosts.size}) ▾"
                     ) {
                         showOtherPaired = !showOtherPaired
                         renderAll()
@@ -987,7 +1068,7 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                     val idleCard = outlinedCard(surfaceElevated, radius = 14, stroke = 1)
                     idleCard.addView(
                         text(
-                            "Tap Scan to discover nearby TVs and pair directly here. Keep your TV’s Bluetooth pairing screen open so it broadcasts.",
+                            "Tap Scan to discover nearby TVs, PCs, Macs, Phones, or Tablets and pair directly here. Keep the target device’s Bluetooth settings screen open so it is discoverable.",
                             12,
                             muted
                         ).apply {
@@ -999,8 +1080,9 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                     val primaryNearby = unpairedFound.filter { dev ->
                         (!tvBtInfo?.address.isNullOrBlank() && dev.address.equals(tvBtInfo.address, ignoreCase = true)) ||
                             dev.isTvLikely ||
+                            dev.category != BtDeviceCategory.OTHER ||
                             !dev.name.equals(dev.address, ignoreCase = true)
-                    }.take(5).ifEmpty { unpairedFound.take(3) }
+                    }.take(10).ifEmpty { unpairedFound.take(4) }
 
                     val otherNearby = unpairedFound.filterNot { d -> primaryNearby.any { it.address == d.address } }
 
@@ -1020,7 +1102,7 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                                 setStroke(px(1), accent)
                             }
                             addView(
-                                Glyph(this@showBluetoothHidSheet, if (dev.isTvLikely || isThisTv) Mark.TV else Mark.WIFI, accent, 16),
+                                Glyph(this@showBluetoothHidSheet, if (dev.isTvLikely || isThisTv || dev.category == BtDeviceCategory.TV) Mark.TV else Mark.BLUETOOTH, accent, 16),
                                 FrameLayout.LayoutParams(px(18), px(18), Gravity.CENTER)
                             )
                         }
@@ -1032,13 +1114,18 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                                 ellipsize = android.text.TextUtils.TruncateAt.END
                             })
                             val strength = rssiStrengthLabel(dev.rssi)
+                            val catLabel = when {
+                                isThisTv -> "This TV"
+                                dev.category != BtDeviceCategory.OTHER -> dev.category.badge
+                                dev.isTvLikely -> "TV"
+                                else -> null
+                            }
                             val sub = buildString {
                                 append(dev.address)
                                 when {
                                     isBondingThis -> append(" · Pairing…")
-                                    isThisTv -> append(" · This TV")
-                                    dev.isTvLikely && strength != null -> append(" · TV · $strength")
-                                    dev.isTvLikely -> append(" · TV")
+                                    catLabel != null && strength != null -> append(" · $catLabel · $strength")
+                                    catLabel != null -> append(" · $catLabel")
                                     strength != null -> append(" · $strength")
                                 }
                             }

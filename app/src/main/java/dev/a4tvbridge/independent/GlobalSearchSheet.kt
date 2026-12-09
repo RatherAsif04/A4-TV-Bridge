@@ -482,7 +482,7 @@ internal fun BridgeActivity.buildGlobalSearchCatalog(onDismiss: () -> Unit): Lis
             "tool_family_remote", "Simple Family / Guest Remote Mode (Big-Button View)",
             "High-contrast XL remote with Power, Volume, D-Pad & 4 favorite app tiles",
             "simple family guest senior kids big button xl remote easy view",
-            SearchResultKind.TOOL, Mark.REMOTE, onRun = go { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } }
+            SearchResultKind.TOOL, Mark.REMOTE, onRun = go { showSimpleFamilyRemoteSheet { code -> sendKey(code) } }
         ),
         GlobalSearchItem(
             "tool_adoptable_usb", "Adoptable Storage & Move Apps to USB Manager",

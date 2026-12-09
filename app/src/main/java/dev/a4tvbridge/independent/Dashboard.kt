@@ -944,7 +944,7 @@ private fun BridgeActivity.bluetoothConnectButton(): View {
         val connected = BluetoothHidController.isReadyForFastInput(this)
         iconBadge.removeAllViews()
         if (connected) {
-            val host = snap.hostName?.takeIf { it.isNotBlank() } ?: "TV"
+            val host = snap.hostName?.takeIf { it.isNotBlank() } ?: "Bluetooth Device"
             container.background = interactiveBackground(
                 card(greenBg, 18, outlined = false).apply { setStroke(px(1), greenStroke) },
                 focusFill = greenBg,
@@ -954,7 +954,7 @@ private fun BridgeActivity.bluetoothConnectButton(): View {
             iconBadge.addView(Glyph(this, Mark.BLUETOOTH, green, 20), FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER))
             labelView.text = "Bluetooth Remote Only"
             labelView.setTextColor(if (dark) ink else green)
-            detailView.text = "Connected to $host · Fast Remote, Air Mouse & Keys"
+            detailView.text = "Connected to $host (${snap.activeProfile.shortLabel}) · Remote, Air Mouse & Keys"
             detailView.setTextColor(if (dark) muted else 0xFF15803D.toInt())
             badgeView.text = "Open ›"
             badgeView.setTextColor(Color.WHITE)
@@ -981,7 +981,7 @@ private fun BridgeActivity.bluetoothConnectButton(): View {
             iconBadge.addView(Glyph(this, Mark.BLUETOOTH, textTint, 20), FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER))
             labelView.text = "Connect via Bluetooth"
             labelView.setTextColor(textTint)
-            detailView.text = "Fast Remote, Air Mouse & Keyboard"
+            detailView.text = "Any TV, PC, Mac or Phone · Remote, Mouse & Keys"
             detailView.setTextColor(subTint)
             badgeView.text = "~10ms"
             badgeView.setTextColor(textTint)

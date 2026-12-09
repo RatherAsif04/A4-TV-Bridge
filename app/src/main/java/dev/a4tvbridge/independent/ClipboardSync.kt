@@ -61,7 +61,8 @@ internal fun parseTvClipboardOutput(raw: String): String? {
 }
 
 internal fun BridgeActivity.pastePhoneClipboardToTv() {
-    if (connection == null) return report("Connect a TV first.", NoticeTone.ERROR)
+    val btReady = BluetoothHidController.isReadyForFastInput(this)
+    if (connection == null && !btReady) return report("Connect a TV or Bluetooth device first.", NoticeTone.ERROR)
     val clipboard = getSystemService(ClipboardManager::class.java)
     val clipText = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
         ?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
@@ -71,6 +72,16 @@ internal fun BridgeActivity.pastePhoneClipboardToTv() {
     }
     if (clipText.length > 2000) {
         report("Clipboard text is too long (${clipText.length} chars). Copy under 2,000 characters.", NoticeTone.ERROR)
+        return
+    }
+    if (connection == null && btReady) {
+        val sent = BluetoothHidController.trySendAsciiText(this, clipText)
+        if (sent) {
+            val preview = clipText.replace('\n', ' ').take(36)
+            report("Typed \"$preview\" over Bluetooth.", NoticeTone.SUCCESS)
+        } else {
+            report("Clipboard contains non-ASCII characters that cannot be typed over Bluetooth keyboard.", NoticeTone.INFO)
+        }
         return
     }
     tvTask({ pasteClipboardText(clipText) }) { modeUsed ->
