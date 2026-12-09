@@ -1331,20 +1331,210 @@ internal class TvConnection private constructor(
     }
 
     fun homeOptions(): List<String> {
-        return command("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
-            .text.lineSequence().map(String::trim).filter { it.matches(Regex("[.a-zA-Z0-9_]+/[.a-zA-Z0-9_]+")) }.distinct().toList()
+        val raw = command("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null || pm query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null || true")
+        return raw.text.lineSequence()
+            .map(String::trim)
+            .filter { it.matches(HOME_COMPONENT_REGEX) && !it.startsWith("android/") }
+            .distinct()
+            .toList()
+    }
+
+    internal fun homeLauncherEntries(rememberedDisabled: Collection<String> = emptyList()): List<HomeLauncherOption> {
+        val enabledComponents = homeOptions()
+        val enabledByPkg = linkedMapOf<String, String>()
+        for (comp in enabledComponents) {
+            val pkg = comp.substringBefore('/')
+            enabledByPkg.putIfAbsent(pkg, comp)
+        }
+
+        val entries = mutableListOf<HomeLauncherOption>()
+        for ((pkg, comp) in enabledByPkg) {
+            entries += HomeLauncherOption(
+                component = comp,
+                packageName = pkg,
+                enabled = true,
+                isStockLauncher = isStockTvLauncherPackage(pkg)
+            )
+        }
+
+        val disabledPkgs = runCatching { packages("-d") }.getOrDefault(emptySet())
+        val disabledCandidates = (disabledPkgs.filter { isStockTvLauncherPackage(it) || it in KNOWN_THIRD_PARTY_TV_LAUNCHERS } +
+            rememberedDisabled.map { it.substringBefore('/') }.filter { it in disabledPkgs })
+            .distinct()
+            .filter { it !in enabledByPkg && !isProtectedSettingsPackage(it) }
+
+        for (pkg in disabledCandidates) {
+            val savedComp = rememberedDisabled.firstOrNull { it.startsWith("$pkg/") }
+            entries += HomeLauncherOption(
+                component = savedComp ?: "$pkg/.MainActivity",
+                packageName = pkg,
+                enabled = false,
+                isStockLauncher = isStockTvLauncherPackage(pkg)
+            )
+        }
+
+        return entries.sortedWith(
+            compareBy<HomeLauncherOption>(
+                { isProtectedSettingsPackage(it.packageName) },
+                { !it.enabled },
+                { it.packageName }
+            )
+        )
     }
 
     fun activeHomeActivity(): String? {
-        return command("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null || true")
-            .text.lineSequence().map(String::trim).lastOrNull { it.matches(Regex("[.a-zA-Z0-9_]+/[.a-zA-Z0-9_]+")) }
+        val resolved = command("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null || true")
+            .text.lineSequence()
+            .map(String::trim)
+            .lastOrNull { it.matches(HOME_COMPONENT_REGEX) }
+            ?.takeUnless { it.startsWith("android/") }
+        if (resolved != null) return resolved
+
+        val roleHolder = command("cmd role get-role-holders --user 0 android.app.role.HOME 2>/dev/null || true")
+            .text.lineSequence()
+            .map(String::trim)
+            .firstOrNull { it.matches(PACKAGE_NAME_REGEX) }
+        return roleHolder?.let { pkg ->
+            homeOptions().firstOrNull { it.startsWith("$pkg/") } ?: "$pkg/.MainActivity"
+        }
+    }
+
+    internal fun setHomeActivityDetailed(
+        component: String,
+        disableCompetingStock: Boolean = false
+    ): HomeSwitchResult {
+        require(component.matches(HOME_COMPONENT_REGEX)) { "Invalid launcher component." }
+        val targetPkg = packageId(component.substringBefore('/'))
+
+        // 1. Always re-enable the target launcher first so restoring a previously disabled launcher works seamlessly.
+        command("pm enable --user 0 $targetPkg 2>&1 || true")
+        invalidatePackageCache()
+        val enabledOptions = homeOptions()
+        val resolvedComponent = enabledOptions.firstOrNull { it.equals(component, ignoreCase = false) }
+            ?: enabledOptions.firstOrNull { it.startsWith("$targetPkg/") }
+            ?: component
+        val safeComp = shellText(resolvedComponent)
+
+        val previousActivePkg = activeHomeActivity()?.substringBefore('/')
+        fun applyRoleAndPackageSwitch() {
+            // Android 10–15 RoleManager owns android.app.role.HOME
+            command("cmd role set-bypassing-role-qualification true 2>/dev/null || true")
+            command("cmd role add-role-holder --user 0 android.app.role.HOME $targetPkg 2>&1 || true")
+            val holders = command("cmd role get-role-holders --user 0 android.app.role.HOME 2>/dev/null || true")
+                .text.lineSequence().map(String::trim).filter { it.matches(PACKAGE_NAME_REGEX) }.toList()
+            if (targetPkg in holders) {
+                for (other in holders) {
+                    if (other != targetPkg) {
+                        command("cmd role remove-role-holder --user 0 android.app.role.HOME $other 2>/dev/null || true")
+                    }
+                }
+            }
+            if (previousActivePkg != null && previousActivePkg != targetPkg && previousActivePkg.matches(PACKAGE_NAME_REGEX)) {
+                command("pm clear-package-preferred-activities $previousActivePkg 2>/dev/null || true")
+            }
+            val pkgRes = command("cmd package set-home-activity --user 0 $safeComp 2>&1")
+            if (pkgRes.status != 0 || isHomeCommandFailure(pkgRes.text)) {
+                val fallback1 = command("cmd package set-home-activity $safeComp 2>&1")
+                if (fallback1.status != 0 || isHomeCommandFailure(fallback1.text)) {
+                    val fallback2 = command("pm set-home-activity --user 0 $safeComp 2>&1")
+                    if (fallback2.status != 0 || isHomeCommandFailure(fallback2.text)) {
+                        command("pm set-home-activity $safeComp 2>&1 || true")
+                    }
+                }
+            }
+        }
+
+        fun launchNewHome() {
+            command("am start --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME -n $safeComp 2>/dev/null || am start -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null || input keyevent 3 2>/dev/null || true")
+        }
+
+        applyRoleAndPackageSwitch()
+        val afterStandard = activeHomeActivity()
+        if (afterStandard?.substringBefore('/').equals(targetPkg, ignoreCase = true)) {
+            launchNewHome()
+            return HomeSwitchResult(
+                status = HomeSwitchStatus.APPLIED,
+                activeAfter = afterStandard
+            )
+        }
+
+        // 2. Android TV / Google TV stock launchers often hold locked system HOME priority.
+        val afterPkg = afterStandard?.substringBefore('/')
+        val currentEnabledPkgs = homeOptions().map { it.substringBefore('/') }.distinct()
+        val competingBlockers = currentEnabledPkgs.filter { pkg ->
+            pkg != targetPkg &&
+                !isProtectedSettingsPackage(pkg) &&
+                (pkg == afterPkg || isStockTvLauncherPackage(pkg))
+        }
+
+        if (!disableCompetingStock) {
+            if (competingBlockers.isNotEmpty() && !isProtectedSettingsPackage(targetPkg)) {
+                return HomeSwitchResult(
+                    status = HomeSwitchStatus.NEEDS_STOCK_DISABLE,
+                    activeAfter = afterStandard,
+                    blockingPackages = competingBlockers,
+                    detail = "TV ROM kept ${competingBlockers.joinToString(", ")} as default Home."
+                )
+            }
+            runCatching { homeSettings() }
+            return HomeSwitchResult(
+                status = HomeSwitchStatus.OPENED_HOME_SETTINGS,
+                activeAfter = afterStandard
+            )
+        }
+
+        // 3. Confirmed override: verify target is still enabled, disable competing stock launcher(s) for user 0, and re-apply.
+        val targetStillEnabled = homeOptions().any { it.startsWith("$targetPkg/") }
+        val disabledList = mutableListOf<String>()
+        if (targetStillEnabled && !isProtectedSettingsPackage(targetPkg)) {
+            for (blocker in competingBlockers) {
+                val safeBlocker = packageId(blocker)
+                val dis = command("pm disable-user --user 0 $safeBlocker 2>&1")
+                if (dis.status == 0 && !isHomeCommandFailure(dis.text)) {
+                    disabledList += safeBlocker
+                } else {
+                    val hidden = command("pm hide --user 0 $safeBlocker 2>&1")
+                    if (hidden.status == 0 && !isHomeCommandFailure(hidden.text)) {
+                        disabledList += safeBlocker
+                    }
+                }
+            }
+            if (disabledList.isNotEmpty()) {
+                invalidatePackageCache()
+            }
+        }
+
+        applyRoleAndPackageSwitch()
+        val afterOverride = activeHomeActivity()
+        val remainingNonSettings = homeOptions().map { it.substringBefore('/') }.distinct()
+            .filter { !isProtectedSettingsPackage(it) }
+        val succeeded = afterOverride?.substringBefore('/').equals(targetPkg, ignoreCase = true) ||
+            (disabledList.isNotEmpty() && remainingNonSettings == listOf(targetPkg))
+
+        if (succeeded) {
+            launchNewHome()
+            return HomeSwitchResult(
+                status = HomeSwitchStatus.APPLIED,
+                activeAfter = afterOverride ?: resolvedComponent,
+                disabledPackages = disabledList
+            )
+        }
+
+        runCatching { homeSettings() }
+        return HomeSwitchResult(
+            status = HomeSwitchStatus.OPENED_HOME_SETTINGS,
+            activeAfter = afterOverride,
+            blockingPackages = competingBlockers,
+            disabledPackages = disabledList
+        )
     }
 
     fun setHomeActivity(component: String): Boolean {
-        require(component.matches(Regex("[.a-zA-Z0-9_]+/[.a-zA-Z0-9_]+"))) { "Invalid launcher component." }
-        val result = command("cmd package set-home-activity --user 0 ${shellText(component)} 2>&1")
-        if (result.status == 0 && !result.text.contains("Error", ignoreCase = true)) return true
-        homeSettings()
+        val result = setHomeActivityDetailed(component, disableCompetingStock = false)
+        if (result.status == HomeSwitchStatus.APPLIED) return true
+        if (result.status == HomeSwitchStatus.NEEDS_STOCK_DISABLE) {
+            runCatching { homeSettings() }
+        }
         return false
     }
 
@@ -1353,7 +1543,19 @@ internal class TvConnection private constructor(
     }
 
     fun homeSettings() {
-        checked("am start -a android.settings.HOME_SETTINGS")
+        val intents = listOf(
+            "am start -a android.settings.HOME_SETTINGS 2>&1",
+            "am start -a android.settings.MANAGE_DEFAULT_APPS_SETTINGS 2>&1",
+            "am start -a android.settings.APPLICATION_SETTINGS 2>&1",
+            "am start -a android.settings.SETTINGS 2>&1"
+        )
+        for (cmd in intents) {
+            val res = command(cmd)
+            if (res.status == 0 && !res.text.contains("Error", ignoreCase = true) && !res.text.contains("Exception", ignoreCase = true)) {
+                return
+            }
+        }
+        checked("am start -a android.settings.SETTINGS")
     }
 
     fun openUrl(url: String, targetPackage: String? = null) {
@@ -2168,6 +2370,78 @@ internal fun isAmStartSuccessful(output: String): Boolean {
         lower.contains("securityexception")
     ) return false
     return lower.contains("starting:") || output.isBlank()
+}
+
+internal data class HomeLauncherOption(
+    val component: String,
+    val packageName: String,
+    val enabled: Boolean = true,
+    val isStockLauncher: Boolean = false
+)
+
+internal enum class HomeSwitchStatus {
+    APPLIED,
+    NEEDS_STOCK_DISABLE,
+    OPENED_HOME_SETTINGS
+}
+
+internal data class HomeSwitchResult(
+    val status: HomeSwitchStatus,
+    val activeAfter: String?,
+    val blockingPackages: List<String> = emptyList(),
+    val disabledPackages: List<String> = emptyList(),
+    val detail: String = ""
+)
+
+private val HOME_COMPONENT_REGEX = Regex("[.a-zA-Z0-9_\$-]+/[.a-zA-Z0-9_\$-]+")
+private val PACKAGE_NAME_REGEX = Regex("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+")
+
+private val STOCK_TV_LAUNCHER_PACKAGES = setOf(
+    "com.google.android.tvlauncher",
+    "com.google.android.apps.tv.launcherx",
+    "com.google.android.leanbacklauncher",
+    "com.amazon.tv.launcher",
+    "com.miui.tv.launcher",
+    "com.mitv.tvhome",
+    "com.xiaomi.tv.launcher",
+    "com.tcl.cyberui",
+    "com.tcl.home",
+    "com.sony.dtv.homelauncher",
+    "com.mediatek.tv.launcher",
+    "com.realtek.tv.launcher",
+    "com.hisense.tv.launcher",
+    "com.philips.tv.launcher",
+    "com.android.launcher3"
+)
+
+private val KNOWN_THIRD_PARTY_TV_LAUNCHERS = setOf(
+    "com.spocky.projengmenu",
+    "me.efesser.flauncher",
+    "dxidev.toptvlauncher2",
+    "ca.dstudio.atvlauncher.free",
+    "ca.dstudio.atvlauncher.pro",
+    "com.wolf.firelauncher"
+)
+
+internal fun isStockTvLauncherPackage(packageName: String): Boolean =
+    packageName.lowercase() in STOCK_TV_LAUNCHER_PACKAGES
+
+internal fun isProtectedSettingsPackage(packageName: String): Boolean {
+    val lower = packageName.lowercase()
+    return lower == "com.android.tv.settings" ||
+        lower == "com.android.settings" ||
+        lower == "android"
+}
+
+private fun isHomeCommandFailure(output: String): Boolean {
+    val lower = output.lowercase()
+    return lower.contains("error") ||
+        lower.contains("failed") ||
+        lower.contains("exception") ||
+        lower.contains("unknown command") ||
+        lower.contains("permission denial") ||
+        lower.contains("not found") ||
+        lower.trim() == "false"
 }
 
 internal object ActiveTvConnectionHolder {

@@ -351,10 +351,14 @@ internal fun BridgeActivity.homeScreenPage() {
         }
     )
 
-    // Populate installed TV launchers with Active / Set pill buttons
-    tvTask({ homeOptions() to activeHomeActivity() }) { (options, active) ->
+    // Populate installed TV launchers (including disabled stock launchers for 1-tap restore)
+    val tvSerial = connection?.serial.orEmpty()
+    val disabledKey = "disabled-home-launchers-$tvSerial"
+    val rememberedDisabled = preferences.getStringSet(disabledKey, emptySet()).orEmpty()
+
+    tvTask({ homeLauncherEntries(rememberedDisabled) to activeHomeActivity() }) { (options, active) ->
         if (content !== owner) return@tvTask
-        projectivyInstalled = options.any { it.substringBefore('/').equals(ReleaseApp.PROJECTIVY.packageName, ignoreCase = true) }
+        projectivyInstalled = options.any { it.packageName.equals(ReleaseApp.PROJECTIVY.packageName, ignoreCase = true) }
         projectivyBtn.text = if (projectivyInstalled) "Installed" else "Install"
         projectivyBtn.contentDescription = "${projectivyBtn.text} Projectivy Launcher"
         if (projectivyInstalled) {
@@ -373,9 +377,10 @@ internal fun BridgeActivity.homeScreenPage() {
             launcherList.addView(text("No HOME activities were reported by this TV.", 13, muted))
             return@tvTask
         }
-        options.forEachIndexed { idx, component ->
-            val pkg = component.substringBefore('/')
-            val isDefault = active != null && (component == active || pkg == active.substringBefore('/'))
+        options.forEachIndexed { idx, entry ->
+            val component = entry.component
+            val pkg = entry.packageName
+            val isDefault = entry.enabled && active != null && (component == active || pkg == active.substringBefore('/'))
             val rowBg = if (isDefault) {
                 card(tint, 14, outlined = false).apply { setStroke(px(1), accent) }
             } else {
@@ -385,9 +390,14 @@ internal fun BridgeActivity.homeScreenPage() {
                 background = interactiveBackground(rowBg, radius = 14)
                 minimumHeight = px(56)
                 setPadding(px(14), px(12), px(12), px(12))
+                val subtitleLabel = when {
+                    !entry.enabled -> "$pkg · Disabled (tap Restore)"
+                    isProtectedSettingsPackage(pkg) -> "$pkg · System fallback"
+                    else -> pkg
+                }
                 val textCol = column().apply {
                     addView(text(displayName(pkg), 15, bold = true))
-                    addView(text(pkg, 11, muted).apply {
+                    addView(text(subtitleLabel, 11, muted).apply {
                         typeface = monoTypeface
                         setPadding(0, px(2), 0, 0)
                         isSingleLine = true
@@ -395,28 +405,82 @@ internal fun BridgeActivity.homeScreenPage() {
                     })
                 }
                 addView(textCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(10) })
-                val pill = text(if (isDefault) "Active" else "Set", 12, if (isDefault) Color.WHITE else ink, bold = true).apply {
+                val pillLabel = when {
+                    isDefault -> "Active"
+                    !entry.enabled -> "Restore"
+                    else -> "Set"
+                }
+                val pill = text(pillLabel, 12, if (isDefault) Color.WHITE else ink, bold = true).apply {
                     background = if (isDefault) rounded(accentPill, 10) else card(field, 10, outlined = true)
                     setPadding(px(14), px(6), px(14), px(6))
                 }
                 addView(pill)
                 isClickable = true
                 isFocusable = true
-                contentDescription = "${displayName(pkg)}, ${if (isDefault) "Active home launcher" else "Set as default home launcher"}"
+                contentDescription = "${displayName(pkg)}, ${
+                    when {
+                        isDefault -> "Active home launcher"
+                        !entry.enabled -> "Restore and set as default home launcher"
+                        else -> "Set as default home launcher"
+                    }
+                }"
+                fun recordSwitchResult(result: HomeSwitchResult) {
+                    val serial = connection?.serial
+                    if (serial != null) {
+                        val key = "disabled-home-launchers-$serial"
+                        val updated = preferences.getStringSet(key, emptySet()).orEmpty()
+                            .filterNot { it.substringBefore('/') == pkg }
+                            .toMutableSet()
+                        for (disPkg in result.disabledPackages) {
+                            val match = options.firstOrNull { it.packageName == disPkg }?.component ?: "$disPkg/.MainActivity"
+                            updated.add(match)
+                        }
+                        preferences.edit()
+                            .putString("preferred-home-$serial", result.activeAfter ?: component)
+                            .putStringSet(key, updated)
+                            .apply()
+                    }
+                }
                 setOnClickListener {
                     if (isDefault) {
                         report("${displayName(pkg)} is already the active TV launcher.")
                     } else {
-                        confirm("Set ${displayName(pkg)} as default Home?", "Sets $component as the TV’s Home screen.") {
-                            tvTask({ setHomeActivity(component) }) { applied ->
-                                connection?.let { tv ->
-                                    preferences.edit().putString("preferred-home-${tv.serial}", component).apply()
-                                }
-                                if (applied) {
-                                    report("Default Home switched to ${displayName(pkg)}.", NoticeTone.SUCCESS)
-                                    refresh()
-                                } else {
-                                    report("Opened Home Settings on TV to confirm your launcher.")
+                        val title = if (entry.enabled) "Set ${displayName(pkg)} as default Home?" else "Restore ${displayName(pkg)} as default Home?"
+                        val prompt = if (entry.enabled) {
+                            "Sets ${displayName(pkg)} as the TV’s Home screen."
+                        } else {
+                            "Re-enables ${displayName(pkg)} for user 0 and sets it as the TV’s Home screen."
+                        }
+                        confirm(title, prompt) {
+                            tvTask({ setHomeActivityDetailed(component, disableCompetingStock = false) }) { result ->
+                                when (result.status) {
+                                    HomeSwitchStatus.APPLIED -> {
+                                        recordSwitchResult(result)
+                                        report("Default Home switched to ${displayName(pkg)}.", NoticeTone.SUCCESS)
+                                        refresh()
+                                    }
+                                    HomeSwitchStatus.NEEDS_STOCK_DISABLE -> {
+                                        val blockerNames = result.blockingPackages.joinToString(" & ") { displayName(it) }
+                                        confirm(
+                                            "TV locked stock launcher",
+                                            "Android TV kept $blockerNames as the default Home.\n\nDisable $blockerNames for user 0 so ${displayName(pkg)} becomes your active Home screen? You can restore $blockerNames anytime in 1 tap from this list."
+                                        ) {
+                                            tvTask({ setHomeActivityDetailed(component, disableCompetingStock = true) }) { overrideResult ->
+                                                recordSwitchResult(overrideResult)
+                                                if (overrideResult.status == HomeSwitchStatus.APPLIED) {
+                                                    report("Default Home switched to ${displayName(pkg)}.", NoticeTone.SUCCESS)
+                                                    refresh()
+                                                } else {
+                                                    report("Opened TV Settings — select ${displayName(pkg)} as your default Home app.")
+                                                    refresh()
+                                                }
+                                            }
+                                        }
+                                    }
+                                    HomeSwitchStatus.OPENED_HOME_SETTINGS -> {
+                                        recordSwitchResult(result)
+                                        report("Opened TV Settings to confirm ${displayName(pkg)} as default Home.")
+                                    }
                                 }
                             }
                         }

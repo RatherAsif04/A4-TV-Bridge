@@ -138,11 +138,19 @@ private fun readUtf8Limited(conn: HttpURLConnection, limitBytes: Int): String =
         out.toString("UTF-8")
     }
 
+internal fun isDevOrPrereleaseVersion(raw: String): Boolean {
+    val lower = raw.trim().lowercase()
+    return lower.contains("-dev") ||
+        lower.contains("-alpha") ||
+        lower.contains("-beta") ||
+        lower.contains("-rc")
+}
+
 internal fun parseLatestReleaseJson(body: String, repo: String = APP_GITHUB_REPO): AppUpdateInfo? {
     val json = JSONObject(body)
     if (json.optBoolean("draft") || json.optBoolean("prerelease")) return null
     val tag = json.optString("tag_name").trim()
-    if (tag.isEmpty()) return null
+    if (tag.isEmpty() || isDevOrPrereleaseVersion(tag)) return null
     val version = normalizeVersion(tag)
     val title = json.optString("name").trim().ifBlank { "A4 TV Bridge $version" }
     val notes = json.optString("body").trim()

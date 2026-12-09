@@ -4,6 +4,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -107,8 +108,8 @@ class BridgeActivityTest {
     }
 
     @Test fun supportsDarkLightSystemAppearanceAndVersion1473() {
-        assertEquals("1.4.7.3", BuildConfig.VERSION_NAME)
-        assertEquals(21, BuildConfig.VERSION_CODE)
+        assertEquals("1.4.7.1-dev1", BuildConfig.VERSION_NAME)
+        assertEquals(22, BuildConfig.VERSION_CODE)
         assertEquals(Appearance.DARK, Appearance.read("AMOLED"))
         val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
         controller.use {
@@ -1499,6 +1500,113 @@ class BridgeActivityTest {
                 app.replaceConnection(null)
                 fakeTv.close()
             }
+        }
+    }
+
+    @Test fun setHomeLauncherHandlesLockedGoogleTvAndDevReleaseIsolation() {
+        // 1. Verify developer / pre-release builds are NEVER pushed to public stable users
+        assertTrue(isDevOrPrereleaseVersion("v1.4.7.1-dev1"))
+        assertTrue(isDevOrPrereleaseVersion("1.4.7.1-dev1"))
+        assertFalse(isDevOrPrereleaseVersion("1.4.7.3"))
+
+        val devReleaseJson = """
+            {
+              "tag_name": "v1.4.7.1-dev1",
+              "name": "A4 TV Bridge 1.4.7.1-dev1 — Developer Pre-Release",
+              "draft": false,
+              "prerelease": true,
+              "body": "Dev build",
+              "html_url": "https://github.com/RatherAsif04/A4-TV-Bridge/releases/tag/v1.4.7.1-dev1",
+              "assets": []
+            }
+        """.trimIndent()
+        assertEquals(null, parseLatestReleaseJson(devReleaseJson))
+
+        val unflaggedDevTagJson = """
+            {
+              "tag_name": "v1.4.7.1-dev1",
+              "name": "A4 TV Bridge 1.4.7.1-dev1",
+              "draft": false,
+              "prerelease": false,
+              "body": "Dev build",
+              "html_url": "https://github.com/RatherAsif04/A4-TV-Bridge/releases/tag/v1.4.7.1-dev1",
+              "assets": []
+            }
+        """.trimIndent()
+        assertEquals(null, parseLatestReleaseJson(unflaggedDevTagJson))
+
+        // 2. Verify locked Android TV with BOTH Tvlauncher + Launcherx + Projectivy + Settings
+        val disabledPkgs = mutableSetOf<String>()
+        val commands = mutableListOf<String>()
+        val fakeTv = TvConnection.createForTest { cmd ->
+            commands += cmd
+            when {
+                cmd.startsWith("pm disable-user --user 0 ") -> {
+                    val pkg = cmd.removePrefix("pm disable-user --user 0 ").substringBefore(' ')
+                    disabledPkgs += pkg
+                    TerminalResult(0, "Package $pkg new state: disabled-user")
+                }
+                cmd.startsWith("pm enable --user 0 ") -> {
+                    val pkg = cmd.removePrefix("pm enable --user 0 ").substringBefore(' ')
+                    disabledPkgs -= pkg
+                    TerminalResult(0, "Package $pkg new state: enabled")
+                }
+                cmd.contains("pm list packages") && cmd.contains("-d") -> {
+                    TerminalResult(0, disabledPkgs.joinToString("\n") { "package:$it" })
+                }
+                cmd.contains("query-activities") -> {
+                    val all = listOf(
+                        "com.google.android.tvlauncher/.MainActivity",
+                        "com.google.android.apps.tv.launcherx/.home.HomeActivity",
+                        "com.spocky.projengmenu/.MainActivity",
+                        "com.android.tv.settings/.FallbackHome"
+                    ).filter { it.substringBefore('/') !in disabledPkgs }
+                    TerminalResult(0, all.joinToString("\n"))
+                }
+                cmd.contains("resolve-activity") -> {
+                    val active = when {
+                        "com.google.android.tvlauncher" !in disabledPkgs -> "com.google.android.tvlauncher/.MainActivity"
+                        "com.google.android.apps.tv.launcherx" !in disabledPkgs -> "com.google.android.apps.tv.launcherx/.home.HomeActivity"
+                        else -> "com.spocky.projengmenu/.MainActivity"
+                    }
+                    TerminalResult(0, "priority=0 preferredOrder=0\n$active")
+                }
+                cmd.contains("set-home-activity") -> {
+                    // Simulate Android TV ROM rejecting standard set-home-activity
+                    TerminalResult(0, "Failed to set default home.")
+                }
+                else -> TerminalResult(0, "")
+            }
+        }
+        try {
+            // Standard attempt detects both competing Google stock launchers (and NEVER Settings!)
+            val firstTry = fakeTv.setHomeActivityDetailed("com.spocky.projengmenu/.MainActivity", disableCompetingStock = false)
+            assertEquals(HomeSwitchStatus.NEEDS_STOCK_DISABLE, firstTry.status)
+            assertTrue("com.google.android.tvlauncher" in firstTry.blockingPackages)
+            assertTrue("com.google.android.apps.tv.launcherx" in firstTry.blockingPackages)
+            assertFalse("com.android.tv.settings" in firstTry.blockingPackages)
+
+            // Confirmed override disables both stock launchers and verifies Projectivy is now active
+            val overrideResult = fakeTv.setHomeActivityDetailed("com.spocky.projengmenu/.MainActivity", disableCompetingStock = true)
+            assertEquals(HomeSwitchStatus.APPLIED, overrideResult.status)
+            assertEquals("com.spocky.projengmenu/.MainActivity", overrideResult.activeAfter)
+            assertTrue("com.google.android.tvlauncher" in overrideResult.disabledPackages)
+            assertTrue("com.google.android.apps.tv.launcherx" in overrideResult.disabledPackages)
+            assertFalse("com.android.tv.settings" in disabledPkgs)
+
+            // Disabled stock launchers still appear in homeLauncherEntries for 1-tap Restore
+            val entries = fakeTv.homeLauncherEntries()
+            val tvLauncherEntry = entries.firstOrNull { it.packageName == "com.google.android.tvlauncher" }
+            assertNotNull(tvLauncherEntry)
+            assertFalse(tvLauncherEntry!!.enabled)
+
+            // Tapping Restore on Tvlauncher re-enables it and switches back cleanly
+            val restoreResult = fakeTv.setHomeActivityDetailed("com.google.android.tvlauncher/.MainActivity", disableCompetingStock = false)
+            assertEquals(HomeSwitchStatus.APPLIED, restoreResult.status)
+            assertEquals("com.google.android.tvlauncher/.MainActivity", restoreResult.activeAfter)
+            assertFalse("com.google.android.tvlauncher" in disabledPkgs)
+        } finally {
+            fakeTv.close()
         }
     }
 
