@@ -289,24 +289,28 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                 BluetoothHidController.clearError()
                 BluetoothHidController.clearDiscoveryNote()
                 BluetoothHidController.stopDiscovery(this)
-                BluetoothHidController.ensureInitialized(this, autoConnectSaved = false)
                 val tv = connection
                 if (tv != null) {
                     scope.launch(Dispatchers.IO) {
                         runCatching { tv.ensureBluetoothEnabledAndOpenPairing(openAccessoryScreen = true) }
                     }
                 }
-                requestBluetoothDiscoverable()
-                report(
-                    if (isRepair) {
-                        "In your TV, PC, or Phone Bluetooth settings, Forget this phone first, then Pair it again — A4 TV Bridge will auto-connect as a Remote, Keyboard & Mouse."
-                    } else if (tv != null) {
-                        "Opened TV Bluetooth pairing & made phone discoverable — select this phone on your TV, PC, or Phone to auto-connect."
-                    } else {
-                        "Phone is now discoverable as a Bluetooth Remote, Keyboard & Mouse — pair it from any TV, PC, Mac, or Phone's Bluetooth settings."
-                    },
-                    NoticeTone.INFO
-                )
+                BluetoothHidController.ensureRegisteredThen(this) {
+                    if (isFinishing || isDestroyed) return@ensureRegisteredThen
+                    requestBluetoothDiscoverable()
+                    report(
+                        if (isRepair) {
+                            "Remove this phone from your TV/PC's Bluetooth list (and unpair it in Phone BT Settings), then pair fresh while keeping this screen open."
+                        } else if (tv != null) {
+                            "HID Keyboard & Mouse active — select this phone on your TV, PC, Mac, or Phone to pair & connect."
+                        } else {
+                            "HID Keyboard & Mouse active & discoverable — keep this screen open and add this phone on your TV, Windows PC, Mac, or Phone."
+                        },
+                        NoticeTone.INFO
+                    )
+                    latestHidSnap = BluetoothHidController.currentStatus(this)
+                    renderAll()
+                }
             }
 
             if (!BluetoothHidController.hasConnectPermission(this) || !BluetoothHidController.hasAdvertisePermission(this)) {
@@ -415,12 +419,12 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             bottomMargin = px(10)
         })
 
-        // 8. Universal Compatibility Tip Card
+        // 8. Universal Compatibility & Windows PC Tip Card
         val tipCard = outlinedCard(surfaceElevated, radius = 14, stroke = 1)
-        tipCard.addView(text("Works With Any Bluetooth Device", 12, accent, bold = true))
+        tipCard.addView(text("Windows PC, Mac, TV & Phone Pairing Tip", 12, accent, bold = true))
         tipCard.addView(
             text(
-                "Pair with Android TV, Samsung/LG/Apple TV, Windows/Linux PC, Mac, iPhone, iPad, or another Android phone. Scan below or tap Make Phone Discoverable and add this phone from the target device's Bluetooth settings.",
+                "Keep this screen open while pairing so your phone advertises as a Bluetooth Keyboard & Mouse. On Windows 11, if this phone was paired before, remove it from Windows Bluetooth first (and unpair the PC in Phone BT Settings), then tap Make Phone Discoverable and add it again.",
                 11,
                 muted
             ).apply {

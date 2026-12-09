@@ -57,6 +57,17 @@ internal val BT_HID_COMPOSITE_DESCRIPTOR = byteArrayOf(
     0x95.toByte(), 0x01,    //   Report Count (1)
     0x75, 0x08,             //   Report Size (8)
     0x81.toByte(), 0x01,    //   Input (Const) -> Reserved
+    0x05, 0x08,             //   Usage Page (LEDs)
+    0x19, 0x01,             //   Usage Minimum (Num Lock)
+    0x29, 0x05,             //   Usage Maximum (Kana)
+    0x15, 0x00,             //   Logical Minimum (0) -> required for Windows hidparse.sys
+    0x25, 0x01,             //   Logical Maximum (1) -> must fit in 1-bit Report Size
+    0x95.toByte(), 0x05,    //   Report Count (5)
+    0x75, 0x01,             //   Report Size (1)
+    0x91.toByte(), 0x02,    //   Output (Data, Var, Abs) -> Keyboard LEDs
+    0x95.toByte(), 0x01,    //   Report Count (1)
+    0x75, 0x03,             //   Report Size (3)
+    0x91.toByte(), 0x01,    //   Output (Const) -> LED Padding
     0x95.toByte(), 0x06,    //   Report Count (6)
     0x75, 0x08,             //   Report Size (8)
     0x15, 0x00,             //   Logical Minimum (0)
@@ -65,15 +76,6 @@ internal val BT_HID_COMPOSITE_DESCRIPTOR = byteArrayOf(
     0x19, 0x00,             //   Usage Minimum (0)
     0x29, 0x65,             //   Usage Maximum (101)
     0x81.toByte(), 0x00,    //   Input (Data, Array) -> 6 Keycodes
-    0x05, 0x08,             //   Usage Page (LEDs)
-    0x19, 0x01,             //   Usage Minimum (Num Lock)
-    0x29, 0x05,             //   Usage Maximum (Kana)
-    0x95.toByte(), 0x05,    //   Report Count (5)
-    0x75, 0x01,             //   Report Size (1)
-    0x91.toByte(), 0x02,    //   Output (Data, Var, Abs) -> Keyboard LEDs (Windows/macOS/Linux compliance)
-    0x95.toByte(), 0x01,    //   Report Count (1)
-    0x75, 0x03,             //   Report Size (3)
-    0x91.toByte(), 0x01,    //   Output (Const) -> LED Padding
     0xC0.toByte(),          // End Collection
 
     // --- Report ID 2: Consumer Control / TV Remote (2 bytes) ---
@@ -332,6 +334,72 @@ internal fun zeroReportForHidId(reportId: Int): ByteArray = when (reportId) {
     else -> ByteArray(8)
 }
 
+/**
+ * Validates USB HID 1.11 global item invariants strictly enforced by Windows hidparse.sys
+ * (e.g., Logical Min/Max must fit inside Report Size bits for every non-constant Input/Output item,
+ * and every Collection must be cleanly closed). Returns an empty list when valid.
+ */
+internal fun validateHidDescriptorForWindows(descriptor: ByteArray): List<String> {
+    val errors = mutableListOf<String>()
+    var i = 0
+    var collectionDepth = 0
+    var reportSize = 0
+    var reportCount = 0
+    var logicalMin = 0
+    var logicalMax = 0
+    while (i < descriptor.size) {
+        val prefix = descriptor[i].toInt() and 0xFF
+        val sizeCode = prefix and 0x03
+        val dataLen = if (sizeCode == 3) 4 else sizeCode
+        val itemType = (prefix shr 2) and 0x03 // 0=Main, 1=Global, 2=Local
+        val itemTag = (prefix shr 4) and 0x0F
+        if (i + 1 + dataLen > descriptor.size) {
+            errors += "Truncated item at byte $i"
+            break
+        }
+        var unsignedVal = 0
+        for (b in 0 until dataLen) {
+            unsignedVal = unsignedVal or ((descriptor[i + 1 + b].toInt() and 0xFF) shl (8 * b))
+        }
+        val signedVal = when (dataLen) {
+            1 -> descriptor[i + 1].toInt()
+            2 -> ((descriptor[i + 2].toInt() shl 8) or (descriptor[i + 1].toInt() and 0xFF))
+            else -> unsignedVal
+        }
+        when (itemType) {
+            0 -> when (itemTag) {
+                0x0A -> collectionDepth++
+                0x0C -> {
+                    collectionDepth--
+                    if (collectionDepth < 0) errors += "Unmatched End Collection at byte $i"
+                }
+                0x08, 0x09, 0x0B -> { // Input / Output / Feature
+                    val isConst = (unsignedVal and 0x01) != 0
+                    if (reportSize <= 0 || reportCount <= 0) {
+                        errors += "Invalid ReportSize=$reportSize / ReportCount=$reportCount at byte $i"
+                    } else if (!isConst && reportSize < 31) {
+                        val isSigned = logicalMin < 0
+                        val minAllowed = if (isSigned) -(1 shl (reportSize - 1)) else 0
+                        val maxAllowed = if (isSigned) (1 shl (reportSize - 1)) - 1 else (1 shl reportSize) - 1
+                        if (logicalMin < minAllowed || logicalMax > maxAllowed || logicalMin > logicalMax) {
+                            errors += "Logical range [$logicalMin..$logicalMax] overflows ReportSize=$reportSize at byte $i"
+                        }
+                    }
+                }
+            }
+            1 -> when (itemTag) {
+                0x01 -> logicalMin = signedVal
+                0x02 -> logicalMax = if (logicalMin < 0) signedVal else unsignedVal
+                0x07 -> reportSize = unsignedVal
+                0x09 -> reportCount = unsignedVal
+            }
+        }
+        i += 1 + dataLen
+    }
+    if (collectionDepth != 0) errors += "Unclosed collections: depth=$collectionDepth"
+    return errors
+}
+
 internal data class BtPairedHost(
     val name: String,
     val address: String,
@@ -539,6 +607,7 @@ internal object BluetoothHidController {
     @Volatile private var retriedAddress: String? = null
     @Volatile private var activeMouseButtons: Int = 0
     @Volatile private var activeProtocolMode: Byte = BluetoothHidDevice.PROTOCOL_REPORT_MODE
+    @Volatile private var lastKeyboardLedByte: Byte = 0
     @Volatile private var lastErrorMessage: String? = null
     @Volatile private var needsRepairHint: Boolean = false
     @Volatile private var connectWatchdog: ScheduledFuture<*>? = null
@@ -881,13 +950,23 @@ internal object BluetoothHidController {
                                     if (prevState == BluetoothDevice.BOND_BONDING) {
                                         clearError()
                                         if (isDualModeEnabled(app) && hasConnectPermission(app)) {
-                                            // Wait briefly so TVs, Windows PCs, Macs & Phones finish SDP service discovery
-                                            // (or open the HID link themselves) without L2CAP collision.
+                                            val majorClass = runCatching { device.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0
+                                            val cat = classifyBtHidHostDevice(label, majorClass)
+                                            // Windows 11 / macOS / iOS run SDP + PnP HID driver setup for ~2s after bonding.
+                                            // Waiting slightly longer avoids L2CAP collision ("Unknown device / Connection failed").
+                                            val settleDelayMs = when (cat) {
+                                                BtDeviceCategory.PC, BtDeviceCategory.MAC, BtDeviceCategory.PHONE_TABLET -> 2_600L
+                                                else -> 1_400L
+                                            }
                                             scheduler.schedule({
-                                                if (connectedDevice == null && connectingAddress == null) {
+                                                val proxy = hidProxy
+                                                val alreadyLinked = proxy != null && runCatching {
+                                                    proxy.getConnectionState(device) != BluetoothProfile.STATE_DISCONNECTED
+                                                }.getOrDefault(false)
+                                                if (!alreadyLinked && connectedDevice == null && connectingAddress == null) {
                                                     connectByAddress(app, addr)
                                                 }
-                                            }, 1_100L, TimeUnit.MILLISECONDS)
+                                            }, settleDelayMs, TimeUnit.MILLISECONDS)
                                         }
                                     }
                                 }
@@ -1051,6 +1130,10 @@ internal object BluetoothHidController {
             if (!scanningNow) return
             val dev = result.device ?: return
             val addr = dev.address ?: return
+            // BluetoothHidDevice (BR/EDR HID) cannot connect to pure BLE random-address beacons
+            // (e.g., Windows 11 Swift Pair / Nearby Share BLE advertisements).
+            val devType = runCatching { dev.type }.getOrDefault(BluetoothDevice.DEVICE_TYPE_UNKNOWN)
+            if (devType == BluetoothDevice.DEVICE_TYPE_LE) return
             val bondState = runCatching { dev.bondState }.getOrDefault(BluetoothDevice.BOND_NONE)
             if (bondState == BluetoothDevice.BOND_BONDED) return
             val devName = runCatching { dev.name }.getOrNull()?.trim().orEmpty()
@@ -1313,6 +1396,33 @@ internal object BluetoothHidController {
         }
     }
 
+    /**
+     * Ensures Dual Mode is enabled and waits briefly for Android's BluetoothHidDevice SDP record
+     * and Peripheral Class-of-Device (Keyboard & Mouse) to finish registering before entering
+     * Discoverable mode — critical for Windows 11 / macOS to recognize this phone as a HID input device.
+     */
+    fun ensureRegisteredThen(context: Context, onReady: () -> Unit) {
+        val app = context.applicationContext
+        if (!isDualModeEnabled(app)) {
+            setDualModeEnabled(app, true)
+        }
+        ensureInitialized(app, autoConnectSaved = false)
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        if (appRegistered && hidProxy != null) {
+            mainHandler.post(onReady)
+            return
+        }
+        val deadline = SystemClock.elapsedRealtime() + 900L
+        fun poll() {
+            if ((appRegistered && hidProxy != null) || SystemClock.elapsedRealtime() >= deadline) {
+                mainHandler.post(onReady)
+            } else {
+                scheduler.schedule({ poll() }, 100L, TimeUnit.MILLISECONDS)
+            }
+        }
+        scheduler.schedule({ poll() }, 120L, TimeUnit.MILLISECONDS)
+    }
+
     @SuppressLint("MissingPermission")
     private fun syncAlreadyConnectedHost(hid: BluetoothHidDevice, app: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
@@ -1397,22 +1507,27 @@ internal object BluetoothHidController {
                                 if (state == BluetoothProfile.STATE_DISCONNECTED && wasConnectingThis && devAddr != null) {
                                     cancelWatchdog()
                                     connectingAddress = null
-                                    // Automatic 1-time recovery: re-register HID app if stale registration caused drop
+                                    // Automatic 1-time retry WITHOUT tearing down the HID SDP record (calling
+                                    // unregisterApp mid-handshake causes Windows 11 "Unknown device / Connection failed").
                                     if (!devAddr.equals(retriedAddress, ignoreCase = true)) {
                                         retriedAddress = devAddr
-                                        pendingConnectAddress = devAddr
                                         connectingAddress = devAddr
                                         scheduleWatchdog(app, devAddr)
                                         scheduler.schedule({
                                             val proxy = hidProxy
                                             if (proxy != null && connectedDevice == null) {
-                                                registerHidAppLocked(proxy, app, forceReregister = true)
+                                                if (!appRegistered) {
+                                                    pendingConnectAddress = devAddr
+                                                    registerHidAppLocked(proxy, app, forceReregister = false)
+                                                } else {
+                                                    connectByAddress(app, devAddr, resetRetry = false)
+                                                }
                                             }
-                                        }, 650L, TimeUnit.MILLISECONDS)
+                                        }, 1_400L, TimeUnit.MILLISECONDS)
                                     } else {
                                         retriedAddress = null
                                         needsRepairHint = true
-                                        lastErrorMessage = "Device declined the Bluetooth HID link. If paired earlier, forget this phone in that device's Bluetooth settings and tap Re-Pair as HID Remote."
+                                        lastErrorMessage = "Device declined the Bluetooth HID link. Remove this phone from that TV/PC's Bluetooth list, unpair it on this phone, then tap Make Phone Discoverable and pair fresh."
                                     }
                                 } else if (connectingAddress == devAddr) {
                                     cancelWatchdog()
@@ -1428,12 +1543,35 @@ internal object BluetoothHidController {
                         val reportId = id.toInt() and 0xFF
                         val safeId = if (reportId == 0) BT_HID_REPORT_KEYBOARD else reportId
                         runCatching {
-                            hid.replyReport(device, type, id, zeroReportForHidId(safeId))
+                            when (type) {
+                                BluetoothHidDevice.REPORT_TYPE_INPUT -> {
+                                    val base = if (safeId == BT_HID_REPORT_MOUSE && activeProtocolMode == BluetoothHidDevice.PROTOCOL_BOOT_MODE) {
+                                        ByteArray(3)
+                                    } else {
+                                        zeroReportForHidId(safeId)
+                                    }
+                                    val payload = if (bufferSize > 0 && base.size > bufferSize) base.copyOf(bufferSize) else base
+                                    hid.replyReport(device, type, id, payload)
+                                }
+                                BluetoothHidDevice.REPORT_TYPE_OUTPUT -> {
+                                    if (safeId == BT_HID_REPORT_KEYBOARD) {
+                                        hid.replyReport(device, type, id, byteArrayOf(lastKeyboardLedByte))
+                                    } else {
+                                        hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID)
+                                    }
+                                }
+                                else -> {
+                                    hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID)
+                                }
+                            }
                         }
                     }
 
                     override fun onSetReport(device: BluetoothDevice?, type: Byte, id: Byte, data: ByteArray?) {
                         if (device == null) return
+                        if (type == BluetoothHidDevice.REPORT_TYPE_OUTPUT && (id.toInt() and 0xFF) == BT_HID_REPORT_KEYBOARD && data != null && data.isNotEmpty()) {
+                            lastKeyboardLedByte = data[0]
+                        }
                         runCatching {
                             hid.reportError(device, BluetoothHidDevice.ERROR_RSP_SUCCESS)
                         }
@@ -1448,7 +1586,10 @@ internal object BluetoothHidController {
                     }
 
                     override fun onInterruptData(device: BluetoothDevice?, reportId: Byte, data: ByteArray?) {
-                        // Host LED status updates (NumLock/CapsLock/ScrollLock) from Windows/macOS/Linux — accept cleanly.
+                        // Host LED status updates (NumLock/CapsLock/ScrollLock) from Windows/macOS/Linux.
+                        if ((reportId.toInt() and 0xFF) == BT_HID_REPORT_KEYBOARD && data != null && data.isNotEmpty()) {
+                            lastKeyboardLedByte = data[0]
+                        }
                     }
 
                     override fun onVirtualCableUnplug(device: BluetoothDevice?) {
@@ -1528,22 +1669,26 @@ internal object BluetoothHidController {
         return runCatching {
             val ok = hid.connect(device)
             if (!ok) {
-                // First attempt returned false — try clean re-registration once
+                // First attempt returned false — retry cleanly without unregistering an active HID SDP record
                 if (!address.equals(retriedAddress, ignoreCase = true)) {
                     retriedAddress = address
-                    pendingConnectAddress = address
                     scheduler.schedule({
                         val proxy = hidProxy
                         if (proxy != null && connectedDevice == null) {
-                            registerHidAppLocked(proxy, app, forceReregister = true)
+                            if (!appRegistered) {
+                                pendingConnectAddress = address
+                                registerHidAppLocked(proxy, app, forceReregister = false)
+                            } else {
+                                connectByAddress(app, address, resetRetry = false)
+                            }
                         }
-                    }, 300L, TimeUnit.MILLISECONDS)
+                    }, 900L, TimeUnit.MILLISECONDS)
                     true
                 } else {
                     cancelWatchdog()
                     connectingAddress = null
                     needsRepairHint = true
-                    lastErrorMessage = "Phone could not open Bluetooth HID to this device. Forget this phone in that device's Bluetooth settings and tap Re-Pair as HID Remote."
+                    lastErrorMessage = "Could not open Bluetooth HID to this device. Remove this phone from that TV/PC's Bluetooth list, unpair it on this phone, then tap Make Phone Discoverable and pair fresh."
                     publishStatus(app)
                     false
                 }

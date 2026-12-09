@@ -1089,6 +1089,9 @@ class BridgeActivityTest {
         assertEquals(8, zeroReportForHidId(BT_HID_REPORT_KEYBOARD).size)
         assertEquals(2, zeroReportForHidId(BT_HID_REPORT_CONSUMER).size)
         assertEquals(4, zeroReportForHidId(BT_HID_REPORT_MOUSE).size)
+
+        // Strict USB HID 1.11 / Windows hidparse.sys descriptor bounds check (catches LogicalMax > ReportSize bugs)
+        assertEquals(emptyList<String>(), validateHidDescriptorForWindows(BT_HID_COMPOSITE_DESCRIPTOR))
     }
 
     @Test fun bluetoothTvIdentityParsingAndHostMatchingWorkSeamlessly() {
