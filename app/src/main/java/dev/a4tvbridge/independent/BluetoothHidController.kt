@@ -608,6 +608,8 @@ internal object BluetoothHidController {
     @Volatile private var activeMouseButtons: Int = 0
     @Volatile private var activeProtocolMode: Byte = BluetoothHidDevice.PROTOCOL_REPORT_MODE
     @Volatile private var lastKeyboardLedByte: Byte = 0
+    @Volatile private var mouseClickFreezeUntilMs: Long = 0L
+    private val hidReportLock = Any()
     @Volatile private var lastErrorMessage: String? = null
     @Volatile private var needsRepairHint: Boolean = false
     @Volatile private var connectWatchdog: ScheduledFuture<*>? = null
@@ -1708,6 +1710,7 @@ internal object BluetoothHidController {
         pendingConnectAddress = null
         retriedAddress = null
         activeMouseButtons = 0
+        mouseClickFreezeUntilMs = 0L
         activeProtocolMode = BluetoothHidDevice.PROTOCOL_REPORT_MODE
         if (hid != null && dev != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching { hid.disconnect(dev) }
@@ -1723,6 +1726,14 @@ internal object BluetoothHidController {
      * the caller immediately falls back to Wi-Fi ADB.
      */
     @SuppressLint("MissingPermission")
+    private fun sendHidReportSafely(hid: BluetoothHidDevice, dev: BluetoothDevice, reportId: Int, data: ByteArray): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        return synchronized(hidReportLock) {
+            runCatching { hid.sendReport(dev, reportId, data) }.getOrDefault(false)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
     fun trySendAndroidKeyCode(context: Context, keyCode: Int): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
         if (!isReadyForFastInput(context)) return false
@@ -1734,14 +1745,14 @@ internal object BluetoothHidController {
             runCatching {
                 when (mapping) {
                     is BtHidKeyMapping.Keyboard -> {
-                        hid.sendReport(dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(mapping.usage, mapping.modifier))
+                        sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(mapping.usage, mapping.modifier))
                         Thread.sleep(16L)
-                        hid.sendReport(dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0, 0))
+                        sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0, 0))
                     }
                     is BtHidKeyMapping.Consumer -> {
-                        hid.sendReport(dev, BT_HID_REPORT_CONSUMER, buildBtConsumerReport(mapping.usage16))
+                        sendHidReportSafely(hid, dev, BT_HID_REPORT_CONSUMER, buildBtConsumerReport(mapping.usage16))
                         Thread.sleep(18L)
-                        hid.sendReport(dev, BT_HID_REPORT_CONSUMER, buildBtConsumerReport(0))
+                        sendHidReportSafely(hid, dev, BT_HID_REPORT_CONSUMER, buildBtConsumerReport(0))
                     }
                 }
             }
@@ -1761,9 +1772,9 @@ internal object BluetoothHidController {
         val dev = connectedDevice ?: return false
         sendExecutor.execute {
             runCatching {
-                hid.sendReport(dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(usage, modifier))
+                sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(usage, modifier))
                 Thread.sleep(20L)
-                hid.sendReport(dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0, 0))
+                sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0, 0))
             }
         }
         return true
@@ -1780,9 +1791,9 @@ internal object BluetoothHidController {
         val dev = connectedDevice ?: return false
         sendExecutor.execute {
             runCatching {
-                hid.sendReport(dev, BT_HID_REPORT_CONSUMER, buildBtConsumerReport(usage16))
+                sendHidReportSafely(hid, dev, BT_HID_REPORT_CONSUMER, buildBtConsumerReport(usage16))
                 Thread.sleep(20L)
-                hid.sendReport(dev, BT_HID_REPORT_CONSUMER, buildBtConsumerReport(0))
+                sendHidReportSafely(hid, dev, BT_HID_REPORT_CONSUMER, buildBtConsumerReport(0))
             }
         }
         return true
@@ -1804,9 +1815,9 @@ internal object BluetoothHidController {
         sendExecutor.execute {
             runCatching {
                 for (k in mapped) {
-                    hid.sendReport(dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(k.usage, k.modifier))
+                    sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(k.usage, k.modifier))
                     Thread.sleep(12L)
-                    hid.sendReport(dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0, 0))
+                    sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0, 0))
                     Thread.sleep(10L)
                 }
             }
@@ -1826,7 +1837,10 @@ internal object BluetoothHidController {
     @SuppressLint("MissingPermission")
     fun sendMouseMove(dx: Int, dy: Int): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        if (!appRegistered) return false
         if (dx == 0 && dy == 0) return true
+        // Suppress micro gyro tremors during a short tap-click so Windows/macOS/Phones register crisp clicks, not drags
+        if (SystemClock.elapsedRealtime() < mouseClickFreezeUntilMs) return true
         val hid = hidProxy ?: return false
         val dev = connectedDevice ?: return false
         var remX = dx
@@ -1838,9 +1852,8 @@ internal object BluetoothHidController {
             val stepY = remY.coerceIn(-127, 127)
             remX -= stepX
             remY -= stepY
-            val ok = runCatching {
-                hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildMousePayload(activeMouseButtons, stepX, stepY, 0))
-            }.getOrDefault(false)
+            val buttons = synchronized(hidReportLock) { activeMouseButtons }
+            val ok = sendHidReportSafely(hid, dev, BT_HID_REPORT_MOUSE, buildMousePayload(buttons, stepX, stepY, 0))
             if (!ok) {
                 allOk = false
                 break
@@ -1853,26 +1866,39 @@ internal object BluetoothHidController {
     @SuppressLint("MissingPermission")
     fun sendMouseWheel(wheelSteps: Int): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        if (!appRegistered) return false
         if (wheelSteps == 0) return true
         val hid = hidProxy ?: return false
         val dev = connectedDevice ?: return false
-        return runCatching {
-            hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildMousePayload(activeMouseButtons, 0, 0, wheelSteps))
-        }.getOrDefault(false)
+        val buttons = synchronized(hidReportLock) { activeMouseButtons }
+        return sendHidReportSafely(hid, dev, BT_HID_REPORT_MOUSE, buildMousePayload(buttons, 0, 0, wheelSteps))
     }
 
     @SuppressLint("MissingPermission")
     fun sendMouseClick(buttonMask: Int, holdMs: Long = 45L): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        if (!appRegistered) return false
         val hid = hidProxy ?: return false
         val dev = connectedDevice ?: return false
+        val mask = buttonMask and 0x07
+        if (holdMs in 1L..120L) {
+            mouseClickFreezeUntilMs = SystemClock.elapsedRealtime() + holdMs + 30L
+        }
         return runCatching {
-            activeMouseButtons = activeMouseButtons or (buttonMask and 0x07)
-            hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildMousePayload(activeMouseButtons, 0, 0, 0))
+            val downOk = synchronized(hidReportLock) {
+                activeMouseButtons = activeMouseButtons or mask
+                runCatching {
+                    hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildMousePayload(activeMouseButtons, 0, 0, 0))
+                }.getOrDefault(false)
+            }
             if (holdMs > 0L) Thread.sleep(holdMs)
-            activeMouseButtons = activeMouseButtons and (buttonMask and 0x07).inv()
-            hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildMousePayload(activeMouseButtons, 0, 0, 0))
-            true
+            val upOk = synchronized(hidReportLock) {
+                activeMouseButtons = activeMouseButtons and mask.inv()
+                runCatching {
+                    hid.sendReport(dev, BT_HID_REPORT_MOUSE, buildMousePayload(activeMouseButtons, 0, 0, 0))
+                }.getOrDefault(false)
+            }
+            downOk || upOk
         }.getOrDefault(false)
     }
 

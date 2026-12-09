@@ -482,10 +482,47 @@ internal fun BridgeActivity.remote() {
     val padLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, px(currentMetrics.initialPadHeightDp)).apply {
         bottomMargin = px(currentMetrics.padGapDp)
     }
+    val inlineMouseTrackpad = createInlineMouseTrackpadStage(tv)
+    val mouseTrackpadLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(currentMetrics.padGapDp)
+    }
     val inlineAirMouse = createInlineAirMouseStage(tv)
     val airMouseLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(currentMetrics.padGapDp)
     }
+
+    // Touchpad sub-mode toggle: real Bluetooth/USB Mouse Trackpad (default for PC, Mac, Phones & Smart TVs) vs Swipe D-Pad
+    var preferMouseTrackpad = btOnly ||
+        (BluetoothHidController.isReadyForFastInput(this) &&
+            initialBtSnap.activeProfile in setOf(BtHostProfile.PC, BtHostProfile.MAC, BtHostProfile.IOS, BtHostProfile.SMART_TV))
+    val touchSubModeBar = row().apply {
+        setPadding(px(3), px(3), px(3), px(3))
+        background = card(field, 12, outlined = true)
+        visibility = View.GONE
+    }
+    lateinit var mousePadSubBtn: android.widget.Button
+    lateinit var swipeDpadSubBtn: android.widget.Button
+    var refreshTouchpadSubMode: (() -> Unit)? = null
+    mousePadSubBtn = textButton("Mouse Trackpad") {
+        preferMouseTrackpad = true
+        refreshTouchpadSubMode?.invoke()
+    }.apply {
+        textSize = 11.5f
+        minHeight = px(32)
+        minimumHeight = px(32)
+        contentDescription = "Use Touchpad as a Bluetooth mouse trackpad"
+    }
+    swipeDpadSubBtn = textButton("Swipe D-Pad") {
+        preferMouseTrackpad = false
+        refreshTouchpadSubMode?.invoke()
+    }.apply {
+        textSize = 11.5f
+        minHeight = px(32)
+        minimumHeight = px(32)
+        contentDescription = "Use Touchpad as a swipe directional pad"
+    }
+    touchSubModeBar.addView(mousePadSubBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+    touchSubModeBar.addView(swipeDpadSubBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
 
     val applyStageMode: (RemoteStageMode) -> Unit = { next ->
         stageMode = next
@@ -494,18 +531,36 @@ internal fun BridgeActivity.remote() {
         styleMode(dpadModeBtn, next == RemoteStageMode.DPAD)
         styleMode(touchModeBtn, next == RemoteStageMode.TOUCHPAD)
         styleMode(mouseModeBtn, next == RemoteStageMode.AIR_MOUSE, isAirMouse = true)
-        val showPad = next != RemoteStageMode.AIR_MOUSE
+
+        val isTouchpad = next == RemoteStageMode.TOUCHPAD
+        val showMouseTrackpad = isTouchpad && preferMouseTrackpad
+        touchSubModeBar.visibility = if (isTouchpad) View.VISIBLE else View.GONE
+        mousePadSubBtn.background = if (preferMouseTrackpad) card(accentPill, 9, outlined = false) else null
+        mousePadSubBtn.setTextColor(if (preferMouseTrackpad) Color.WHITE else dim)
+        swipeDpadSubBtn.background = if (!preferMouseTrackpad) card(accentPill, 9, outlined = false) else null
+        swipeDpadSubBtn.setTextColor(if (!preferMouseTrackpad) Color.WHITE else dim)
+
+        val showPad = next == RemoteStageMode.DPAD || (isTouchpad && !preferMouseTrackpad)
         padStage.visibility = if (showPad) View.VISIBLE else View.GONE
         val micVis = if (next == RemoteStageMode.DPAD) View.VISIBLE else View.GONE
         leftMicBtn.visibility = micVis
         rightMicBtn.visibility = micVis
+        inlineMouseTrackpad.setActive(showMouseTrackpad)
         inlineAirMouse.setActive(next == RemoteStageMode.AIR_MOUSE)
     }
+    refreshTouchpadSubMode = { applyStageMode(stageMode) }
     syncStageMode = applyStageMode
     activeSwitchToAirMouse = { applyStageMode(RemoteStageMode.AIR_MOUSE) }
-    activeAirMouseTeardown = { inlineAirMouse.teardown() }
+    activeAirMouseTeardown = {
+        inlineMouseTrackpad.teardown()
+        inlineAirMouse.teardown()
+    }
 
+    content.addView(touchSubModeBar, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(6)
+    })
     content.addView(padStage, padLp)
+    content.addView(inlineMouseTrackpad.view, mouseTrackpadLp)
     content.addView(inlineAirMouse.view, airMouseLp)
     applyStageMode(stageMode)
 

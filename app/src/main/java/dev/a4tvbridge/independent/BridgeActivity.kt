@@ -327,6 +327,12 @@ class BridgeActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        if (BluetoothHidController.isSupported() &&
+            BluetoothHidController.hasConnectPermission(this) &&
+            BluetoothHidController.isDualModeEnabled(this)
+        ) {
+            BluetoothHidController.ensureInitialized(this, autoConnectSaved = false)
+        }
         connection?.let { tv ->
             TvConnectionService.showConnected(this, tvTitle() ?: tv.model, tv.address.toString())
         }
