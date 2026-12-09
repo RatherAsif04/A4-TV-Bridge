@@ -901,7 +901,7 @@ class BridgeActivityTest {
                 }
                 assertNotNull(airSurface)
                 assertEquals(android.view.View.VISIBLE, airSurface!!.visibility)
-                assertTrue(inlineAirViews.any { it.contentDescription == "OK / Enter on TV" })
+                assertTrue(inlineAirViews.any { it.contentDescription == "OK / Enter" })
                 assertTrue(inlineAirViews.any { it.contentDescription == "Send OK / Enter to TV" })
                 val airBtn = inlineAirViews.first { it.contentDescription == "Open Air Mouse & Virtual Touchpad" }
                 assertTrue(airBtn.isSelected)

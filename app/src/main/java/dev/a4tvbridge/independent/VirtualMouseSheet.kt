@@ -1918,7 +1918,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(
                     fireHapticTick()
                     sendKey(66) // KEYCODE_ENTER (confirms searches & dialogs)
                 }.apply {
-                    contentDescription = "OK / Enter on TV"
+                    contentDescription = "OK / Enter"
                 },
                 mouseActionButton("Right / Back") {
                     fireHapticTick()
