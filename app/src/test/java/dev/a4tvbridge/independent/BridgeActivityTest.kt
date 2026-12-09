@@ -1427,6 +1427,33 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun bluetoothHidPairingWindowAndForegroundKeepAliveNotificationWork() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            BluetoothHidController.exitPairingWindow()
+            assertTrue(!BluetoothHidController.isInPairingWindow())
+
+            BluetoothHidController.enterPairingWindow(60_000L)
+            assertTrue(BluetoothHidController.isInPairingWindow())
+
+            BluetoothHidController.exitPairingWindow()
+            assertTrue(!BluetoothHidController.isInPairingWindow())
+
+            val notif = TvConnectionNotifications.buildBluetoothHidNotification(
+                context = app,
+                title = "Bluetooth HID Ready for Pairing",
+                detail = "Select this phone on Windows 11"
+            )
+            assertNotNull(notif)
+            assertEquals(
+                "Bluetooth HID Ready for Pairing",
+                notif.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()
+            )
+            assertTrue(validateHidDescriptorForWindows(BT_HID_COMPOSITE_DESCRIPTOR).isEmpty())
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

@@ -421,7 +421,10 @@ class BridgeActivity : Activity() {
         isActivityForeground = true
         ScreenRecordSession.attachActivity(this)
         if (BluetoothHidController.isDualModeEnabled(this) && BluetoothHidController.hasConnectPermission(this)) {
-            BluetoothHidController.ensureInitialized(this, autoConnectSaved = true)
+            BluetoothHidController.ensureInitialized(
+                this,
+                autoConnectSaved = !BluetoothHidController.isInPairingWindow()
+            )
         }
     }
 
@@ -541,6 +544,12 @@ class BridgeActivity : Activity() {
 
     @Suppress("DEPRECATION")
     internal fun requestBluetoothDiscoverable(durationSeconds: Int = 120) {
+        BluetoothHidController.enterPairingWindow((durationSeconds + 30) * 1_000L)
+        TvConnectionService.keepBluetoothHidAlive(
+            this,
+            "Bluetooth HID Discoverable",
+            "Select this phone on your Windows PC, Mac, TV or Phone to pair"
+        )
         val intent = Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).apply {
             putExtra(android.bluetooth.BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, durationSeconds)
         }
@@ -1885,7 +1894,12 @@ class BridgeActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == BT_DISCOVERABLE) {
             if (resultCode != RESULT_CANCELED) {
-                report("Phone is discoverable on Bluetooth — pair it from your TV's Remotes & Accessories menu.", NoticeTone.SUCCESS)
+                BluetoothHidController.enterPairingWindow(150_000L)
+                BluetoothHidController.ensureInitialized(this, autoConnectSaved = false)
+                report("Phone is discoverable with HID Keyboard & Mouse active — add this phone from Bluetooth settings on your Windows PC, Mac, TV, or Phone.", NoticeTone.SUCCESS)
+            } else {
+                BluetoothHidController.exitPairingWindow()
+                TvConnectionService.stopBluetoothHidKeepAlive(this, disconnectBt = false)
             }
             return
         }

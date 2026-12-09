@@ -156,8 +156,15 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             setPadding(0, px(4), 0, 0)
             setLineSpacing(px(2).toFloat(), 1f)
         }
+        val hidProfilePill = text("", 11, muted, bold = true).apply {
+            setPadding(px(9), px(4), px(9), px(4))
+            visibility = View.GONE
+        }
         statusCard.addView(statusTopRow)
         statusCard.addView(statusSubtitle)
+        statusCard.addView(hidProfilePill, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+            topMargin = px(8)
+        })
         body.addView(statusCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(10)
         })
@@ -283,28 +290,43 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             }
         }
 
-        // Helper: Guided TV-side Pairing fallback (makes phone discoverable & opens TV Add Accessory screen)
+        // Helper: Guided Pairing flow (registers HID profile, holds foreground service, makes phone discoverable)
         fun launchGuidedPairFlow(isRepair: Boolean = false) {
             fun runPairSteps() {
                 BluetoothHidController.clearError()
                 BluetoothHidController.clearDiscoveryNote()
                 BluetoothHidController.stopDiscovery(this)
+                BluetoothHidController.enterPairingWindow(150_000L)
+                TvConnectionService.keepBluetoothHidAlive(
+                    this,
+                    "Bluetooth HID Ready for Pairing",
+                    "Keep open and add this phone on your Windows PC, Mac, TV or Phone"
+                )
                 val tv = connection
                 if (tv != null) {
                     scope.launch(Dispatchers.IO) {
                         runCatching { tv.ensureBluetoothEnabledAndOpenPairing(openAccessoryScreen = true) }
                     }
                 }
-                BluetoothHidController.ensureRegisteredThen(this) {
+                BluetoothHidController.ensureRegisteredThen(this, timeoutMs = 2_400L) { registered ->
                     if (isFinishing || isDestroyed) return@ensureRegisteredThen
+                    if (!registered) {
+                        report(
+                            "Android Bluetooth HID profile is not active yet. Close any other Bluetooth remote app, tap Reset HID Profile, and try again.",
+                            NoticeTone.ERROR
+                        )
+                        latestHidSnap = BluetoothHidController.currentStatus(this)
+                        renderAll()
+                        return@ensureRegisteredThen
+                    }
                     requestBluetoothDiscoverable()
                     report(
                         if (isRepair) {
-                            "Remove this phone from your TV/PC's Bluetooth list (and unpair it in Phone BT Settings), then pair fresh while keeping this screen open."
+                            "Remove this phone from Windows/TV Bluetooth first (and unpair the PC in Phone BT Settings), then add this phone fresh while keeping this screen open."
                         } else if (tv != null) {
-                            "HID Keyboard & Mouse active — select this phone on your TV, PC, Mac, or Phone to pair & connect."
+                            "HID Keyboard & Mouse active — select this phone on your TV, Windows PC, Mac, or Phone to pair & connect."
                         } else {
-                            "HID Keyboard & Mouse active & discoverable — keep this screen open and add this phone on your TV, Windows PC, Mac, or Phone."
+                            "HID Keyboard & Mouse active & discoverable — on Windows 11 go to Settings › Bluetooth & devices › Add device › Bluetooth and pick this phone."
                         },
                         NoticeTone.INFO
                     )
@@ -406,6 +428,19 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
                 .onFailure { report("Could not open Bluetooth settings on this device.", NoticeTone.ERROR) }
         }
+        pairButtons += button("Reset HID Profile") {
+            report("Resetting Android Bluetooth HID Keyboard & Mouse profile…", NoticeTone.WORKING)
+            BluetoothHidController.resetHidProfile(this) { ok ->
+                if (isFinishing || isDestroyed) return@resetHidProfile
+                report(
+                    if (ok) "Bluetooth HID Keyboard & Mouse profile is active and ready."
+                    else "Could not activate HID profile. Close any other Bluetooth remote app and try again.",
+                    if (ok) NoticeTone.SUCCESS else NoticeTone.ERROR
+                )
+                latestHidSnap = BluetoothHidController.currentStatus(this)
+                renderAll()
+            }
+        }
         adaptiveGrid(
             parent = pairGridHost,
             views = pairButtons,
@@ -419,12 +454,12 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             bottomMargin = px(10)
         })
 
-        // 8. Universal Compatibility & Windows PC Tip Card
+        // 8. Universal Compatibility & Windows 11 PC Pairing Tip Card
         val tipCard = outlinedCard(surfaceElevated, radius = 14, stroke = 1)
-        tipCard.addView(text("Windows PC, Mac, TV & Phone Pairing Tip", 12, accent, bold = true))
+        tipCard.addView(text("Windows 11 PC, Mac, TV & Phone Pairing Guide", 12, accent, bold = true))
         tipCard.addView(
             text(
-                "Keep this screen open while pairing so your phone advertises as a Bluetooth Keyboard & Mouse. On Windows 11, if this phone was paired before, remove it from Windows Bluetooth first (and unpair the PC in Phone BT Settings), then tap Make Phone Discoverable and add it again.",
+                "For Windows 11: 1) If you ever saw \"Unknown device\" or \"Connection failed\", remove this phone from Windows Bluetooth (and in Device Manager › View › Show hidden devices › Bluetooth), and unpair the PC in Phone BT Settings. 2) Confirm \"HID Profile: Active\" above, tap Make Phone Discoverable, keep this app open, and pair from Windows (Settings › Bluetooth & devices › Add device › Bluetooth).",
                 11,
                 muted
             ).apply {
@@ -544,6 +579,26 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
             }
             statusTitle.text = titleStr
             statusSubtitle.text = subStr
+            val showHidBadge = enabled &&
+                snap.state != BtHidConnectionState.UNSUPPORTED &&
+                snap.state != BtHidConnectionState.PERMISSION_NEEDED &&
+                snap.state != BtHidConnectionState.BLUETOOTH_OFF
+            hidProfilePill.visibility = if (showHidBadge) View.VISIBLE else View.GONE
+            if (showHidBadge) {
+                if (snap.registered) {
+                    hidProfilePill.text = "HID Keyboard & Mouse Profile: Active ✓"
+                    hidProfilePill.setTextColor(green)
+                    hidProfilePill.background = card(greenBg, 9, outlined = false).apply {
+                        setStroke(px(1), greenStroke)
+                    }
+                } else {
+                    hidProfilePill.text = "HID Keyboard & Mouse Profile: Initializing…"
+                    hidProfilePill.setTextColor(orange)
+                    hidProfilePill.background = card(warningBg, 9, outlined = false).apply {
+                        setStroke(px(1), orange)
+                    }
+                }
+            }
 
             // Sync Live Pairing / PIN / 6-Digit Passkey Card (only rebuild when pairing key changes so PIN EditText keeps focus)
             val prompt = disc.pairingPrompt
@@ -1160,7 +1215,19 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                             isFocusable = !isBondingThis
                             contentDescription = "Pair and connect Bluetooth HID to ${dev.name}"
                             setOnClickListener {
-                                pairDeviceDirectly(dev.address, dev.name)
+                                if (dev.category == BtDeviceCategory.PC || dev.category == BtDeviceCategory.MAC) {
+                                    val pairFromPc: () -> Unit = { launchGuidedPairFlow(isRepair = false) }
+                                    val pairDirect: () -> Unit = { pairDeviceDirectly(dev.address, dev.name) }
+                                    choose(
+                                        "Pair with ${dev.name}",
+                                        listOf(
+                                            "Pair from Windows / Mac (Recommended)\nMakes this phone discoverable as a Bluetooth Keyboard & Mouse so you add it cleanly from PC/Mac Bluetooth Settings" to pairFromPc,
+                                            "Direct Pair from Phone\nInitiates pairing directly from this phone to ${dev.name}" to pairDirect
+                                        )
+                                    )
+                                } else {
+                                    pairDeviceDirectly(dev.address, dev.name)
+                                }
                             }
                         }
                         itemRow.addView(pairPill, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))

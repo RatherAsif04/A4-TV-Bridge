@@ -130,6 +130,53 @@ internal object TvConnectionNotifications {
         return builder.build()
     }
 
+    fun buildBluetoothHidNotification(
+        context: Context,
+        title: String,
+        detail: String
+    ): Notification {
+        ensureChannel(context)
+
+        val openIntent = Intent(context, BridgeActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_PANEL, Panel.REMOTE.name)
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            404,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = Intent(context, TvConnectionService::class.java).apply {
+            action = TvConnectionService.ACTION_BT_HID_STOP
+        }
+        val stopPending = PendingIntent.getService(
+            context,
+            405,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(context, CHANNEL_STATUS)
+            .setSmallIcon(R.drawable.ic_qs_tv_remote)
+            .setColor(BRAND_ACCENT_COLOR)
+            .setContentTitle(title.ifBlank { "Bluetooth HID Remote Active" })
+            .setContentText(detail.ifBlank { "Ready for TV, Windows PC, Mac & Phone input" })
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openPending)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(0, context.getString(R.string.conn_notif_action_remote), openPending)
+            .addAction(0, context.getString(R.string.conn_notif_action_disconnect), stopPending)
+            .build()
+    }
+
     fun cancel(context: Context) {
         runCatching {
             context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_STATUS_ID)
@@ -232,11 +279,57 @@ class TvConnectionService : Service() {
                 TvRemoteWidgetProvider.refreshAll(this)
                 stopAndClear(notifyListeners = true, reason = null)
             }
+            ACTION_BT_HID_START -> {
+                // Keep foreground priority alive for BluetoothHidDevice on Android 12–15 / OxygenOS
+                // when no Wi-Fi ADB TV session is already holding this service.
+                if (ActiveTvConnectionHolder.current() != null) {
+                    return START_NOT_STICKY
+                }
+                val btTitle = intent.getStringExtra(EXTRA_TV_NAME)?.takeIf { it.isNotBlank() }
+                    ?: "Bluetooth HID Remote Ready"
+                val btDetail = intent.getStringExtra(EXTRA_TV_ADDRESS)?.takeIf { it.isNotBlank() }
+                    ?: "Keeping Keyboard & Mouse profile active for pairing"
+                isRunning = true
+                btHidKeepAliveActive = true
+                val notif = TvConnectionNotifications.buildBluetoothHidNotification(this, btTitle, btDetail)
+                postRawForegroundNotification(notif)
+            }
+            ACTION_BT_HID_STOP -> {
+                btHidKeepAliveActive = false
+                if (intent.getBooleanExtra(EXTRA_DISCONNECT_BT, true)) {
+                    BluetoothHidController.disconnectHost()
+                }
+                if (ActiveTvConnectionHolder.current() == null) {
+                    stopAndClear(notifyListeners = false, reason = null)
+                }
+            }
             ACTION_STOP -> {
+                btHidKeepAliveActive = false
                 stopAndClear(notifyListeners = false, reason = null)
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun postRawForegroundNotification(notification: Notification) {
+        runCatching {
+            val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(
+                this,
+                TvConnectionNotifications.NOTIF_STATUS_ID,
+                notification,
+                fgsType
+            )
+        }.onFailure {
+            runCatching {
+                getSystemService(NotificationManager::class.java)
+                    ?.notify(TvConnectionNotifications.NOTIF_STATUS_ID, notification)
+            }
+        }
     }
 
     private fun postForegroundNotification(tvName: String, address: String, state: ConnectionNotifState) {
@@ -444,23 +537,54 @@ class TvConnectionService : Service() {
         @Volatile
         internal var isRunning: Boolean = false
             private set
+        @Volatile
+        internal var btHidKeepAliveActive: Boolean = false
+            private set
         const val ACTION_START = "dev.a4tvbridge.independent.ACTION_TV_CONN_START"
         const val ACTION_UPDATE = "dev.a4tvbridge.independent.ACTION_TV_CONN_UPDATE"
         const val ACTION_RECONNECT_NOW = "dev.a4tvbridge.independent.ACTION_TV_CONN_RECONNECT"
         const val ACTION_DISCONNECT = "dev.a4tvbridge.independent.ACTION_TV_CONN_DISCONNECT"
+        const val ACTION_BT_HID_START = "dev.a4tvbridge.independent.ACTION_BT_HID_KEEPALIVE_START"
+        const val ACTION_BT_HID_STOP = "dev.a4tvbridge.independent.ACTION_BT_HID_KEEPALIVE_STOP"
         const val ACTION_STOP = "dev.a4tvbridge.independent.ACTION_TV_CONN_STOP"
         private const val EXTRA_TV_NAME = "tv_name"
         private const val EXTRA_TV_ADDRESS = "tv_address"
         private const val EXTRA_STATE = "state"
+        private const val EXTRA_DISCONNECT_BT = "disconnect_bt"
         private const val KEEP_ALIVE_INTERVAL_MS = 18_000L
         private const val IDLE_PING_SKIP_MS = 12_000L
 
         internal fun showConnected(context: Context, tvName: String, address: String) {
+            btHidKeepAliveActive = false
             dispatchState(context, tvName, address, ConnectionNotifState.CONNECTED, ACTION_START)
         }
 
         internal fun showReconnecting(context: Context, tvName: String, address: String) {
             dispatchState(context, tvName, address, ConnectionNotifState.RECONNECTING, ACTION_UPDATE)
+        }
+
+        internal fun keepBluetoothHidAlive(context: Context, title: String, detail: String) {
+            if (ActiveTvConnectionHolder.current() != null) return
+            val intent = Intent(context, TvConnectionService::class.java).apply {
+                action = ACTION_BT_HID_START
+                putExtra(EXTRA_TV_NAME, title)
+                putExtra(EXTRA_TV_ADDRESS, detail)
+            }
+            runCatching { ContextCompat.startForegroundService(context, intent) }
+                .onFailure { runCatching { context.startService(intent) } }
+        }
+
+        internal fun stopBluetoothHidKeepAlive(context: Context, disconnectBt: Boolean = false) {
+            if (!btHidKeepAliveActive) return
+            btHidKeepAliveActive = false
+            if (ActiveTvConnectionHolder.current() != null) return
+            runCatching {
+                val intent = Intent(context, TvConnectionService::class.java).apply {
+                    action = ACTION_BT_HID_STOP
+                    putExtra(EXTRA_DISCONNECT_BT, disconnectBt)
+                }
+                context.startService(intent)
+            }
         }
 
         internal fun requestReconnect(context: Context) {
@@ -472,6 +596,7 @@ class TvConnectionService : Service() {
         }
 
         internal fun stop(context: Context) {
+            btHidKeepAliveActive = false
             runCatching {
                 val intent = Intent(context, TvConnectionService::class.java).apply {
                     action = ACTION_STOP

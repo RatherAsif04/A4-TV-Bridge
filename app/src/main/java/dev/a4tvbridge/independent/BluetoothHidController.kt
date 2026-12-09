@@ -9,9 +9,6 @@ import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
-import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanResult
-import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -600,7 +597,10 @@ internal object BluetoothHidController {
 
     @Volatile private var appContext: Context? = null
     @Volatile private var hidProxy: BluetoothHidDevice? = null
+    @Volatile private var proxyBindingInFlight = false
+    @Volatile private var registrationInFlight = false
     @Volatile private var appRegistered = false
+    @Volatile private var suppressAutoConnectUntilMs = 0L
     @Volatile private var connectedDevice: BluetoothDevice? = null
     @Volatile private var connectingAddress: String? = null
     @Volatile private var pendingConnectAddress: String? = null
@@ -615,13 +615,11 @@ internal object BluetoothHidController {
     @Volatile private var connectWatchdog: ScheduledFuture<*>? = null
     @Volatile private var discoveryWatchdog: ScheduledFuture<*>? = null
     @Volatile private var discoveryRetryFuture: ScheduledFuture<*>? = null
-    @Volatile private var bleStartFuture: ScheduledFuture<*>? = null
     @Volatile private var pairingWatchdog: ScheduledFuture<*>? = null
     @Volatile private var bondReceiverRegistered = false
     @Volatile private var scanningNow = false
     @Volatile private var classicDiscoveryStartedReceived = false
     @Volatile private var ignoreDiscoveryFinishedUntilMs = 0L
-    @Volatile private var activeBleCallback: ScanCallback? = null
     @Volatile private var pairingAddress: String? = null
     @Volatile private var pairingName: String? = null
     @Volatile private var activePairingPrompt: BtPairingPrompt? = null
@@ -737,6 +735,24 @@ internal object BluetoothHidController {
         needsRepairHint = false
     }
 
+    /**
+     * Suppresses background auto-connect to previously saved hosts while the user is actively
+     * pairing a new Windows PC, Mac, TV, or Phone (prevents outgoing L2CAP collisions).
+     */
+    fun enterPairingWindow(durationMs: Long = 150_000L) {
+        val until = SystemClock.elapsedRealtime() + durationMs.coerceAtLeast(10_000L)
+        if (until > suppressAutoConnectUntilMs) {
+            suppressAutoConnectUntilMs = until
+        }
+        pendingConnectAddress = null
+    }
+
+    fun exitPairingWindow() {
+        suppressAutoConnectUntilMs = 0L
+    }
+
+    fun isInPairingWindow(): Boolean = SystemClock.elapsedRealtime() < suppressAutoConnectUntilMs
+
     fun addListener(listener: (BtHidStatusSnapshot) -> Unit) {
         listeners.addIfAbsent(listener)
         listener(snapshot)
@@ -836,6 +852,9 @@ internal object BluetoothHidController {
 
                     fun recordClassicDevice(device: BluetoothDevice, extraName: String?, rssiVal: Int?) {
                         val addr = device.address ?: return
+                        // BluetoothHidDevice is BR/EDR Classic only — ignore pure BLE random-address beacons
+                        val devType = runCatching { device.type }.getOrDefault(BluetoothDevice.DEVICE_TYPE_UNKNOWN)
+                        if (devType == BluetoothDevice.DEVICE_TYPE_LE) return
                         val bondState = runCatching { device.bondState }.getOrDefault(BluetoothDevice.BOND_NONE)
                         if (bondState == BluetoothDevice.BOND_BONDED) return
                         val rawName = resolveDeviceLabel(device, extraName)
@@ -894,7 +913,6 @@ internal object BluetoothHidController {
                             }
                             if (!scanningNow) return
                             cancelDiscoveryTimers()
-                            stopBleScanLocked(bluetoothAdapter(app))
                             scanningNow = false
                             if (discoveredDevices.isEmpty() && pairingAddress == null) {
                                 discoveryStatusNote = if (isLocationServiceOff(app)) {
@@ -954,11 +972,13 @@ internal object BluetoothHidController {
                                         if (isDualModeEnabled(app) && hasConnectPermission(app)) {
                                             val majorClass = runCatching { device.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0
                                             val cat = classifyBtHidHostDevice(label, majorClass)
-                                            // Windows 11 / macOS / iOS run SDP + PnP HID driver setup for ~2s after bonding.
-                                            // Waiting slightly longer avoids L2CAP collision ("Unknown device / Connection failed").
+                                            // Windows 11 / macOS run SDP + PnP HID driver install (bthhid.sys) and
+                                            // usually initiate the HID L2CAP channel themselves right after bonding.
+                                            // Wait long enough for host PnP setup so we never collide with it.
                                             val settleDelayMs = when (cat) {
-                                                BtDeviceCategory.PC, BtDeviceCategory.MAC, BtDeviceCategory.PHONE_TABLET -> 2_600L
-                                                else -> 1_400L
+                                                BtDeviceCategory.PC, BtDeviceCategory.MAC -> 4_800L
+                                                BtDeviceCategory.PHONE_TABLET -> 3_000L
+                                                else -> 1_600L
                                             }
                                             scheduler.schedule({
                                                 val proxy = hidProxy
@@ -992,6 +1012,9 @@ internal object BluetoothHidController {
                                 cancelWatchdog()
                                 cancelDiscoveryTimers()
                                 cancelPairingWatchdog()
+                                exitPairingWindow()
+                                proxyBindingInFlight = false
+                                registrationInFlight = false
                                 connectedDevice = null
                                 connectingAddress = null
                                 appRegistered = false
@@ -1001,9 +1024,10 @@ internal object BluetoothHidController {
                                 pairingName = null
                                 activePairingPrompt = null
                                 discoveredDevices.clear()
+                                TvConnectionService.stopBluetoothHidKeepAlive(app, disconnectBt = false)
                                 publishDiscovery()
                             } else if (state == BluetoothAdapter.STATE_ON && isDualModeEnabled(app)) {
-                                ensureInitialized(app, autoConnectSaved = true)
+                                ensureInitialized(app, autoConnectSaved = !isInPairingWindow())
                             }
                             publishStatus(app)
                         }
@@ -1043,7 +1067,6 @@ internal object BluetoothHidController {
         val gen = discoveryGeneration.incrementAndGet()
         cancelDiscoveryTimers()
         ensureBondReceiverRegistered(app)
-        stopBleScanLocked(adapter)
 
         val wasDiscovering = runCatching { adapter.isDiscovering }.getOrDefault(false)
         discoveredDevices.clear()
@@ -1081,13 +1104,8 @@ internal object BluetoothHidController {
             }
         }
 
-        // Start lightweight balanced BLE scan slightly after Classic inquiry begins so dual-mode / BLE TVs
-        // are also picked up without starving Classic inquiry on Xiaomi / Qualcomm stacks.
-        bleStartFuture = scheduler.schedule({
-            if (!scanningNow || discoveryGeneration.get() != gen) return@schedule
-            startBleScanLocked(adapter)
-        }, 650L, TimeUnit.MILLISECONDS)
-
+        // Classic Bluetooth (BR/EDR) inquiry ONLY — BluetoothHidDevice cannot connect to BLE random
+        // addresses (such as Windows 11 Swift Pair / Phone Link BLE beacons, which cause "Unknown device").
         scheduleDiscoveryWatchdog(app, gen)
         return true
     }
@@ -1098,19 +1116,16 @@ internal object BluetoothHidController {
         discoveryRetryFuture = scheduler.schedule({
             if (!scanningNow || discoveryGeneration.get() != gen) return@schedule
             val retryOk = runCatching { adapter.startDiscovery() }.getOrDefault(false)
-            if (!retryOk && activeBleCallback == null) {
-                val bleFallback = startBleScanLocked(adapter)
-                if (!bleFallback) {
-                    cancelDiscoveryTimers()
-                    scanningNow = false
-                    val locOff = isLocationServiceOff(app)
-                    discoveryStatusNote = if (locOff) {
-                        "Your phone blocked Bluetooth scanning while Location is turned off. Turn on Location briefly to scan, or tap Phone BT Settings below."
-                    } else {
-                        "Could not start Bluetooth scan on this phone. Tap Guided TV Pair or Phone BT Settings below to pair."
-                    }
-                    publishDiscovery()
+            if (!retryOk) {
+                cancelDiscoveryTimers()
+                scanningNow = false
+                val locOff = isLocationServiceOff(app)
+                discoveryStatusNote = if (locOff) {
+                    "Your phone blocked Bluetooth scanning while Location is turned off. Turn on Location briefly to scan, or tap Make Phone Discoverable below."
+                } else {
+                    "Could not start Bluetooth scan on this phone. Tap Make Phone Discoverable or Phone BT Settings below to pair."
                 }
+                publishDiscovery()
             }
         }, 420L, TimeUnit.MILLISECONDS)
     }
@@ -1126,77 +1141,6 @@ internal object BluetoothHidController {
     }
 
     @SuppressLint("MissingPermission")
-    private fun startBleScanLocked(adapter: BluetoothAdapter): Boolean {
-        val scanner = runCatching { adapter.bluetoothLeScanner }.getOrNull() ?: return false
-        fun handleBleResult(result: ScanResult) {
-            if (!scanningNow) return
-            val dev = result.device ?: return
-            val addr = dev.address ?: return
-            // BluetoothHidDevice (BR/EDR HID) cannot connect to pure BLE random-address beacons
-            // (e.g., Windows 11 Swift Pair / Nearby Share BLE advertisements).
-            val devType = runCatching { dev.type }.getOrDefault(BluetoothDevice.DEVICE_TYPE_UNKNOWN)
-            if (devType == BluetoothDevice.DEVICE_TYPE_LE) return
-            val bondState = runCatching { dev.bondState }.getOrDefault(BluetoothDevice.BOND_NONE)
-            if (bondState == BluetoothDevice.BOND_BONDED) return
-            val devName = runCatching { dev.name }.getOrNull()?.trim().orEmpty()
-            val aliasName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                runCatching { dev.alias }.getOrNull()?.trim().orEmpty()
-            } else {
-                ""
-            }
-            val recName = result.scanRecord?.deviceName?.trim().orEmpty()
-            val chosenName = when {
-                devName.isNotEmpty() -> devName
-                recName.isNotEmpty() -> recName
-                aliasName.isNotEmpty() -> aliasName
-                else -> return // Skip anonymous BLE beacons so only real identifiable devices appear
-            }
-            val existing = discoveredDevices[addr]
-            val majorClass = runCatching { dev.bluetoothClass?.majorDeviceClass }.getOrNull() ?: 0
-            val category = classifyBtHidHostDevice(chosenName, majorClass)
-            val tvLikely = category == BtDeviceCategory.TV || isLikelyTvBluetoothName(chosenName) || isTvBluetoothMajorClass(majorClass)
-            discoveredDevices[addr] = BtDiscoveredDevice(
-                name = chosenName,
-                address = addr,
-                rssi = result.rssi,
-                isTvLikely = tvLikely || (existing?.isTvLikely == true),
-                isBonded = false,
-                category = if (category != BtDeviceCategory.OTHER) category else (existing?.category ?: BtDeviceCategory.OTHER),
-                majorClass = if (majorClass != 0) majorClass else (existing?.majorClass ?: 0)
-            )
-            publishDiscovery()
-        }
-        val cb = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                handleBleResult(result)
-            }
-
-            override fun onBatchScanResults(results: MutableList<ScanResult>) {
-                for (r in results) handleBleResult(r)
-            }
-
-            override fun onScanFailed(errorCode: Int) {
-                activeBleCallback = null
-            }
-        }
-        return runCatching {
-            val settings = ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
-                .build()
-            scanner.startScan(null, settings, cb)
-            activeBleCallback = cb
-            true
-        }.getOrDefault(false)
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun stopBleScanLocked(adapter: BluetoothAdapter?) {
-        val cb = activeBleCallback ?: return
-        activeBleCallback = null
-        runCatching { adapter?.bluetoothLeScanner?.stopScan(cb) }
-    }
-
-    @SuppressLint("MissingPermission")
     fun stopDiscovery(context: Context) {
         val app = context.applicationContext
         discoveryGeneration.incrementAndGet()
@@ -1204,7 +1148,6 @@ internal object BluetoothHidController {
         ignoreDiscoveryFinishedUntilMs = 0L
         val adapter = bluetoothAdapter(app)
         if (hasScanPermission(app)) {
-            stopBleScanLocked(adapter)
             runCatching {
                 if (adapter != null && adapter.isDiscovering) {
                     adapter.cancelDiscovery()
@@ -1230,10 +1173,16 @@ internal object BluetoothHidController {
         }
         stopDiscovery(app)
         clearError()
-        ensureInitialized(app, autoConnectSaved = false)
+        enterPairingWindow()
         ensureBondReceiverRegistered(app)
 
         val device = runCatching { adapter.getRemoteDevice(address.uppercase()) }.getOrNull() ?: return false
+        val devType = runCatching { device.type }.getOrDefault(BluetoothDevice.DEVICE_TYPE_UNKNOWN)
+        if (devType == BluetoothDevice.DEVICE_TYPE_LE) {
+            discoveryStatusNote = "This is a Bluetooth LE beacon and cannot accept a Classic HID Keyboard/Mouse link. Open Bluetooth settings on your TV or PC and pair from there instead."
+            publishDiscovery()
+            return false
+        }
         val label = displayName?.takeIf { it.isNotBlank() }
             ?: runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() }
             ?: address
@@ -1244,6 +1193,13 @@ internal object BluetoothHidController {
             return connectByAddress(app, device.address, resetRetry = true)
         }
 
+        // Keep foreground priority alive so Android/OxygenOS never unregisters BluetoothHidDevice during system pairing popups.
+        TvConnectionService.keepBluetoothHidAlive(
+            app,
+            "Bluetooth HID Pairing Active",
+            "Pairing Keyboard & Mouse with $label"
+        )
+
         pairingAddress = device.address
         pairingName = label
         activePairingPrompt = null
@@ -1251,15 +1207,27 @@ internal object BluetoothHidController {
         schedulePairingWatchdog(label)
         publishDiscovery()
 
-        val started = runCatching { device.createBond() }.getOrDefault(false)
-        if (!started) {
-            cancelPairingWatchdog()
-            pairingAddress = null
-            pairingName = null
-            discoveryStatusNote = "Could not start direct pairing with $label. Open TV Bluetooth pairing and try again."
-            publishDiscovery()
+        // Wait for BluetoothHidDevice SDP registration BEFORE calling createBond() so Windows/Mac/TV sees the HID service immediately.
+        ensureRegisteredThen(app, timeoutMs = 2_400L) { registered ->
+            if (pairingAddress?.equals(device.address, ignoreCase = true) != true) return@ensureRegisteredThen
+            if (!registered) {
+                cancelPairingWatchdog()
+                pairingAddress = null
+                pairingName = null
+                discoveryStatusNote = "Could not activate Android Bluetooth HID profile before pairing. Tap Reset HID Profile, close any other remote app, and try again."
+                publishDiscovery()
+                return@ensureRegisteredThen
+            }
+            val started = runCatching { device.createBond() }.getOrDefault(false)
+            if (!started) {
+                cancelPairingWatchdog()
+                pairingAddress = null
+                pairingName = null
+                discoveryStatusNote = "Could not start direct pairing with $label. Tap Make Phone Discoverable and pair from your TV/PC's Bluetooth settings instead."
+                publishDiscovery()
+            }
         }
-        return started
+        return true
     }
 
     @SuppressLint("MissingPermission")
@@ -1303,8 +1271,6 @@ internal object BluetoothHidController {
         discoveryWatchdog = null
         discoveryRetryFuture?.cancel(false)
         discoveryRetryFuture = null
-        bleStartFuture?.cancel(false)
-        bleStartFuture = null
     }
 
     private fun schedulePairingWatchdog(label: String) {
@@ -1358,15 +1324,16 @@ internal object BluetoothHidController {
             publishStatus(app)
             return
         }
-        if (autoConnectSaved && isDualModeEnabled(app) && connectedDevice == null && pendingConnectAddress == null) {
+        val allowAutoConnect = autoConnectSaved && !isInPairingWindow() && pairingAddress == null
+        if (allowAutoConnect && isDualModeEnabled(app) && connectedDevice == null && pendingConnectAddress == null) {
             pendingConnectAddress = savedHostAddress(app)
         }
         val existingProxy = hidProxy
         if (existingProxy != null) {
             syncAlreadyConnectedHost(existingProxy, app)
-            if (!appRegistered) {
+            if (!appRegistered && !registrationInFlight) {
                 registerHidAppLocked(existingProxy, app)
-            } else if (pendingConnectAddress != null && connectedDevice == null) {
+            } else if (appRegistered && pendingConnectAddress != null && connectedDevice == null && !isInPairingWindow()) {
                 val target = pendingConnectAddress
                 pendingConnectAddress = null
                 if (target != null) connectByAddress(app, target)
@@ -1374,12 +1341,27 @@ internal object BluetoothHidController {
             publishStatus(app)
             return
         }
-        runCatching {
+        val shouldBind = lock.withLock {
+            if (hidProxy != null || proxyBindingInFlight) {
+                false
+            } else {
+                proxyBindingInFlight = true
+                true
+            }
+        }
+        if (!shouldBind) {
+            publishStatus(app)
+            return
+        }
+        val bindRequested = runCatching {
             adapter.getProfileProxy(app, object : BluetoothProfile.ServiceListener {
                 override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
                     if (profile != BluetoothProfile.HID_DEVICE) return
                     val hid = proxy as? BluetoothHidDevice ?: return
-                    hidProxy = hid
+                    lock.withLock {
+                        proxyBindingInFlight = false
+                        hidProxy = hid
+                    }
                     syncAlreadyConnectedHost(hid, app)
                     registerHidAppLocked(hid, app)
                     publishStatus(app)
@@ -1388,22 +1370,70 @@ internal object BluetoothHidController {
                 override fun onServiceDisconnected(profile: Int) {
                     if (profile != BluetoothProfile.HID_DEVICE) return
                     cancelWatchdog()
-                    hidProxy = null
-                    appRegistered = false
-                    connectedDevice = null
-                    connectingAddress = null
+                    lock.withLock {
+                        proxyBindingInFlight = false
+                        registrationInFlight = false
+                        hidProxy = null
+                        appRegistered = false
+                        connectedDevice = null
+                        connectingAddress = null
+                    }
+                    TvConnectionService.stopBluetoothHidKeepAlive(app, disconnectBt = false)
                     publishStatus(app)
                 }
             }, BluetoothProfile.HID_DEVICE)
+        }.getOrDefault(false)
+        if (!bindRequested) {
+            lock.withLock { proxyBindingInFlight = false }
+            publishStatus(app)
         }
     }
 
     /**
-     * Ensures Dual Mode is enabled and waits briefly for Android's BluetoothHidDevice SDP record
-     * and Peripheral Class-of-Device (Keyboard & Mouse) to finish registering before entering
-     * Discoverable mode — critical for Windows 11 / macOS to recognize this phone as a HID input device.
+     * Cleanly unregisters and re-registers the Android BluetoothHidDevice SDP record in a single
+     * non-overlapping cycle. Useful if Android/OxygenOS paused HID registration in the background
+     * or another Bluetooth remote app held the HID slot.
      */
-    fun ensureRegisteredThen(context: Context, onReady: () -> Unit) {
+    @SuppressLint("MissingPermission")
+    fun resetHidProfile(context: Context, onComplete: ((Boolean) -> Unit)? = null) {
+        val app = context.applicationContext
+        appContext = app
+        clearError()
+        cancelWatchdog()
+        disconnectHost()
+        val proxy = hidProxy
+        if (proxy != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            lock.withLock {
+                if (appRegistered) {
+                    runCatching { proxy.unregisterApp() }
+                }
+                appRegistered = false
+                registrationInFlight = false
+            }
+            publishStatus(app)
+            scheduler.schedule({
+                ensureRegisteredThen(app, timeoutMs = 2_400L) { ok ->
+                    onComplete?.invoke(ok)
+                }
+            }, 350L, TimeUnit.MILLISECONDS)
+        } else {
+            lock.withLock {
+                proxyBindingInFlight = false
+                registrationInFlight = false
+                appRegistered = false
+            }
+            ensureRegisteredThen(app, timeoutMs = 2_400L) { ok ->
+                onComplete?.invoke(ok)
+            }
+        }
+    }
+
+    /**
+     * Ensures Dual Mode is enabled and waits for Android's BluetoothHidDevice SDP record
+     * (Keyboard, Consumer Remote & Mouse) to actually finish registering before entering
+     * Discoverable or Direct Pairing mode — passes the real `registered` status to [onReady].
+     */
+    fun ensureRegisteredThen(context: Context, timeoutMs: Long = 2_000L, onReady: (Boolean) -> Unit) {
         val app = context.applicationContext
         if (!isDualModeEnabled(app)) {
             setDualModeEnabled(app, true)
@@ -1411,13 +1441,14 @@ internal object BluetoothHidController {
         ensureInitialized(app, autoConnectSaved = false)
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         if (appRegistered && hidProxy != null) {
-            mainHandler.post(onReady)
+            mainHandler.post { onReady(true) }
             return
         }
-        val deadline = SystemClock.elapsedRealtime() + 900L
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs.coerceAtLeast(600L)
         fun poll() {
-            if ((appRegistered && hidProxy != null) || SystemClock.elapsedRealtime() >= deadline) {
-                mainHandler.post(onReady)
+            val ready = appRegistered && hidProxy != null
+            if (ready || SystemClock.elapsedRealtime() >= deadline) {
+                mainHandler.post { onReady(ready) }
             } else {
                 scheduler.schedule({ poll() }, 100L, TimeUnit.MILLISECONDS)
             }
@@ -1447,11 +1478,13 @@ internal object BluetoothHidController {
             if (forceReregister && appRegistered) {
                 runCatching { hid.unregisterApp() }
                 appRegistered = false
+                registrationInFlight = false
             }
-            if (appRegistered) return
+            if (appRegistered || registrationInFlight) return
+            registrationInFlight = true
             val sdp = BluetoothHidDeviceAppSdpSettings(
-                "A4 TV Bridge Remote",
-                "Universal Bluetooth Remote, Keyboard & Mouse",
+                "A4 TV Bridge",
+                "Bluetooth Keyboard & Mouse",
                 "A4 TV Bridge",
                 BluetoothHidDevice.SUBCLASS1_COMBO,
                 BT_HID_COMPOSITE_DESCRIPTOR
@@ -1460,20 +1493,27 @@ internal object BluetoothHidController {
             val started = runCatching {
                 hid.registerApp(sdp, null, null, callbackExecutor, object : BluetoothHidDevice.Callback() {
                     override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
+                        registrationInFlight = false
                         appRegistered = registered
                         if (!registered) {
                             cancelWatchdog()
                             connectedDevice = null
                             connectingAddress = null
                             activeProtocolMode = BluetoothHidDevice.PROTOCOL_REPORT_MODE
+                            if (!isInPairingWindow()) {
+                                TvConnectionService.stopBluetoothHidKeepAlive(app, disconnectBt = false)
+                            }
                         } else {
+                            clearError()
                             syncAlreadyConnectedHost(hid, app)
                             val targetAddr = pendingConnectAddress
                             pendingConnectAddress = null
-                            if (targetAddr != null && connectedDevice == null) {
-                                connectByAddress(app, targetAddr)
-                            } else if (pluggedDevice != null && connectedDevice == null && isDualModeEnabled(app)) {
-                                runCatching { hid.connect(pluggedDevice) }
+                            if (!isInPairingWindow()) {
+                                if (targetAddr != null && connectedDevice == null) {
+                                    connectByAddress(app, targetAddr)
+                                } else if (pluggedDevice != null && connectedDevice == null && isDualModeEnabled(app)) {
+                                    runCatching { hid.connect(pluggedDevice) }
+                                }
                             }
                         }
                         publishStatus(app)
@@ -1483,6 +1523,7 @@ internal object BluetoothHidController {
                         when (state) {
                             BluetoothProfile.STATE_CONNECTED -> {
                                 cancelWatchdog()
+                                exitPairingWindow()
                                 connectedDevice = device
                                 connectingAddress = null
                                 retriedAddress = null
@@ -1492,6 +1533,11 @@ internal object BluetoothHidController {
                                     val devName = runCatching { device.name }.getOrNull()
                                         ?.takeIf { it.isNotBlank() } ?: device.address
                                     saveHost(app, devName, device.address)
+                                    TvConnectionService.keepBluetoothHidAlive(
+                                        app,
+                                        "Bluetooth Remote Connected",
+                                        "$devName · Keyboard, Mouse & Remote live"
+                                    )
                                 }
                             }
                             BluetoothProfile.STATE_CONNECTING -> {
@@ -1525,15 +1571,18 @@ internal object BluetoothHidController {
                                                     connectByAddress(app, devAddr, resetRetry = false)
                                                 }
                                             }
-                                        }, 1_400L, TimeUnit.MILLISECONDS)
+                                        }, 1_600L, TimeUnit.MILLISECONDS)
                                     } else {
                                         retriedAddress = null
                                         needsRepairHint = true
-                                        lastErrorMessage = "Device declined the Bluetooth HID link. Remove this phone from that TV/PC's Bluetooth list, unpair it on this phone, then tap Make Phone Discoverable and pair fresh."
+                                        lastErrorMessage = "Device declined the Bluetooth HID link. On Windows 11: remove this phone from Windows Bluetooth & Device Manager, unpair the PC in Phone BT Settings, tap Reset HID Profile + Make Phone Discoverable, then add this phone from Windows."
                                     }
                                 } else if (connectingAddress == devAddr) {
                                     cancelWatchdog()
                                     connectingAddress = null
+                                }
+                                if (state == BluetoothProfile.STATE_DISCONNECTED && connectedDevice == null && connectingAddress == null && !isInPairingWindow()) {
+                                    TvConnectionService.stopBluetoothHidKeepAlive(app, disconnectBt = false)
                                 }
                             }
                         }
@@ -1544,6 +1593,7 @@ internal object BluetoothHidController {
                         if (device == null) return
                         val reportId = id.toInt() and 0xFF
                         val safeId = if (reportId == 0) BT_HID_REPORT_KEYBOARD else reportId
+                        val replyId = if (activeProtocolMode == BluetoothHidDevice.PROTOCOL_BOOT_MODE) id else safeId.toByte()
                         runCatching {
                             when (type) {
                                 BluetoothHidDevice.REPORT_TYPE_INPUT -> {
@@ -1553,11 +1603,11 @@ internal object BluetoothHidController {
                                         zeroReportForHidId(safeId)
                                     }
                                     val payload = if (bufferSize > 0 && base.size > bufferSize) base.copyOf(bufferSize) else base
-                                    hid.replyReport(device, type, id, payload)
+                                    hid.replyReport(device, type, replyId, payload)
                                 }
                                 BluetoothHidDevice.REPORT_TYPE_OUTPUT -> {
                                     if (safeId == BT_HID_REPORT_KEYBOARD) {
-                                        hid.replyReport(device, type, id, byteArrayOf(lastKeyboardLedByte))
+                                        hid.replyReport(device, type, replyId, byteArrayOf(lastKeyboardLedByte))
                                     } else {
                                         hid.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID)
                                     }
@@ -1600,13 +1650,17 @@ internal object BluetoothHidController {
                             connectedDevice = null
                             connectingAddress = null
                             activeProtocolMode = BluetoothHidDevice.PROTOCOL_REPORT_MODE
+                            if (!isInPairingWindow()) {
+                                TvConnectionService.stopBluetoothHidKeepAlive(app, disconnectBt = false)
+                            }
                             publishStatus(app)
                         }
                     }
                 })
             }.getOrDefault(false)
             if (!started) {
-                lastErrorMessage = "Could not register Bluetooth HID profile. Close any other Bluetooth remote app and try again."
+                registrationInFlight = false
+                lastErrorMessage = "Could not register Bluetooth HID profile (another remote app or system power saver may be blocking it). Keep this screen open and tap Reset HID Profile."
                 publishStatus(app)
             }
         }
@@ -1703,6 +1757,7 @@ internal object BluetoothHidController {
     @SuppressLint("MissingPermission")
     fun disconnectHost() {
         cancelWatchdog()
+        exitPairingWindow()
         val hid = hidProxy
         val dev = connectedDevice
         connectedDevice = null
@@ -1715,7 +1770,10 @@ internal object BluetoothHidController {
         if (hid != null && dev != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching { hid.disconnect(dev) }
         }
-        appContext?.let(::publishStatus)
+        appContext?.let { ctx ->
+            TvConnectionService.stopBluetoothHidKeepAlive(ctx, disconnectBt = false)
+            publishStatus(ctx)
+        }
     }
 
     /**
