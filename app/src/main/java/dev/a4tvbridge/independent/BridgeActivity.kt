@@ -99,6 +99,8 @@ class BridgeActivity : Activity() {
     internal var appsFilterTab = 0
     internal var appsCategoryFilter: AppCategory = AppCategory.ALL
     internal var remoteDraftText = ""
+    internal var remoteSyncedText = ""
+    internal var remoteSyncedHostKey = ""
     internal var importedBackupSnapshot: TvBackupSnapshot? = null
     internal var importedBackupName: String? = null
     @Volatile internal var connectedTvBtIdentity: TvBluetoothIdentity? = null
@@ -113,7 +115,7 @@ class BridgeActivity : Activity() {
     private var backCallback: Any? = null
 
     // Bundled local Google Fonts with graceful fallback
-    private val uiRegularTypeface: Typeface by lazy {
+    internal val uiRegularTypeface: Typeface by lazy {
         runCatching { ResourcesCompat.getFont(this, R.font.plus_jakarta_sans) }.getOrNull() ?: Typeface.SANS_SERIF
     }
     private val uiBoldTypeface: Typeface by lazy {
@@ -1203,6 +1205,7 @@ class BridgeActivity : Activity() {
                 appsSearchQuery = ""
                 appsCategoryFilter = AppCategory.ALL
                 remoteDraftText = ""
+                remoteSyncedText = ""
             }
             if (previous != null) scope.launch(Dispatchers.IO) { previous.close() }
             TvDirectory(this@BridgeActivity).remember(connected)
@@ -1272,6 +1275,7 @@ class BridgeActivity : Activity() {
         appsSearchQuery = ""
         appsCategoryFilter = AppCategory.ALL
         remoteDraftText = ""
+        remoteSyncedText = ""
         if (previous != null) {
             triggerConnectionHaptic(ConnectionHapticEvent.LOST)
             scope.launch(Dispatchers.IO) { runCatching { previous.close() } }

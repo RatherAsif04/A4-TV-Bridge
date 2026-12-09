@@ -1454,6 +1454,54 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun liveKeyboardSyncDeltaAndRemoteControlsWork() {
+        // Typing character-by-character
+        assertEquals(LiveTextSyncDelta(0, "h"), computeLiveTextSyncDelta("", "h"))
+        assertEquals(LiveTextSyncDelta(0, "i"), computeLiveTextSyncDelta("h", "hi"))
+        // Backspace deletion
+        assertEquals(LiveTextSyncDelta(1, ""), computeLiveTextSyncDelta("hi", "h"))
+        assertEquals(LiveTextSyncDelta(5, ""), computeLiveTextSyncDelta("33333", ""))
+        // Gboard autocorrect & word replacement
+        assertEquals(LiveTextSyncDelta(1, "lo "), computeLiveTextSyncDelta("helo", "hello "))
+        assertEquals(LiveTextSyncDelta(5, "youtube"), computeLiveTextSyncDelta("33333", "youtube"))
+        // Mid-word edit
+        assertEquals(LiveTextSyncDelta(4, "Xllo"), computeLiveTextSyncDelta("hello", "hXllo"))
+        // Identical text is a no-op
+        val noop = computeLiveTextSyncDelta("search", "search")
+        assertTrue(noop.isEmpty)
+
+        // Verify Remote screen renders Live Sync toggle, embedded Clear button, and clean EditText
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val fakeTv = TvConnection.createForTest { TerminalResult(0, "") }
+            try {
+                app.replaceConnection(fakeTv)
+                app.show(Panel.REMOTE)
+                val views = flatten(app.window.decorView).toList()
+                val toggle = views.firstOrNull {
+                    it.contentDescription?.toString() == "Toggle Live Keyboard Sync between phone and connected device"
+                } as? android.widget.TextView
+                val clearBtn = views.firstOrNull {
+                    it.contentDescription?.toString() == "Clear synced text on phone and connected device (long press for Select All and Delete)"
+                }
+                val inputField = views.filterIsInstance<android.widget.EditText>().firstOrNull()
+                assertNotNull("Expected Live Sync toggle on Remote screen", toggle)
+                assertNotNull("Expected embedded Clear button on Remote screen", clearBtn)
+                assertNotNull("Expected RemoteSyncEditText on Remote screen", inputField)
+                assertEquals("Live Sync ●", toggle?.text?.toString())
+                assertTrue(inputField?.backgroundTintList == null)
+                toggle?.performClick()
+                assertEquals("Draft Mode", toggle?.text?.toString())
+                toggle?.performClick()
+                assertEquals("Live Sync ●", toggle?.text?.toString())
+            } finally {
+                app.replaceConnection(null)
+                fakeTv.close()
+            }
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

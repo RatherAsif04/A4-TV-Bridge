@@ -652,7 +652,7 @@ internal fun BridgeActivity.remote() {
         setPadding(px(14), vPad, px(14), vPad)
     }
     val textCardLabel = text(
-        if (btOnly) "SEND TEXT TO DEVICE KEYBOARD" else "SEND TEXT TO TV KEYBOARD",
+        if (btOnly) "LIVE SYNC KEYBOARD" else "DEVICE KEYBOARD",
         10,
         dim,
         bold = true
@@ -661,8 +661,34 @@ internal fun BridgeActivity.remote() {
         isSingleLine = true
         ellipsize = android.text.TextUtils.TruncateAt.END
     }
+    var liveKeyboardSyncOn = getSharedPreferences("bridge", android.content.Context.MODE_PRIVATE)
+        .getBoolean("remote_live_kb_sync", true)
+    val liveSyncToggleBtn = text("", 10, green, bold = true).apply {
+        setPadding(px(8), px(3), px(8), px(3))
+        isClickable = true
+        isFocusable = true
+        contentDescription = "Toggle Live Keyboard Sync between phone and connected device"
+    }
+    fun styleLiveSyncToggle() {
+        if (liveKeyboardSyncOn) {
+            liveSyncToggleBtn.text = "Live Sync ●"
+            liveSyncToggleBtn.setTextColor(green)
+            liveSyncToggleBtn.background = interactiveBackground(
+                card(greenBg, 8, outlined = false).apply { setStroke(px(1), greenStroke) },
+                radius = 8
+            )
+        } else {
+            liveSyncToggleBtn.text = "Draft Mode"
+            liveSyncToggleBtn.setTextColor(muted)
+            liveSyncToggleBtn.background = interactiveBackground(
+                card(surfaceElevated, 8, outlined = true),
+                radius = 8
+            )
+        }
+    }
+    styleLiveSyncToggle()
     val imeQuickBtn = text(
-        if (btOnly) "Key Profile & Shortcuts" else "TV Keyboard / Hide IME",
+        if (btOnly) "Shortcuts" else "TV IME",
         10,
         accent,
         bold = true
@@ -684,26 +710,221 @@ internal fun BridgeActivity.remote() {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(0, 0, 0, px(if (currentMetrics.compact) 5 else 7))
         addView(textCardLabel, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        addView(liveSyncToggleBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
         addView(imeQuickBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
     }
     textCard.addView(textCardHeaderRow)
     val inputRow = row()
-    val textField = input("Type search query or URL…").apply {
+    val activeSyncHostKey = BluetoothHidController.currentStatus(this)
+        .takeIf { it.state == BtHidConnectionState.CONNECTED }
+        ?.hostAddress
+        ?: connection?.serial
+        ?: ""
+    if (remoteSyncedHostKey != activeSyncHostKey) {
+        remoteSyncedHostKey = activeSyncHostKey
+        remoteSyncedText = ""
+    }
+    var suppressLiveSyncWatcher = false
+    val mainSyncHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    var pendingAdbSyncRunnable: Runnable? = null
+
+    fun flushLiveTextSync(targetText: String, pressEnterAfter: Boolean = false): Boolean {
+        val delta = computeLiveTextSyncDelta(remoteSyncedText, targetText)
+        if (delta.isEmpty && !pressEnterAfter) return true
+        val btReady = BluetoothHidController.isReadyForFastInput(this)
+        if (btReady) {
+            val sentBt = BluetoothHidController.trySendLiveTextDelta(
+                context = this,
+                backspaceCount = delta.backspaceCount,
+                insertText = delta.insertText,
+                pressEnterAfter = pressEnterAfter
+            )
+            if (sentBt) {
+                remoteSyncedText = targetText
+                return true
+            }
+            if (connection == null) {
+                // Non-ASCII character in BT-only mode: still honor Enter if requested
+                if (pressEnterAfter) sendRemoteKey(66)
+                return false
+            }
+        }
+        if (connection != null) {
+            sendInput {
+                if (delta.backspaceCount > 0) {
+                    val count = delta.backspaceCount.coerceAtMost(80)
+                    keys(List(count) { 67 })
+                }
+                if (delta.insertText.replace("%", "").isNotEmpty()) {
+                    sendText(delta.insertText)
+                }
+                if (pressEnterAfter) {
+                    key(66)
+                }
+            }
+            remoteSyncedText = targetText
+            return true
+        }
+        return false
+    }
+
+    val hostActivity = this
+    lateinit var clearTextBtn: android.widget.TextView
+    val textField = RemoteSyncEditText(hostActivity) {
+        // User pressed Backspace on the phone keyboard while the phone field is already empty:
+        // forward a real Backspace keystroke to the connected PC / Mac / TV / Phone!
+        if (liveKeyboardSyncOn) {
+            sendRemoteKey(67) // KEYCODE_DEL
+        }
+    }.apply {
+        val selfField = this
+        hint = if (liveKeyboardSyncOn) "Type here — syncs live to device…" else "Type search query or URL…"
+        setHintTextColor(dim)
+        setTextColor(ink)
+        typeface = uiRegularTypeface
         setSingleLine()
         setText(remoteDraftText)
-        setSelection(text.length)
+        setSelection(text?.length ?: 0)
         textSize = 14f
         backgroundTintList = null
-        background = card(surfaceElevated, 12, outlined = true)
-        setPadding(px(12), px(10), px(12), px(10))
+        background = inputBackground(surfaceElevated, 12)
+        setPadding(px(12), px(10), px(40), px(10))
+        minHeight = px(48)
+        minimumHeight = px(48)
         addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { remoteDraftText = s.toString() }
-            override fun afterTextChanged(s: android.text.Editable?) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                remoteDraftText = s?.toString().orEmpty()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val current = s?.toString().orEmpty()
+                clearTextBtn.alpha = if (current.isNotEmpty() || remoteSyncedText.isNotEmpty()) 1f else 0.45f
+                if (suppressLiveSyncWatcher || !liveKeyboardSyncOn) return
+                val btReady = BluetoothHidController.isReadyForFastInput(hostActivity)
+                if (btReady) {
+                    pendingAdbSyncRunnable?.let(mainSyncHandler::removeCallbacks)
+                    pendingAdbSyncRunnable = null
+                    flushLiveTextSync(current, pressEnterAfter = false)
+                } else if (connection != null) {
+                    pendingAdbSyncRunnable?.let(mainSyncHandler::removeCallbacks)
+                    val runnable = Runnable {
+                        pendingAdbSyncRunnable = null
+                        flushLiveTextSync(selfField.text?.toString().orEmpty(), pressEnterAfter = false)
+                    }
+                    pendingAdbSyncRunnable = runnable
+                    mainSyncHandler.postDelayed(runnable, 180L)
+                }
+            }
+        })
+        addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                pendingAdbSyncRunnable?.let(mainSyncHandler::removeCallbacks)
+                pendingAdbSyncRunnable = null
+            }
         })
     }
+
+    fun setTextFieldWithoutTriggeringSync(value: String, alsoMarkSynced: Boolean) {
+        suppressLiveSyncWatcher = true
+        remoteDraftText = value
+        if (alsoMarkSynced) remoteSyncedText = value
+        textField.setText(value)
+        textField.setSelection(value.length)
+        suppressLiveSyncWatcher = false
+        clearTextBtn.alpha = if (value.isNotEmpty() || remoteSyncedText.isNotEmpty()) 1f else 0.45f
+    }
+
+    clearTextBtn = text("✕", 14, muted, bold = true).apply {
+        gravity = Gravity.CENTER
+        minWidth = px(38)
+        minimumWidth = px(38)
+        minHeight = px(44)
+        minimumHeight = px(44)
+        background = interactiveBackground(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT), radius = 10)
+        isClickable = true
+        isFocusable = true
+        isLongClickable = true
+        alpha = if (remoteDraftText.isNotEmpty() || remoteSyncedText.isNotEmpty()) 1f else 0.45f
+        contentDescription = "Clear synced text on phone and connected device (long press for Select All and Delete)"
+        setOnClickListener {
+            pendingAdbSyncRunnable?.let(mainSyncHandler::removeCallbacks)
+            pendingAdbSyncRunnable = null
+            val hadLocal = textField.text?.isNotEmpty() == true
+            val hadSynced = remoteSyncedText.isNotEmpty()
+            if (liveKeyboardSyncOn) {
+                if (hadLocal || hadSynced) {
+                    // Setting empty text triggers diff -> sends exact backspaces to wipe synced word on device
+                    if (hadLocal) {
+                        textField.setText("")
+                    } else {
+                        flushLiveTextSync("", pressEnterAfter = false)
+                        clearTextBtn.alpha = 0.45f
+                    }
+                    report("Cleared synced text on device.", NoticeTone.INFO)
+                } else {
+                    // Already empty: wipe any pre-existing text on the connected PC/TV field via Select All + Backspace
+                    val wipedBt = BluetoothHidController.trySendSelectAllAndDelete(hostActivity)
+                    if (!wipedBt && connection != null) {
+                        sendInput { keys(listOf(67, 67, 67, 67, 67)) }
+                    }
+                    report("Cleared field on device.", NoticeTone.INFO)
+                }
+            } else {
+                setTextFieldWithoutTriggeringSync("", alsoMarkSynced = true)
+            }
+        }
+        setOnLongClickListener {
+            pendingAdbSyncRunnable?.let(mainSyncHandler::removeCallbacks)
+            pendingAdbSyncRunnable = null
+            val wipedBt = BluetoothHidController.trySendSelectAllAndDelete(hostActivity)
+            if (!wipedBt && connection != null) {
+                sendInput { keys(List(24) { 67 }) }
+            }
+            setTextFieldWithoutTriggeringSync("", alsoMarkSynced = true)
+            report("Selected all & cleared text on device.", NoticeTone.SUCCESS)
+            true
+        }
+    }
+
+    liveSyncToggleBtn.setOnClickListener {
+        liveKeyboardSyncOn = !liveKeyboardSyncOn
+        getSharedPreferences("bridge", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("remote_live_kb_sync", liveKeyboardSyncOn)
+            .apply()
+        styleLiveSyncToggle()
+        textField.hint = if (liveKeyboardSyncOn) "Type here — syncs live to device…" else "Type search query or URL…"
+        if (liveKeyboardSyncOn) {
+            // Reset baseline to current field so toggling on doesn't resend stale drafts unexpectedly
+            remoteSyncedText = textField.text?.toString().orEmpty()
+            report("Live Keyboard Sync enabled — letters & backspace sync in real time.", NoticeTone.SUCCESS)
+        } else {
+            pendingAdbSyncRunnable?.let(mainSyncHandler::removeCallbacks)
+            pendingAdbSyncRunnable = null
+            report("Draft Mode enabled — text sends when you tap Send ↵.", NoticeTone.INFO)
+        }
+    }
+
     fun submitTvText(confirmWithEnter: Boolean) {
-        val cleaned = textField.text.toString().trim()
+        pendingAdbSyncRunnable?.let(mainSyncHandler::removeCallbacks)
+        pendingAdbSyncRunnable = null
+        val rawText = textField.text?.toString().orEmpty()
+        if (liveKeyboardSyncOn) {
+            val flushed = flushLiveTextSync(rawText, pressEnterAfter = confirmWithEnter)
+            if (!flushed && rawText.isNotEmpty() && connection == null) {
+                report("Only standard ASCII text can be typed over Bluetooth keyboard.", NoticeTone.INFO)
+                return
+            }
+            // Keep the synced text in textField so it remains 100% in sync with search boxes
+            // (Windows Search, YouTube, Google, Browser). Tap ✕ or Backspace to edit/replace cleanly.
+            report(
+                if (confirmWithEnter) "Sent OK / Enter." else "Synced text to device.",
+                NoticeTone.SUCCESS
+            )
+            return
+        }
+        val cleaned = rawText.trim()
         if (cleaned.isNotEmpty()) {
             val sentViaBt = BluetoothHidController.trySendAsciiText(this, cleaned)
             if (!sentViaBt) {
@@ -716,8 +937,7 @@ internal fun BridgeActivity.remote() {
             if (confirmWithEnter) {
                 sendRemoteKey(66) // KEYCODE_ENTER
             }
-            remoteDraftText = ""
-            textField.setText("")
+            setTextFieldWithoutTriggeringSync("", alsoMarkSynced = true)
             report(
                 when {
                     sentViaBt && confirmWithEnter -> "Text & Enter sent (BT Fast)."
@@ -761,10 +981,16 @@ internal fun BridgeActivity.remote() {
             true
         }
     }
-    inputRow.addView(textField.apply {
-        minHeight = px(48)
-        minimumHeight = px(48)
-    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+    val inputFieldContainer = FrameLayout(this).apply {
+        addView(textField, FrameLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+        addView(
+            clearTextBtn,
+            FrameLayout.LayoutParams(px(38), px(44), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                marginEnd = px(3)
+            }
+        )
+    }
+    inputRow.addView(inputFieldContainer, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
     inputRow.addView(sendOkBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(8) })
     textCard.addView(inputRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
@@ -796,23 +1022,17 @@ internal fun BridgeActivity.remote() {
     }
     triggerAssistantMicTap = {
         startAssistantWithPhoneMic { spoken ->
-            remoteDraftText = spoken
-            textField.setText(spoken)
-            textField.setSelection(spoken.length)
+            setTextFieldWithoutTriggeringSync(spoken, alsoMarkSynced = true)
         }
     }
     triggerVoiceTap = {
         startVoiceToTv(searchMode = false) { spoken ->
-            remoteDraftText = spoken
-            textField.setText(spoken)
-            textField.setSelection(spoken.length)
+            setTextFieldWithoutTriggeringSync(spoken, alsoMarkSynced = true)
         }
     }
     triggerVoiceLongPress = {
         startVoiceToTv(searchMode = true) { spoken ->
-            remoteDraftText = spoken
-            textField.setText(spoken)
-            textField.setSelection(spoken.length)
+            setTextFieldWithoutTriggeringSync(spoken, alsoMarkSynced = true)
         }
     }
     val voicePill = remoteToolPill(
@@ -823,12 +1043,20 @@ internal fun BridgeActivity.remote() {
     ) {
         triggerVoiceTap()
     }
-    val pasteClipPill = remoteToolPill("Paste", "Paste phone clipboard to TV", accent) {
-        pastePhoneClipboardToTv()
+    val pasteClipPill = remoteToolPill("Paste", "Paste phone clipboard to device", accent) {
+        val clip = getSystemService(android.content.ClipboardManager::class.java)
+            ?.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+        if (liveKeyboardSyncOn && clip.isNotEmpty() && clip.length <= 200) {
+            textField.setText(clip)
+            textField.setSelection(clip.length)
+            report("Synced clipboard text to device.", NoticeTone.SUCCESS)
+        } else {
+            pastePhoneClipboardToTv()
+        }
     }
     val snippetsPill = remoteToolPill("Snippets", "Open Quick Snippets & 15s Auto-Clearing TV Login Vault", orange) {
         showQuickSnippetsSheet { selectedText ->
-            remoteDraftText = selectedText
             textField.setText(selectedText)
             textField.setSelection(selectedText.length)
         }
@@ -855,7 +1083,7 @@ internal fun BridgeActivity.remote() {
         topMargin = px(8)
     }
     textCard.addView(remoteToolsRow, remoteToolsLp)
-    val textHelper = text("Tap Voice to type · Long-press Voice to search TV", 11, muted).apply {
+    val textHelper = text("Live Sync mirrors letters & Backspace · Tap ✕ to clear both (long-press for Select All + Delete)", 11, muted).apply {
         setPadding(0, px(5), 0, 0)
         visibility = View.GONE
     }
@@ -1026,9 +1254,7 @@ internal fun BridgeActivity.remote() {
             "Switch HDMI Input Port" to { showHdmiInputSwitcherSheet() },
             "Pull TV Clipboard to Phone" to {
                 pullTvClipboardToPhone { pulled ->
-                    remoteDraftText = pulled
-                    textField.setText(pulled)
-                    textField.setSelection(pulled.length)
+                    setTextFieldWithoutTriggeringSync(pulled, alsoMarkSynced = true)
                 }
             }
         )
@@ -2060,3 +2286,48 @@ internal fun formatBytes(bytes: Long?): String {
         else -> "$amount B"
     }
 }
+
+/**
+ * Custom [android.widget.EditText] that intercepts Backspace keystrokes from Android soft keyboards
+ * (Gboard, Samsung Keyboard, SwiftKey) and hardware keyboards even when the local text field is
+ * already empty, allowing live remote deletion of pre-existing text on the connected PC / TV / Phone.
+ */
+private class RemoteSyncEditText(
+    context: android.content.Context,
+    private val onEmptyBackspace: () -> Unit
+) : android.widget.EditText(context) {
+    override fun onCreateInputConnection(
+        outAttrs: android.view.inputmethod.EditorInfo
+    ): android.view.inputmethod.InputConnection? {
+        val base = super.onCreateInputConnection(outAttrs) ?: return null
+        return object : android.view.inputmethod.InputConnectionWrapper(base, true) {
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                if (text.isNullOrEmpty() && beforeLength > 0) {
+                    onEmptyBackspace()
+                    return true
+                }
+                return super.deleteSurroundingText(beforeLength, afterLength)
+            }
+
+            override fun sendKeyEvent(event: android.view.KeyEvent): Boolean {
+                if (text.isNullOrEmpty() &&
+                    event.action == android.view.KeyEvent.ACTION_DOWN &&
+                    event.keyCode == android.view.KeyEvent.KEYCODE_DEL
+                ) {
+                    onEmptyBackspace()
+                    return true
+                }
+                return super.sendKeyEvent(event)
+            }
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (text.isNullOrEmpty() && keyCode == android.view.KeyEvent.KEYCODE_DEL) {
+            onEmptyBackspace()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+}
+

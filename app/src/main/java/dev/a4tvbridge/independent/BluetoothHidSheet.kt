@@ -1013,6 +1013,8 @@ internal fun BridgeActivity.showBluetoothHidSheet() {
                         setOnClickListener {
                             if (isConnected) {
                                 BluetoothHidController.disconnectHost()
+                                remoteSyncedText = ""
+                                remoteSyncedHostKey = ""
                                 report("Disconnected Bluetooth HID from ${host.name}.", NoticeTone.INFO)
                             } else {
                                 connectToHostSeamlessly(host)

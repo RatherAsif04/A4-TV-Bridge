@@ -242,6 +242,31 @@ internal fun mapAndroidKeyCodeToBtHid(
     }
 }
 
+internal data class LiveTextSyncDelta(
+    val backspaceCount: Int,
+    val insertText: String
+) {
+    val isEmpty: Boolean get() = backspaceCount <= 0 && insertText.isEmpty()
+}
+
+/**
+ * Computes the minimal backspace + append delta required to transform [previousSynced]
+ * into [currentText] on a remote keyboard field (handling letter-by-letter typing,
+ * backspacing, Gboard autocorrect word replacements, swipe-typing, and full clears).
+ */
+internal fun computeLiveTextSyncDelta(previousSynced: String, currentText: String): LiveTextSyncDelta {
+    if (previousSynced == currentText) return LiveTextSyncDelta(0, "")
+    val maxPrefix = minOf(previousSynced.length, currentText.length)
+    var prefix = 0
+    while (prefix < maxPrefix && previousSynced[prefix] == currentText[prefix]) {
+        prefix++
+    }
+    return LiveTextSyncDelta(
+        backspaceCount = previousSynced.length - prefix,
+        insertText = currentText.substring(prefix)
+    )
+}
+
 internal fun normalizeAsciiForBtHid(raw: String): String = buildString(raw.length) {
     val cleaned = raw.replace("\r\n", "\n").replace('\r', '\n')
     for (ch in cleaned) {
@@ -1878,6 +1903,78 @@ internal object BluetoothHidController {
                     sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0, 0))
                     Thread.sleep(10L)
                 }
+            }
+        }
+        return true
+    }
+
+    /**
+     * Atomically sends [backspaceCount] Backspace keystrokes followed by [insertText] (and optional Enter)
+     * in strict FIFO order on the single-threaded HID send executor so live phone-to-device typing,
+     * backspacing, and autocorrect replacements stay 100% synchronized.
+     */
+    @SuppressLint("MissingPermission")
+    fun trySendLiveTextDelta(
+        context: Context,
+        backspaceCount: Int,
+        insertText: String,
+        pressEnterAfter: Boolean = false
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        if (!isReadyForFastInput(context)) return false
+        val safeDel = backspaceCount.coerceAtLeast(0)
+        if (safeDel == 0 && insertText.isEmpty() && !pressEnterAfter) return true
+        val normalized = if (insertText.isEmpty()) "" else normalizeAsciiForBtHid(insertText)
+        val mapped = if (normalized.isEmpty()) emptyList() else normalized.map { mapAsciiCharToBtHid(it) ?: return false }
+        val hid = hidProxy ?: return false
+        val dev = connectedDevice ?: return false
+        sendExecutor.execute {
+            runCatching {
+                repeat(safeDel) {
+                    sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0x2A, 0))
+                    Thread.sleep(9L)
+                    sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0, 0))
+                    Thread.sleep(8L)
+                }
+                for (k in mapped) {
+                    sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(k.usage, k.modifier))
+                    Thread.sleep(11L)
+                    sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0, 0))
+                    Thread.sleep(9L)
+                }
+                if (pressEnterAfter) {
+                    sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0x28, 0))
+                    Thread.sleep(16L)
+                    sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0, 0))
+                }
+            }
+        }
+        return true
+    }
+
+    /**
+     * Sends Select All + Backspace (Cmd+A on Mac/iOS, Ctrl+A on Windows/Linux/Android/Smart TV)
+     * to cleanly wipe any pre-existing text inside the connected device's focused input field.
+     */
+    @SuppressLint("MissingPermission")
+    fun trySendSelectAllAndDelete(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        if (!isReadyForFastInput(context)) return false
+        val hid = hidProxy ?: return false
+        val dev = connectedDevice ?: return false
+        val profile = resolvedProfileForConnectedHost(context)
+        val selectMod = if (profile == BtHostProfile.MAC || profile == BtHostProfile.IOS) 0x08 else 0x01
+        sendExecutor.execute {
+            runCatching {
+                // Select All (Ctrl+A / Cmd+A -> usage 0x04 = 'a')
+                sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0x04, selectMod))
+                Thread.sleep(24L)
+                sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0, 0))
+                Thread.sleep(36L)
+                // Backspace (0x2A)
+                sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0x2A, 0))
+                Thread.sleep(18L)
+                sendHidReportSafely(hid, dev, BT_HID_REPORT_KEYBOARD, buildBtKeyboardReport(0, 0))
             }
         }
         return true
