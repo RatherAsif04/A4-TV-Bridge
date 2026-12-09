@@ -633,7 +633,7 @@ internal fun BridgeActivity.createInlineAirMouseStage(tv: TvConnection?): Inline
         setPadding(px(6), px(5), px(6), px(5))
     }
 
-    // 4. Click & Scroll Actions
+    // 4. Click, OK / Enter & Scroll Actions
     val clickHost = column()
     adaptiveGrid(
         parent = clickHost,
@@ -647,14 +647,11 @@ internal fun BridgeActivity.createInlineAirMouseStage(tv: TvConnection?): Inline
                     fallbackAction = { sendInput { gesture(st.x, st.y, st.x, st.y, 60L) } }
                 )
             },
-            mouseActionButton("Long Press") {
-                val st = trackpad.state
+            mouseActionButton("OK / Enter", emphasis = true) {
                 fireHapticTick()
-                runMouseActionOnIo(
-                    btAction = { BluetoothHidController.sendMouseClick(1, 650L) },
-                    uhidAction = { it.clickLeft(650L) },
-                    fallbackAction = { sendInput { gesture(st.x, st.y, st.x, st.y, 650L) } }
-                )
+                sendKey(66) // KEYCODE_ENTER (submits searches & confirms selection via BT HID or Wi-Fi ADB)
+            }.apply {
+                contentDescription = "OK / Enter on TV"
             },
             mouseActionButton("Right / Back") {
                 fireHapticTick()
@@ -679,7 +676,7 @@ internal fun BridgeActivity.createInlineAirMouseStage(tv: TvConnection?): Inline
     adaptiveGrid(
         parent = scrollHost,
         views = listOf(
-            mouseActionButton("Scroll Up ▲") {
+            mouseActionButton("Up ▲") {
                 val st = trackpad.state
                 runMouseActionOnIo(
                     btAction = { BluetoothHidController.sendMouseWheel(4) },
@@ -689,8 +686,8 @@ internal fun BridgeActivity.createInlineAirMouseStage(tv: TvConnection?): Inline
                         sendInput { gesture(a.first, a.second, b.first, b.second, 240L) }
                     }
                 )
-            },
-            mouseActionButton("Scroll Down ▼") {
+            }.apply { contentDescription = "Scroll Up on TV" },
+            mouseActionButton("Down ▼") {
                 val st = trackpad.state
                 runMouseActionOnIo(
                     btAction = { BluetoothHidController.sendMouseWheel(-4) },
@@ -700,13 +697,22 @@ internal fun BridgeActivity.createInlineAirMouseStage(tv: TvConnection?): Inline
                         sendInput { gesture(a.first, a.second, b.first, b.second, 240L) }
                     }
                 )
-            },
-            mouseActionButton("Browser Tab") {
+            }.apply { contentDescription = "Scroll Down on TV" },
+            mouseActionButton("Hold") {
+                val st = trackpad.state
+                fireHapticTick()
+                runMouseActionOnIo(
+                    btAction = { BluetoothHidController.sendMouseClick(1, 650L) },
+                    uhidAction = { it.clickLeft(650L) },
+                    fallbackAction = { sendInput { gesture(st.x, st.y, st.x, st.y, 650L) } }
+                )
+            }.apply { contentDescription = "Long Press on TV" },
+            mouseActionButton("Tab") {
                 sendKey(61)
-            }
+            }.apply { contentDescription = "Browser Tab on TV" }
         ),
         compactCols = 2,
-        wideCols = 3,
+        wideCols = 4,
         gapDp = 6,
         rowGapDp = 6,
         compactThresholdDp = 340
@@ -1574,7 +1580,7 @@ internal fun BridgeActivity.showVirtualMouseSheet(
             setPadding(px(6), px(6), px(6), px(6))
         }
 
-        // Primary Mouse Click & Scroll Bar
+        // Primary Mouse Click, OK / Enter & Back Bar
         val clickHost = column()
         adaptiveGrid(
             parent = clickHost,
@@ -1588,14 +1594,11 @@ internal fun BridgeActivity.showVirtualMouseSheet(
                         fallbackAction = { sendInput { gesture(st.x, st.y, st.x, st.y, 60L) } }
                     )
                 },
-                mouseActionButton("Long Press") {
-                    val st = trackpad.state
+                mouseActionButton("OK / Enter", emphasis = true) {
                     fireHapticTick()
-                    runMouseActionOnIo(
-                        btAction = { BluetoothHidController.sendMouseClick(1, 650L) },
-                        uhidAction = { it.clickLeft(650L) },
-                        fallbackAction = { sendInput { gesture(st.x, st.y, st.x, st.y, 650L) } }
-                    )
+                    sendKey(66) // KEYCODE_ENTER (confirms searches & dialogs)
+                }.apply {
+                    contentDescription = "OK / Enter on TV"
                 },
                 mouseActionButton("Right / Back") {
                     fireHapticTick()
@@ -1610,18 +1613,18 @@ internal fun BridgeActivity.showVirtualMouseSheet(
             wideCols = 3,
             gapDp = 6,
             rowGapDp = 6,
-            compactThresholdDp = 390
+            compactThresholdDp = 340
         )
         body.addView(clickHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(6)
         })
 
-        // Dedicated Page Scroll Strip for Sideloaded Apps & Browsers
+        // Dedicated Page Scroll, Long Press & Tab Strip for Sideloaded Apps & Browsers
         val scrollHost = column()
         adaptiveGrid(
             parent = scrollHost,
             views = listOf(
-                mouseActionButton("Scroll Up ▲") {
+                mouseActionButton("Up ▲") {
                     val st = trackpad.state
                     runMouseActionOnIo(
                         btAction = { BluetoothHidController.sendMouseWheel(4) },
@@ -1631,8 +1634,8 @@ internal fun BridgeActivity.showVirtualMouseSheet(
                             sendInput { gesture(a.first, a.second, b.first, b.second, 240L) }
                         }
                     )
-                },
-                mouseActionButton("Scroll Down ▼") {
+                }.apply { contentDescription = "Scroll Up on TV" },
+                mouseActionButton("Down ▼") {
                     val st = trackpad.state
                     runMouseActionOnIo(
                         btAction = { BluetoothHidController.sendMouseWheel(-4) },
@@ -1642,16 +1645,25 @@ internal fun BridgeActivity.showVirtualMouseSheet(
                             sendInput { gesture(a.first, a.second, b.first, b.second, 240L) }
                         }
                     )
-                },
-                mouseActionButton("Browser Tab") {
+                }.apply { contentDescription = "Scroll Down on TV" },
+                mouseActionButton("Hold") {
+                    val st = trackpad.state
+                    fireHapticTick()
+                    runMouseActionOnIo(
+                        btAction = { BluetoothHidController.sendMouseClick(1, 650L) },
+                        uhidAction = { it.clickLeft(650L) },
+                        fallbackAction = { sendInput { gesture(st.x, st.y, st.x, st.y, 650L) } }
+                    )
+                }.apply { contentDescription = "Long Press on TV" },
+                mouseActionButton("Tab") {
                     sendKey(61) // KEYCODE_TAB
-                }
+                }.apply { contentDescription = "Browser Tab on TV" }
             ),
             compactCols = 2,
-            wideCols = 3,
+            wideCols = 4,
             gapDp = 6,
             rowGapDp = 6,
-            compactThresholdDp = 390
+            compactThresholdDp = 340
         )
         body.addView(scrollHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(4)

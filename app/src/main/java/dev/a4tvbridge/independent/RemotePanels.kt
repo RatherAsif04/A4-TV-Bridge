@@ -617,30 +617,67 @@ internal fun BridgeActivity.remote() {
             override fun afterTextChanged(s: android.text.Editable?) = Unit
         })
     }
-    val sendBtn = button("Send", emphasis = true) {
+    fun submitTvText(confirmWithEnter: Boolean) {
         val cleaned = textField.text.toString().trim()
         if (cleaned.isNotEmpty()) {
             val sentViaBt = BluetoothHidController.trySendAsciiText(this, cleaned)
             if (!sentViaBt) {
                 sendInput { sendText(cleaned) }
             }
+            if (confirmWithEnter) {
+                sendRemoteKey(66) // KEYCODE_ENTER
+            }
             remoteDraftText = ""
             textField.setText("")
             report(
-                if (sentViaBt) "Text sent to TV (BT Fast)." else "Text sent to TV.",
+                when {
+                    sentViaBt && confirmWithEnter -> "Text & Enter sent to TV (BT Fast)."
+                    sentViaBt -> "Text sent to TV (BT Fast)."
+                    confirmWithEnter -> "Text & Enter sent to TV."
+                    else -> "Text sent to TV."
+                },
                 NoticeTone.SUCCESS
             )
+        } else if (confirmWithEnter) {
+            sendRemoteKey(66) // KEYCODE_ENTER
+            report("Sent OK / Enter to TV.", NoticeTone.SUCCESS)
         }
+    }
+    textField.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+    textField.setOnEditorActionListener { _, actionId, event ->
+        val isEnter = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
+            actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+            actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
+            (event?.action == android.view.KeyEvent.ACTION_DOWN && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER)
+        if (isEnter) {
+            submitTvText(confirmWithEnter = true)
+            true
+        } else {
+            false
+        }
+    }
+    val sendBtn = button("Send", emphasis = true) {
+        submitTvText(confirmWithEnter = false)
     }.apply {
         minHeight = px(48)
         minimumHeight = px(48)
-        setPadding(px(18), px(8), px(18), px(8))
+        setPadding(px(14), px(8), px(14), px(8))
+    }
+    val enterOkBtn = button("OK ↵", "Send OK / Enter to TV") {
+        submitTvText(confirmWithEnter = true)
+    }.apply {
+        minHeight = px(48)
+        minimumHeight = px(48)
+        setPadding(px(12), px(8), px(12), px(8))
+        background = interactiveBackground(card(surfaceElevated, 12, outlined = true), radius = 12)
+        setTextColor(accent)
     }
     inputRow.addView(textField.apply {
         minHeight = px(48)
         minimumHeight = px(48)
     }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-    inputRow.addView(sendBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(8) })
+    inputRow.addView(sendBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(6) })
+    inputRow.addView(enterOkBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(6) })
     textCard.addView(inputRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
     // Adaptive quick strip: Paste Clip | Pull TV | Voice | Snippets | Scan TV | HDMI
