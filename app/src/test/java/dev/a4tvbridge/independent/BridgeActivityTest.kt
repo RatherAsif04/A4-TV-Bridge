@@ -1653,6 +1653,48 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun homeThemesRendersLauncherHomeScreenPreviewsAndLiveTvView() {
+        assertEquals(ReleaseApp.PROJECTIVY, launcherVisualPreviewFor("com.spocky.projengmenu")?.app)
+        assertEquals(ReleaseApp.AURA_TV, launcherVisualPreviewFor("com.aura.tv")?.app)
+        assertEquals(ReleaseApp.AURA_TV, launcherVisualPreviewFor("com.cookedzera.auratv")?.app)
+        assertEquals(ReleaseApp.FLAUNCHER, launcherVisualPreviewFor("me.efesser.flauncher")?.app)
+        assertEquals(null, launcherVisualPreviewFor("com.example.unknown"))
+        assertTrue(featuredLauncherPreviews.all { it.screenshotRes != 0 })
+
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val fakeTv = TvConnection.createForTest { TerminalResult(0, "") }
+            try {
+                app.replaceConnection(fakeTv)
+                app.show(Panel.HOME)
+                val homeViews = flatten(app.window.decorView).toList()
+                val homeTexts = homeViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
+
+                assertTrue("Live TV View" in homeTexts)
+                assertTrue("FLauncher" in homeTexts)
+                assertTrue(homeViews.any { it.contentDescription == "Preview live TV home screen" })
+                assertTrue(homeViews.any { it.contentDescription == "Preview Projectivy Launcher home screen" })
+                assertTrue(homeViews.any { it.contentDescription == "Preview Aura TV home screen" })
+                assertTrue(homeViews.any { it.contentDescription == "Preview FLauncher home screen" })
+
+                val auraPreviewBanner = homeViews.first { it.contentDescription == "Preview Aura TV home screen" }
+                auraPreviewBanner.performClick()
+                val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                assertNotNull("Expected launcher visual preview sheet dialog to open", dialog)
+                assertTrue(dialog!!.isShowing)
+                val dialogTexts = flatten(dialog.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+                assertTrue("Aura TV" in dialogTexts)
+                assertTrue("Frosted Glass" in dialogTexts)
+                assertTrue("Check Live TV Screen Now" in dialogTexts)
+                dialog.dismiss()
+            } finally {
+                app.replaceConnection(null)
+                fakeTv.close()
+            }
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

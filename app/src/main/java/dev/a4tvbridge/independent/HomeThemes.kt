@@ -169,101 +169,131 @@ internal fun BridgeActivity.homeScreenPage() {
 
     // 1. DEFAULT HOME LAUNCHER Card
     val launchersCard = outlinedCard(field, radius = 20, stroke = 1)
-    launchersCard.addView(text("DEFAULT HOME LAUNCHER", 11, dim, bold = true).apply {
-        letterSpacing = 0.08f
-        setPadding(0, 0, 0, px(10))
+    val launcherHeader = row().apply {
+        addView(text("DEFAULT HOME LAUNCHER", 11, dim, bold = true).apply {
+            letterSpacing = 0.08f
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        val livePreviewBtn = text("Live TV View", 11, accent, bold = true).apply {
+            background = interactiveBackground(card(tint, 12, outlined = false).apply {
+                setStroke(px(1), if (dark) accent else edge)
+            }, radius = 12)
+            gravity = Gravity.CENTER
+            minHeight = px(36)
+            setPadding(px(11), px(6), px(11), px(6))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Preview live TV home screen"
+            setOnClickListener { showLiveTvHomePreviewSheet() }
+        }
+        addView(livePreviewBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+    }
+    launchersCard.addView(launcherHeader, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+        bottomMargin = px(10)
     })
     val launcherList = column()
     launcherList.addView(text("Reading installed home apps…", 13, muted))
     launchersCard.addView(launcherList)
     content.addView(launchersCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
-    // 1b. RECOMMENDED TV LAUNCHERS & THEMES (Projectivy Launcher & Aura TV latest official GitHub releases)
-    var projectivyInstalled = false
-    val projectivySubtitle = text("Latest official GitHub release · ${ReleaseApp.PROJECTIVY.repository}", 11, muted).apply {
-        setPadding(0, px(2), 0, 0)
-        isSingleLine = true
-        ellipsize = android.text.TextUtils.TruncateAt.END
-    }
-    val projectivyBtn = button("Install", description = "Install Projectivy Launcher") {
-        val verb = if (projectivyInstalled) "Update" else "Install"
-        installOfficialRelease(ReleaseApp.PROJECTIVY, actionVerb = verb) {
-            report(
-                if (projectivyInstalled) "Projectivy Launcher updated to the latest release."
-                else "Projectivy Launcher installed. Tap Set under Default Home Launcher to activate it."
-            )
-            refresh()
-        }
-    }.apply {
-        background = interactiveBackground(card(tint, 24, false), radius = 24)
-        setTextColor(accent)
-        textSize = 14f
-        minimumHeight = px(48)
-        minHeight = px(48)
-    }
+    // 1b. RECOMMENDED TV LAUNCHERS & THEMES with 16:9 Home Screen Previews
+    data class RecommendedLauncherUi(
+        val preview: LauncherVisualPreview,
+        val subtitleView: android.widget.TextView,
+        val actionBtn: android.widget.TextView,
+        var installed: Boolean = false,
+        var active: Boolean = false,
+        var matchedEntry: HomeLauncherOption? = null
+    )
 
-    var auraInstalled = false
-    val auraSubtitle = text("Frosted-glass ad-free TV theme · ${ReleaseApp.AURA_TV.repository}", 11, muted).apply {
-        setPadding(0, px(2), 0, 0)
-        isSingleLine = true
-        ellipsize = android.text.TextUtils.TruncateAt.END
-    }
-    val auraBtn = button("Install", description = "Install Aura TV") {
-        val verb = if (auraInstalled) "Update" else "Install"
-        installOfficialRelease(ReleaseApp.AURA_TV, actionVerb = verb) {
-            report(
-                if (auraInstalled) "Aura TV updated to the latest release."
-                else "Aura TV installed. Tap Set under Default Home Launcher to activate it."
-            )
-            refresh()
-        }
-    }.apply {
-        background = interactiveBackground(card(tint, 24, false), radius = 24)
-        setTextColor(accent)
-        textSize = 14f
-        minimumHeight = px(48)
-        minHeight = px(48)
-    }
+    var latestHomeEntries: List<HomeLauncherOption> = emptyList()
+    var switchLauncherAction: ((HomeLauncherOption, Boolean) -> Unit)? = null
 
+    val recommendedUiList = mutableListOf<RecommendedLauncherUi>()
     val recommendedCard = outlinedCard(field, radius = 20, stroke = 1).apply {
-        addView(text("RECOMMENDED TV LAUNCHERS & THEMES", 11, dim, bold = true).apply {
-            letterSpacing = 0.08f
-            setPadding(0, 0, 0, px(10))
-        })
-        val projectivyRow = row().apply {
-            addView(appBadge(ReleaseApp.PROJECTIVY.packageName), LinearLayout.LayoutParams(px(36), px(36)))
-            val copy = column().apply {
-                addView(text(ReleaseApp.PROJECTIVY.title, 15, bold = true))
-                addView(projectivySubtitle)
-            }
-            addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
-                marginStart = px(12)
-                marginEnd = px(10)
+        val headerRow = row().apply {
+            addView(text("RECOMMENDED TV LAUNCHERS & THEMES", 11, dim, bold = true).apply {
+                letterSpacing = 0.08f
+            }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+            addView(text("Tap screen to preview", 10, muted).apply {
+                setPadding(px(8), 0, 0, 0)
             })
-            projectivyBtn.minWidth = px(88)
-            addView(projectivyBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
         }
-        addView(projectivyRow)
-
-        addView(rule(), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(1)).apply {
-            topMargin = px(12)
+        addView(headerRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(12)
         })
 
-        val auraRow = row().apply {
-            addView(appBadge(ReleaseApp.AURA_TV.packageName), LinearLayout.LayoutParams(px(36), px(36)))
-            val copy = column().apply {
-                addView(text(ReleaseApp.AURA_TV.title, 15, bold = true))
-                addView(auraSubtitle)
+        featuredLauncherPreviews.forEachIndexed { idx, preview ->
+            val defaultSub = "${preview.styleBadge} · ${preview.app.repository}"
+            val subtitleView = text(defaultSub, 11, muted).apply {
+                setPadding(0, px(2), 0, 0)
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
             }
-            addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
-                marginStart = px(12)
-                marginEnd = px(10)
-            })
-            auraBtn.minWidth = px(88)
-            addView(auraBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+            lateinit var holder: RecommendedLauncherUi
+            fun runInstallOrUpdate() {
+                val wasInstalled = holder.installed
+                val verb = if (wasInstalled) "Update" else "Install"
+                installOfficialRelease(preview.app, actionVerb = verb) {
+                    report(
+                        if (wasInstalled) "${preview.app.title} updated to the latest release."
+                        else "${preview.app.title} installed. Tap Set under Default Home Launcher to activate it."
+                    )
+                    refresh()
+                }
+            }
+            fun openPreview() {
+                val entry = holder.matchedEntry
+                showLauncherVisualPreviewSheet(
+                    preview = preview,
+                    isInstalled = holder.installed,
+                    isActive = holder.active,
+                    onInstallOrUpdate = { runInstallOrUpdate() },
+                    onSetDefault = if (entry != null) {
+                        { switchLauncherAction?.invoke(entry, holder.active) }
+                    } else null
+                )
+            }
+            val actionBtn = button("Install", description = "Install ${preview.app.title}") {
+                runInstallOrUpdate()
+            }.apply {
+                background = interactiveBackground(card(tint, 24, false), radius = 24)
+                setTextColor(accent)
+                textSize = 14f
+                minimumHeight = px(48)
+                minHeight = px(48)
+                minWidth = px(88)
+            }
+            holder = RecommendedLauncherUi(preview, subtitleView, actionBtn)
+            recommendedUiList += holder
+
+            addView(
+                launcherPreviewBanner(preview, showTapHint = true) { openPreview() },
+                LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                    bottomMargin = px(10)
+                }
+            )
+
+            val infoRow = row().apply {
+                addView(appBadge(preview.app.packageName), LinearLayout.LayoutParams(px(36), px(36)))
+                val copy = column().apply {
+                    addView(text(preview.app.title, 15, bold = true))
+                    addView(subtitleView)
+                }
+                addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+                    marginStart = px(12)
+                    marginEnd = px(10)
+                })
+                addView(actionBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+            }
+            addView(infoRow)
+
+            if (idx < featuredLauncherPreviews.lastIndex) {
+                addView(rule(), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(1)).apply {
+                    topMargin = px(14)
+                    bottomMargin = px(14)
+                })
+            }
         }
-        addView(auraRow)
     }
     content.addView(recommendedCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(16) })
 
@@ -400,38 +430,107 @@ internal fun BridgeActivity.homeScreenPage() {
     val disabledKey = "disabled-home-launchers-$tvSerial"
     val rememberedDisabled = preferences.getStringSet(disabledKey, emptySet()).orEmpty()
 
+    fun triggerLauncherSwitch(entry: HomeLauncherOption, isDefault: Boolean) {
+        val component = entry.component
+        val pkg = entry.packageName
+        if (isDefault) {
+            report("${displayName(pkg)} is already the active TV launcher.")
+            return
+        }
+        fun recordSwitchResult(result: HomeSwitchResult) {
+            val serial = connection?.serial
+            if (serial != null) {
+                val key = "disabled-home-launchers-$serial"
+                val updated = preferences.getStringSet(key, emptySet()).orEmpty()
+                    .filterNot { it.substringBefore('/') == pkg }
+                    .toMutableSet()
+                for (disPkg in result.disabledPackages) {
+                    val match = latestHomeEntries.firstOrNull { it.packageName == disPkg }?.component ?: "$disPkg/.MainActivity"
+                    updated.add(match)
+                }
+                preferences.edit()
+                    .putString("preferred-home-$serial", result.activeAfter ?: component)
+                    .putStringSet(key, updated)
+                    .apply()
+            }
+        }
+        val title = if (entry.enabled) "Set ${displayName(pkg)} as default Home?" else "Restore ${displayName(pkg)} as default Home?"
+        val prompt = if (entry.enabled) {
+            "Sets ${displayName(pkg)} as the TV’s Home screen."
+        } else {
+            "Re-enables ${displayName(pkg)} for user 0 and sets it as the TV’s Home screen."
+        }
+        confirm(title, prompt) {
+            tvTask({ setHomeActivityDetailed(component, disableCompetingStock = false) }) { result ->
+                when (result.status) {
+                    HomeSwitchStatus.APPLIED -> {
+                        recordSwitchResult(result)
+                        report("Default Home switched to ${displayName(pkg)}.", NoticeTone.SUCCESS)
+                        refresh()
+                    }
+                    HomeSwitchStatus.NEEDS_STOCK_DISABLE -> {
+                        val blockerNames = result.blockingPackages.joinToString(" & ") { displayName(it) }
+                        confirm(
+                            "TV locked stock launcher",
+                            "Android TV kept $blockerNames as the default Home.\n\nDisable $blockerNames for user 0 so ${displayName(pkg)} becomes your active Home screen? You can restore $blockerNames anytime in 1 tap from this list."
+                        ) {
+                            tvTask({ setHomeActivityDetailed(component, disableCompetingStock = true) }) { overrideResult ->
+                                recordSwitchResult(overrideResult)
+                                if (overrideResult.status == HomeSwitchStatus.APPLIED) {
+                                    report("Default Home switched to ${displayName(pkg)}.", NoticeTone.SUCCESS)
+                                    refresh()
+                                } else {
+                                    report("Opened TV Settings — select ${displayName(pkg)} as your default Home app.")
+                                    refresh()
+                                }
+                            }
+                        }
+                    }
+                    HomeSwitchStatus.OPENED_HOME_SETTINGS -> {
+                        recordSwitchResult(result)
+                        report("Opened TV Settings to confirm ${displayName(pkg)} as default Home.")
+                    }
+                }
+            }
+        }
+    }
+    switchLauncherAction = ::triggerLauncherSwitch
+
     tvTask({ homeLauncherEntries(rememberedDisabled) to activeHomeActivity() }) { (options, active) ->
         if (content !== owner) return@tvTask
-        projectivyInstalled = options.any { it.packageName.equals(ReleaseApp.PROJECTIVY.packageName, ignoreCase = true) }
-        projectivyBtn.text = if (projectivyInstalled) "Installed" else "Install"
-        projectivyBtn.contentDescription = "${projectivyBtn.text} Projectivy Launcher"
-        if (projectivyInstalled) {
-            projectivyBtn.setTextColor(successInk)
-            projectivyBtn.background = card(greenBg, 24, outlined = false).apply { setStroke(px(1), greenStroke) }
-            projectivySubtitle.text = "Installed · ${ReleaseApp.PROJECTIVY.repository}"
-            projectivySubtitle.setTextColor(successInk)
-        } else {
-            projectivyBtn.setTextColor(accent)
-            projectivyBtn.background = interactiveBackground(card(tint, 24, false), radius = 24)
-            projectivySubtitle.text = "Latest official GitHub release · ${ReleaseApp.PROJECTIVY.repository}"
-            projectivySubtitle.setTextColor(muted)
+        latestHomeEntries = options
+        val homePkgSet = options.mapTo(HashSet()) { it.packageName.lowercase() }
+
+        for (ui in recommendedUiList) {
+            val matchedPkg = resolveInstalledReleasePackage(this@homeScreenPage, ui.preview.app, homePkgSet)
+            val matchedEntry = if (matchedPkg != null) {
+                options.firstOrNull { it.packageName.equals(matchedPkg, ignoreCase = true) }
+            } else null
+            val isInstalled = matchedPkg != null
+            val isActive = matchedEntry != null && matchedEntry.enabled && active != null &&
+                (matchedEntry.component == active || matchedEntry.packageName == active.substringBefore('/'))
+            ui.installed = isInstalled
+            ui.active = isActive
+            ui.matchedEntry = matchedEntry
+            ui.actionBtn.text = if (isInstalled) "Installed" else "Install"
+            ui.actionBtn.contentDescription = "${ui.actionBtn.text} ${ui.preview.app.title}"
+            if (isInstalled) {
+                ui.actionBtn.setTextColor(successInk)
+                ui.actionBtn.background = card(greenBg, 24, outlined = false).apply { setStroke(px(1), greenStroke) }
+                ui.subtitleView.text = if (isActive) {
+                    "Active Home · ${ui.preview.app.repository}"
+                } else {
+                    "Installed · ${ui.preview.app.repository}"
+                }
+                ui.subtitleView.setTextColor(successInk)
+            } else {
+                ui.actionBtn.setTextColor(accent)
+                ui.actionBtn.background = interactiveBackground(card(tint, 24, false), radius = 24)
+                ui.subtitleView.text = "${ui.preview.styleBadge} · ${ui.preview.app.repository}"
+                ui.subtitleView.setTextColor(muted)
+            }
         }
 
-        val homePkgSet = options.mapTo(HashSet()) { it.packageName.lowercase() }
-        auraInstalled = resolveInstalledReleasePackage(this@homeScreenPage, ReleaseApp.AURA_TV, homePkgSet) != null
-        auraBtn.text = if (auraInstalled) "Installed" else "Install"
-        auraBtn.contentDescription = "${auraBtn.text} Aura TV"
-        if (auraInstalled) {
-            auraBtn.setTextColor(successInk)
-            auraBtn.background = card(greenBg, 24, outlined = false).apply { setStroke(px(1), greenStroke) }
-            auraSubtitle.text = "Installed · ${ReleaseApp.AURA_TV.repository}"
-            auraSubtitle.setTextColor(successInk)
-        } else {
-            auraBtn.setTextColor(accent)
-            auraBtn.background = interactiveBackground(card(tint, 24, false), radius = 24)
-            auraSubtitle.text = "Frosted-glass ad-free TV theme · ${ReleaseApp.AURA_TV.repository}"
-            auraSubtitle.setTextColor(muted)
-        }
         launcherList.removeAllViews()
         if (options.isEmpty()) {
             launcherList.addView(text("No HOME activities were reported by this TV.", 13, muted))
@@ -441,6 +540,7 @@ internal fun BridgeActivity.homeScreenPage() {
             val component = entry.component
             val pkg = entry.packageName
             val isDefault = entry.enabled && active != null && (component == active || pkg == active.substringBefore('/'))
+            val preview = launcherVisualPreviewFor(pkg)
             val rowBg = if (isDefault) {
                 card(tint, 14, outlined = false).apply { setStroke(px(1), accent) }
             } else {
@@ -464,7 +564,35 @@ internal fun BridgeActivity.homeScreenPage() {
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                 }
-                addView(textCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(10) })
+                addView(textCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+                if (preview != null) {
+                    val previewPill = text("Preview", 11, accent, bold = true).apply {
+                        background = interactiveBackground(card(tint, 10, outlined = false), radius = 10)
+                        gravity = Gravity.CENTER
+                        minHeight = px(34)
+                        setPadding(px(10), px(6), px(10), px(6))
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = "Preview ${displayName(pkg)} home screen"
+                        setOnClickListener {
+                            showLauncherVisualPreviewSheet(
+                                preview = preview,
+                                isInstalled = true,
+                                isActive = isDefault,
+                                onInstallOrUpdate = {
+                                    installOfficialRelease(preview.app, actionVerb = "Update") {
+                                        report("${preview.app.title} updated to the latest release.")
+                                        refresh()
+                                    }
+                                },
+                                onSetDefault = { triggerLauncherSwitch(entry, isDefault) }
+                            )
+                        }
+                    }
+                    addView(previewPill, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+                        marginEnd = px(6)
+                    })
+                }
                 val pillLabel = when {
                     isDefault -> "Active"
                     !entry.enabled -> "Restore"
@@ -484,67 +612,8 @@ internal fun BridgeActivity.homeScreenPage() {
                         else -> "Set as default home launcher"
                     }
                 }"
-                fun recordSwitchResult(result: HomeSwitchResult) {
-                    val serial = connection?.serial
-                    if (serial != null) {
-                        val key = "disabled-home-launchers-$serial"
-                        val updated = preferences.getStringSet(key, emptySet()).orEmpty()
-                            .filterNot { it.substringBefore('/') == pkg }
-                            .toMutableSet()
-                        for (disPkg in result.disabledPackages) {
-                            val match = options.firstOrNull { it.packageName == disPkg }?.component ?: "$disPkg/.MainActivity"
-                            updated.add(match)
-                        }
-                        preferences.edit()
-                            .putString("preferred-home-$serial", result.activeAfter ?: component)
-                            .putStringSet(key, updated)
-                            .apply()
-                    }
-                }
                 setOnClickListener {
-                    if (isDefault) {
-                        report("${displayName(pkg)} is already the active TV launcher.")
-                    } else {
-                        val title = if (entry.enabled) "Set ${displayName(pkg)} as default Home?" else "Restore ${displayName(pkg)} as default Home?"
-                        val prompt = if (entry.enabled) {
-                            "Sets ${displayName(pkg)} as the TV’s Home screen."
-                        } else {
-                            "Re-enables ${displayName(pkg)} for user 0 and sets it as the TV’s Home screen."
-                        }
-                        confirm(title, prompt) {
-                            tvTask({ setHomeActivityDetailed(component, disableCompetingStock = false) }) { result ->
-                                when (result.status) {
-                                    HomeSwitchStatus.APPLIED -> {
-                                        recordSwitchResult(result)
-                                        report("Default Home switched to ${displayName(pkg)}.", NoticeTone.SUCCESS)
-                                        refresh()
-                                    }
-                                    HomeSwitchStatus.NEEDS_STOCK_DISABLE -> {
-                                        val blockerNames = result.blockingPackages.joinToString(" & ") { displayName(it) }
-                                        confirm(
-                                            "TV locked stock launcher",
-                                            "Android TV kept $blockerNames as the default Home.\n\nDisable $blockerNames for user 0 so ${displayName(pkg)} becomes your active Home screen? You can restore $blockerNames anytime in 1 tap from this list."
-                                        ) {
-                                            tvTask({ setHomeActivityDetailed(component, disableCompetingStock = true) }) { overrideResult ->
-                                                recordSwitchResult(overrideResult)
-                                                if (overrideResult.status == HomeSwitchStatus.APPLIED) {
-                                                    report("Default Home switched to ${displayName(pkg)}.", NoticeTone.SUCCESS)
-                                                    refresh()
-                                                } else {
-                                                    report("Opened TV Settings — select ${displayName(pkg)} as your default Home app.")
-                                                    refresh()
-                                                }
-                                            }
-                                        }
-                                    }
-                                    HomeSwitchStatus.OPENED_HOME_SETTINGS -> {
-                                        recordSwitchResult(result)
-                                        report("Opened TV Settings to confirm ${displayName(pkg)} as default Home.")
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    triggerLauncherSwitch(entry, isDefault)
                 }
             }
             launcherList.addView(itemRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
