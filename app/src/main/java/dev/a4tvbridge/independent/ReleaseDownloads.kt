@@ -17,6 +17,7 @@ internal enum class ReleaseApp(
     JELLYFIN("Jellyfin for Android TV", "jellyfin/jellyfin-androidtv", "org.jellyfin.androidtv", "Open-source self-hosted media player"),
     AERIAL("Aerial Views", "theothernt/AerialViews", "com.neilturner.aerialviews", "4K HDR Apple TV & nature screensaver"),
     PROJECTIVY("Projectivy Launcher", "spocky/miproja1", "com.spocky.projengmenu", "Clean, customizable ad-free TV launcher"),
+    AURA_TV("Aura TV", "cookedzera/aura-tv", "com.aura.tv", "Lightweight ad-free frosted-glass TV launcher & theme"),
     MOONLIGHT("Moonlight", "moonlight-stream/moonlight-android", "com.limelight", "Open-source PC game streaming for TV (Sunshine / GameStream)"),
     NOVA_PLAYER("Nova Video Player", "nova-video-player/aos-AVP", "org.courville.nova", "Open-source local, SMB & NAS 4K video player"),
     VLC("VLC Player", "videolan/vlc-android", "org.videolan.vlc", "Open-source all-format 4K video, audio, SMB & UPnP player"),
@@ -60,6 +61,19 @@ internal fun pickOfficialReleaseAsset(
             ?: candidates.firstOrNull { it.name.endsWith("-release.apk", true) }
             ?: projectivyApks.firstOrNull()
             ?: stableApks.singleOrNull()
+    }
+    ReleaseApp.AURA_TV -> {
+        val stable = files.filter { asset ->
+            val lower = asset.name.lowercase()
+            lower.endsWith(".apk") && !lower.contains("debug") && !lower.contains("unsigned") && !lower.contains("test")
+        }
+        stable.firstOrNull { it.name.equals("Aura.apk", ignoreCase = true) }
+            ?: (abis + "universal").firstNotNullOfOrNull { abi ->
+                stable.firstOrNull { it.name.contains(abi, true) }
+            }
+            ?: stable.firstOrNull { it.name.startsWith("Aura", true) }
+            ?: stable.firstOrNull { it.name.contains("release", true) }
+            ?: stable.firstOrNull()
     }
     ReleaseApp.MOONLIGHT -> {
         val stable = files.filter { asset ->
@@ -369,7 +383,8 @@ internal fun downloadOfficialRelease(context: Context, app: ReleaseApp, abis: Li
         check(bytes == limit && (publishedDigest.isBlank() || "sha256:$digest".equals(publishedDigest, ignoreCase = true))) {
             "The release checksum did not match."
         }
-        check(context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName == app.packageName) { "The APK has an unexpected package ID." }
+        val archivePkg = context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName
+        check(verifyReleaseArchivePackage(context, app, archivePkg)) { "The APK has an unexpected package ID." }
         return file
     } catch (error: Exception) {
         file.delete()
@@ -447,4 +462,59 @@ internal fun fetchOfficialReleaseLatestVersion(context: Context, app: ReleaseApp
         cachedVer
     }
 }
+
+private val RELEASE_PACKAGE_REGEX = Regex("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+")
+
+internal fun verifyReleaseArchivePackage(
+    context: Context,
+    app: ReleaseApp,
+    archivePackageName: String?
+): Boolean {
+    if (archivePackageName.isNullOrBlank()) return false
+    if (app != ReleaseApp.AURA_TV) {
+        return archivePackageName == app.packageName
+    }
+    val lower = archivePackageName.lowercase()
+    val valid = archivePackageName.matches(RELEASE_PACKAGE_REGEX) &&
+        (lower == app.packageName.lowercase() || lower.contains("aura"))
+    if (valid) {
+        context.getSharedPreferences("bridge_releases", Context.MODE_PRIVATE)
+            .edit()
+            .putString("resolved_pkg_${app.name}", archivePackageName)
+            .apply()
+    }
+    return valid
+}
+
+internal fun resolveInstalledReleasePackage(
+    context: Context,
+    app: ReleaseApp,
+    installedLowerPkgs: Set<String>
+): String? {
+    val primary = app.packageName.lowercase()
+    if (primary in installedLowerPkgs) return primary
+    if (app == ReleaseApp.AURA_TV) {
+        val remembered = context.getSharedPreferences("bridge_releases", Context.MODE_PRIVATE)
+            .getString("resolved_pkg_${app.name}", null)
+            ?.lowercase()
+        if (!remembered.isNullOrBlank() && remembered in installedLowerPkgs) return remembered
+        val knownAura = listOf(
+            "com.aura.tv",
+            "com.aura.launcher",
+            "com.cookedzera.auratv",
+            "com.cookedzera.aura",
+            "dev.cookedzera.aura",
+            "tv.aura.launcher"
+        )
+        knownAura.firstOrNull { it in installedLowerPkgs }?.let { return it }
+        return installedLowerPkgs.firstOrNull { pkg ->
+            pkg.contains("cookedzera") ||
+                pkg.endsWith(".aura") ||
+                pkg.endsWith(".auratv") ||
+                pkg.startsWith("com.aura.")
+        }
+    }
+    return null
+}
+
 

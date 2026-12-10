@@ -973,6 +973,10 @@ internal val KNOWN_TV_APP_NAMES = mapOf(
 
 internal fun displayName(id: String): String {
     KNOWN_TV_APP_NAMES[id.lowercase()]?.let { return it }
+    val lower = id.lowercase()
+    if (lower == "com.aura.tv" || lower == "com.aura.launcher" || lower == "com.cookedzera.auratv" || lower == "com.cookedzera.aura") {
+        return "Aura TV"
+    }
     ReleaseApp.entries.firstOrNull { it.packageName.equals(id, ignoreCase = true) }?.let { return it.title }
     val segment = id.split('.').lastOrNull { it !in setOf("tv", "androidtv", "app", "leanback") }.orEmpty()
     val cleaned = segment.replace('_', ' ').replace('-', ' ').trim()
@@ -1307,18 +1311,23 @@ internal fun BridgeActivity.installPage() {
     )
 
     // Check which 1-Click apps are installed and query their versions
-    tvTask<Pair<Set<String>, Map<String, String>>>({
+    tvTask<Pair<Map<ReleaseApp, String>, Map<String, String>>>({
         val installedPkgs = installed().mapTo(HashSet()) { it.id.lowercase() }
-        val releasePkgs = ReleaseApp.entries.map { it.packageName }.filter { it.lowercase() in installedPkgs }
-        val versions = packageVersions(releasePkgs)
-        installedPkgs to versions
+        val resolvedMap = mutableMapOf<ReleaseApp, String>()
+        for (release in ReleaseApp.entries) {
+            resolveInstalledReleasePackage(this@installPage, release, installedPkgs)?.let {
+                resolvedMap[release] = it
+            }
+        }
+        val versions = packageVersions(resolvedMap.values.toList())
+        resolvedMap to versions
     }) { pair ->
         if (content !== owner) return@tvTask
-        val present: Set<String> = pair.first
+        val resolvedMap: Map<ReleaseApp, String> = pair.first
         val versions: Map<String, String> = pair.second
         for (release in ReleaseApp.entries) {
-            val pkg = release.packageName.lowercase()
-            if (pkg in present) {
+            val pkg = resolvedMap[release]
+            if (pkg != null) {
                 val installedVer: String? = versions[pkg]
                 applyAppStatus(release, AppInstallStatus.INSTALLED, installedVer = installedVer)
             } else {
@@ -1330,8 +1339,7 @@ internal fun BridgeActivity.installPage() {
         launchSheetTask {
             for (release in ReleaseApp.entries) {
                 if (content !== owner) break
-                val pkg = release.packageName.lowercase()
-                if (pkg !in present) continue
+                val pkg = resolvedMap[release] ?: continue
                 val installedVer: String? = versions[pkg]
                 val remoteVer: String? = withContext(Dispatchers.IO) {
                     runCatching { releaseVersionFetcher(release) }.getOrNull()
@@ -1339,7 +1347,7 @@ internal fun BridgeActivity.installPage() {
                 if (content !== owner) break
                 if (remoteVer != null && installedVer != null && isNewerVersion(remoteVer, installedVer)) {
                     applyAppStatus(release, AppInstallStatus.UPDATE_AVAILABLE, installedVer = installedVer, remoteVer = remoteVer)
-                } else if (pkg in present) {
+                } else {
                     applyAppStatus(release, AppInstallStatus.INSTALLED, installedVer = installedVer)
                 }
             }

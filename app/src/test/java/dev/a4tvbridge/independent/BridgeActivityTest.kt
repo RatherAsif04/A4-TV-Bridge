@@ -341,6 +341,7 @@ class BridgeActivityTest {
                 when (release) {
                     ReleaseApp.SMART_TUBE -> "24.50"
                     ReleaseApp.PROJECTIVY -> "4.55"
+                    ReleaseApp.AURA_TV -> "1.0.0"
                     ReleaseApp.JELLYFIN -> "0.17.6"
                     ReleaseApp.AERIAL -> "1.7.0"
                     ReleaseApp.MOONLIGHT -> "12.1"
@@ -1607,6 +1608,48 @@ class BridgeActivityTest {
             assertFalse("com.google.android.tvlauncher" in disabledPkgs)
         } finally {
             fakeTv.close()
+        }
+    }
+
+    @Test fun auraTvAppearsInOneClickInstallAndHomeThemes() {
+        assertEquals("cookedzera/aura-tv", ReleaseApp.AURA_TV.repository)
+        val auraAssets = listOf(
+            OfficialReleaseAsset("Aura-test.apk", "https://github.com/cookedzera/aura-tv/releases/download/v1.0/Aura-test.apk", 2_000_000L),
+            OfficialReleaseAsset("Aura-debug.apk", "https://github.com/cookedzera/aura-tv/releases/download/v1.0/Aura-debug.apk", 2_000_000L),
+            OfficialReleaseAsset("Aura.apk", "https://github.com/cookedzera/aura-tv/releases/download/v1.0/Aura.apk", 2_800_000L)
+        )
+        assertEquals("Aura.apk", pickOfficialReleaseAsset(ReleaseApp.AURA_TV, auraAssets, listOf("arm64-v8a"))?.name)
+
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            assertTrue(verifyReleaseArchivePackage(app, ReleaseApp.AURA_TV, "com.cookedzera.auratv"))
+            assertFalse(verifyReleaseArchivePackage(app, ReleaseApp.AURA_TV, "com.evil.unrelated"))
+            assertEquals(
+                "com.cookedzera.auratv",
+                resolveInstalledReleasePackage(app, ReleaseApp.AURA_TV, setOf("com.cookedzera.auratv"))
+            )
+
+            // 1. Verify Aura TV appears in 1-Click Verified TV Apps
+            app.installPage()
+            val installTexts = flatten(app.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+            assertTrue("Aura TV" in installTexts)
+            assertTrue("cookedzera/aura-tv" in installTexts)
+
+            // 2. Verify Aura TV appears in Home & Themes alongside Projectivy Launcher
+            val fakeTv = TvConnection.createForTest { TerminalResult(0, "") }
+            try {
+                app.replaceConnection(fakeTv)
+                app.show(Panel.HOME)
+                val homeViews = flatten(app.window.decorView).toList()
+                val homeTexts = homeViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
+                assertTrue("Aura TV" in homeTexts)
+                assertTrue("Projectivy Launcher" in homeTexts)
+                assertTrue(homeViews.any { it.contentDescription == "Install Aura TV" })
+            } finally {
+                app.replaceConnection(null)
+                fakeTv.close()
+            }
         }
     }
 

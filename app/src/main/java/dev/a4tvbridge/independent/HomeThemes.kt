@@ -178,7 +178,7 @@ internal fun BridgeActivity.homeScreenPage() {
     launchersCard.addView(launcherList)
     content.addView(launchersCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
-    // 1b. RECOMMENDED TV LAUNCHER (Projectivy Launcher latest official GitHub release)
+    // 1b. RECOMMENDED TV LAUNCHERS & THEMES (Projectivy Launcher & Aura TV latest official GitHub releases)
     var projectivyInstalled = false
     val projectivySubtitle = text("Latest official GitHub release · ${ReleaseApp.PROJECTIVY.repository}", 11, muted).apply {
         setPadding(0, px(2), 0, 0)
@@ -201,8 +201,32 @@ internal fun BridgeActivity.homeScreenPage() {
         minimumHeight = px(48)
         minHeight = px(48)
     }
-    val projectivyCard = outlinedCard(field, radius = 20, stroke = 1).apply {
-        addView(text("RECOMMENDED TV LAUNCHER", 11, dim, bold = true).apply {
+
+    var auraInstalled = false
+    val auraSubtitle = text("Frosted-glass ad-free TV theme · ${ReleaseApp.AURA_TV.repository}", 11, muted).apply {
+        setPadding(0, px(2), 0, 0)
+        isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
+    val auraBtn = button("Install", description = "Install Aura TV") {
+        val verb = if (auraInstalled) "Update" else "Install"
+        installOfficialRelease(ReleaseApp.AURA_TV, actionVerb = verb) {
+            report(
+                if (auraInstalled) "Aura TV updated to the latest release."
+                else "Aura TV installed. Tap Set under Default Home Launcher to activate it."
+            )
+            refresh()
+        }
+    }.apply {
+        background = interactiveBackground(card(tint, 24, false), radius = 24)
+        setTextColor(accent)
+        textSize = 14f
+        minimumHeight = px(48)
+        minHeight = px(48)
+    }
+
+    val recommendedCard = outlinedCard(field, radius = 20, stroke = 1).apply {
+        addView(text("RECOMMENDED TV LAUNCHERS & THEMES", 11, dim, bold = true).apply {
             letterSpacing = 0.08f
             setPadding(0, 0, 0, px(10))
         })
@@ -220,8 +244,28 @@ internal fun BridgeActivity.homeScreenPage() {
             addView(projectivyBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
         }
         addView(projectivyRow)
+
+        addView(rule(), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(1)).apply {
+            topMargin = px(12)
+            bottomMargin = px(12)
+        })
+
+        val auraRow = row().apply {
+            addView(appBadge(ReleaseApp.AURA_TV.packageName), LinearLayout.LayoutParams(px(36), px(36)))
+            val copy = column().apply {
+                addView(text(ReleaseApp.AURA_TV.title, 15, bold = true))
+                addView(auraSubtitle)
+            }
+            addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+                marginStart = px(12)
+                marginEnd = px(10)
+            })
+            auraBtn.minWidth = px(88)
+            addView(auraBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+        }
+        addView(auraRow)
     }
-    content.addView(projectivyCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(16) })
+    content.addView(recommendedCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(16) })
 
     // 2. CLEAN-ROOM 1080P THEME STUDIO (2x2 visual grid matching 06-home-themes-light.png)
     content.addView(sectionLabel("Clean-room 1080p theme studio"),
@@ -371,6 +415,22 @@ internal fun BridgeActivity.homeScreenPage() {
             projectivyBtn.background = interactiveBackground(card(tint, 24, false), radius = 24)
             projectivySubtitle.text = "Latest official GitHub release · ${ReleaseApp.PROJECTIVY.repository}"
             projectivySubtitle.setTextColor(muted)
+        }
+
+        val homePkgSet = options.mapTo(HashSet()) { it.packageName.lowercase() }
+        auraInstalled = resolveInstalledReleasePackage(this@homeScreenPage, ReleaseApp.AURA_TV, homePkgSet) != null
+        auraBtn.text = if (auraInstalled) "Installed" else "Install"
+        auraBtn.contentDescription = "${auraBtn.text} Aura TV"
+        if (auraInstalled) {
+            auraBtn.setTextColor(successInk)
+            auraBtn.background = card(greenBg, 24, outlined = false).apply { setStroke(px(1), greenStroke) }
+            auraSubtitle.text = "Installed · ${ReleaseApp.AURA_TV.repository}"
+            auraSubtitle.setTextColor(successInk)
+        } else {
+            auraBtn.setTextColor(accent)
+            auraBtn.background = interactiveBackground(card(tint, 24, false), radius = 24)
+            auraSubtitle.text = "Frosted-glass ad-free TV theme · ${ReleaseApp.AURA_TV.repository}"
+            auraSubtitle.setTextColor(muted)
         }
         launcherList.removeAllViews()
         if (options.isEmpty()) {

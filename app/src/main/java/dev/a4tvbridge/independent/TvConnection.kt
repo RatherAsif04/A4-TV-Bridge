@@ -2416,6 +2416,10 @@ private val STOCK_TV_LAUNCHER_PACKAGES = setOf(
 
 private val KNOWN_THIRD_PARTY_TV_LAUNCHERS = setOf(
     "com.spocky.projengmenu",
+    "com.aura.tv",
+    "com.aura.launcher",
+    "com.cookedzera.auratv",
+    "com.cookedzera.aura",
     "me.efesser.flauncher",
     "dxidev.toptvlauncher2",
     "ca.dstudio.atvlauncher.free",
