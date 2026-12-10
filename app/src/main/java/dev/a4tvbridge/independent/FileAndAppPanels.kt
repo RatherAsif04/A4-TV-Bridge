@@ -1360,6 +1360,10 @@ internal fun BridgeActivity.installOfficialRelease(
     actionVerb: String = "Install",
     onInstalled: () -> Unit
 ) {
+    if (release.isLauncherOrTheme()) {
+        showPreInstallLauncherBackupSheet(release, actionVerb, onInstalled)
+        return
+    }
     confirm(
         "$actionVerb ${release.title}?",
         "Download the latest verified release from ${release.repository} and send it to the TV."
@@ -1386,12 +1390,30 @@ internal fun BridgeActivity.installOfficialReleasesBatch(
         }
         return
     }
+    val hasLauncher = releases.any { it.isLauncherOrTheme() }
     val names = releases.joinToString("\n") { "• ${it.title} (${it.repository})" }
+    val backupNote = if (hasLauncher) {
+        "\n\nYour current TV launcher layout & settings will be backed up automatically before installing."
+    } else ""
     confirm(
         "Install ${releases.size} selected apps?",
-        "Download and install the latest verified GitHub releases onto the connected TV:\n\n$names"
+        "Download and install the latest verified GitHub releases onto the connected TV:\n\n$names$backupNote"
     ) {
+        val tvSerial = connection?.serial.orEmpty()
+        val remembered = preferences.getStringSet("disabled-home-launchers-$tvSerial", emptySet()).orEmpty()
+        val currentTvName = tvTitle()
         tvTask({
+            if (hasLauncher) {
+                runCatching {
+                    val (snapshot, png) = captureLauncherLayoutBackup(
+                        tvName = currentTvName,
+                        rememberedDisabled = remembered,
+                        triggerReason = "Before batch launcher install",
+                        capturePreviewPng = true
+                    )
+                    LauncherBackupStore.save(this@installOfficialReleasesBatch, snapshot, png)
+                }
+            }
             val abis = command("getprop ro.product.cpu.abilist").text
                 .split(',').map(String::trim).filter(String::isNotEmpty)
             val succeeded = mutableListOf<String>()

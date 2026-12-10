@@ -1695,6 +1695,124 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun launcherLayoutBackupBeforeThemeInstallAndRestoreWorks() {
+        assertTrue(ReleaseApp.AURA_TV.isLauncherOrTheme())
+        assertTrue(ReleaseApp.PROJECTIVY.isLauncherOrTheme())
+        assertTrue(ReleaseApp.FLAUNCHER.isLauncherOrTheme())
+        assertFalse(ReleaseApp.SMART_TUBE.isLauncherOrTheme())
+
+        val commands = mutableListOf<String>()
+        var currentActive = "com.spocky.projengmenu/.MainActivity"
+        val disabledPkgs = mutableSetOf("com.google.android.tvlauncher")
+        val fakeTv = TvConnection.createForTest { cmd ->
+            commands += cmd
+            when {
+                cmd.startsWith("pm enable --user 0 ") -> {
+                    disabledPkgs -= cmd.removePrefix("pm enable --user 0 ").substringBefore(' ')
+                    TerminalResult(0, "enabled")
+                }
+                cmd.startsWith("pm disable-user --user 0 ") -> {
+                    disabledPkgs += cmd.removePrefix("pm disable-user --user 0 ").substringBefore(' ')
+                    TerminalResult(0, "disabled")
+                }
+                cmd.contains("pm list packages") && cmd.contains("-d") -> {
+                    TerminalResult(0, disabledPkgs.joinToString("\n") { "package:$it" })
+                }
+                cmd.contains("query-activities") && cmd.contains("HOME") -> {
+                    val enabled = listOf(
+                        "com.spocky.projengmenu/.MainActivity",
+                        "com.google.android.tvlauncher/.MainActivity",
+                        "com.android.tv.settings/.FallbackHome"
+                    ).filter { it.substringBefore('/') !in disabledPkgs }
+                    TerminalResult(0, enabled.joinToString("\n"))
+                }
+                cmd.contains("query-activities") && cmd.contains("LEANBACK_LAUNCHER") -> {
+                    TerminalResult(0, "org.smarttube.stable/.MainActivity\norg.jellyfin.androidtv/.StartupActivity")
+                }
+                cmd.contains("resolve-activity") -> {
+                    TerminalResult(0, "priority=0\n$currentActive")
+                }
+                cmd.contains("set-home-activity") -> {
+                    val target = cmd.substringAfter("set-home-activity ").trim()
+                        .removePrefix("--user 0 ").substringBefore(' ').trim('\'')
+                    if (target.contains('/')) currentActive = target
+                    TerminalResult(0, "Success")
+                }
+                cmd.contains("settings get secure accessibility_enabled") -> TerminalResult(0, "1")
+                cmd.contains("settings get secure enabled_accessibility_services") -> {
+                    TerminalResult(0, "com.spocky.projengmenu/.MyAccessibilityService")
+                }
+                cmd.contains("settings get secure screensaver_enabled") -> TerminalResult(0, "1")
+                cmd.contains("settings get secure screensaver_components") -> {
+                    TerminalResult(0, "com.neilturner.aerialviews/.ui.screensaver.DreamActivity")
+                }
+                cmd.contains("settings get global") && cmd.contains("animation_scale") -> TerminalResult(0, "0.5")
+                cmd.contains("settings get global animator_duration_scale") -> TerminalResult(0, "0.5")
+                else -> TerminalResult(0, "")
+            }
+        }
+
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            try {
+                // 1. Capture and round-trip backup
+                val (captured, _) = fakeTv.captureLauncherLayoutBackup(
+                    tvName = "Living Room TV",
+                    triggerReason = "Before Install Aura TV",
+                    capturePreviewPng = false
+                )
+                assertEquals("com.spocky.projengmenu/.MainActivity", captured.activeHomeComponent)
+                assertTrue("com.google.android.tvlauncher/.MainActivity" in captured.disabledHomeLaunchers)
+                assertTrue("org.smarttube.stable" in captured.leanbackAppOrder)
+                assertTrue(captured.accessibilityEnabled)
+                assertEquals(listOf("com.spocky.projengmenu/.MyAccessibilityService"), captured.enabledAccessibilityServices)
+
+                val roundTripped = parseLauncherBackupJson(serializeLauncherBackupJson(captured))
+                assertEquals(captured, roundTripped)
+
+                // Save and list via LauncherBackupStore
+                LauncherBackupStore.save(app, captured, null)
+                val listed = LauncherBackupStore.listForTv(app, fakeTv.serial)
+                assertTrue(listed.any { it.id == captured.id })
+
+                // 2. Simulate switching away, then restore from backup
+                currentActive = "com.aura.tv/.MainActivity"
+                commands.clear()
+                val report = fakeTv.restoreLauncherLayoutBackup(roundTripped)
+                assertEquals("com.spocky.projengmenu/.MainActivity", report.restoredHomeComponent)
+                assertEquals(1, report.restoredAccessibilityCount)
+                assertTrue(commands.any { it.contains("enabled_accessibility_services") && it.contains("MyAccessibilityService") })
+                assertTrue(commands.any { it.contains("screensaver_components") && it.contains("aerialviews") })
+                assertFalse(commands.any { it.contains("pm disable-user --user 0 com.android.tv.settings") })
+
+                // 3. Verify Home & Themes renders backup card and Install Aura TV opens Pre-Install Safety Backup sheet
+                app.replaceConnection(fakeTv)
+                app.show(Panel.HOME)
+                val homeViews = flatten(app.window.decorView).toList()
+                val homeTexts = homeViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
+                assertTrue("LAUNCHER LAYOUT BACKUP & RESTORE" in homeTexts)
+                assertTrue(homeViews.any { it.contentDescription == "Back up current TV launcher layout and settings" })
+
+                val installAuraBtn = homeViews.first { it.contentDescription == "Install Aura TV" }
+                installAuraBtn.performClick()
+                val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                assertNotNull("Expected pre-install backup sheet before installing Aura TV", dialog)
+                assertTrue(dialog!!.isShowing)
+                val dialogTexts = flatten(dialog.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+                assertTrue("PRE-INSTALL SAFETY BACKUP" in dialogTexts)
+                assertTrue("Back Up Current Layout & Install" in dialogTexts)
+                assertTrue("Install Without Backup" in dialogTexts)
+                dialog.dismiss()
+
+                LauncherBackupStore.delete(app, captured.id)
+            } finally {
+                app.replaceConnection(null)
+                fakeTv.close()
+            }
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

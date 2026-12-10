@@ -195,6 +195,63 @@ internal fun BridgeActivity.homeScreenPage() {
     launchersCard.addView(launcherList)
     content.addView(launchersCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
 
+    // 1a. LAUNCHER LAYOUT BACKUP & RESTORE Card
+    val backupSerial = connection?.serial.orEmpty()
+    val backupSummaryText = text("", 12, muted).apply {
+        setPadding(0, px(2), 0, px(10))
+    }
+    lateinit var restoreBackupBtn: android.widget.TextView
+    fun updateBackupSummary() {
+        val saved = LauncherBackupStore.listForTv(this@homeScreenPage, backupSerial)
+        val latest = saved.firstOrNull()
+        if (latest != null) {
+            val activeLabel = latest.activeHomePackage?.let { displayName(it) } ?: "TV Home"
+            backupSummaryText.text = "Latest: $activeLabel · ${formatBackupTimestamp(latest.createdAtMs)} (${saved.size} saved)"
+            backupSummaryText.setTextColor(successInk)
+            restoreBackupBtn.text = "Restore (${saved.size})"
+        } else {
+            backupSummaryText.text = "Save your current Home launcher, app layout & accessibility settings before trying a new theme."
+            backupSummaryText.setTextColor(muted)
+            restoreBackupBtn.text = "Restore"
+        }
+    }
+    val backupCard = outlinedCard(field, radius = 20, stroke = 1).apply {
+        addView(text("LAUNCHER LAYOUT BACKUP & RESTORE", 11, dim, bold = true).apply {
+            letterSpacing = 0.08f
+            setPadding(0, 0, 0, px(4))
+        })
+        addView(backupSummaryText)
+        val actionsRow = row()
+        val backupNowBtn = button("Back Up Now", emphasis = true, description = "Back up current TV launcher layout and settings") {
+            val disabledKey = "disabled-home-launchers-$backupSerial"
+            val remembered = preferences.getStringSet(disabledKey, emptySet()).orEmpty()
+            val currentTvName = tvTitle()
+            tvTask({
+                val (snapshot, png) = captureLauncherLayoutBackup(
+                    tvName = currentTvName,
+                    rememberedDisabled = remembered,
+                    triggerReason = "Manual backup",
+                    capturePreviewPng = true
+                )
+                LauncherBackupStore.save(this@homeScreenPage, snapshot, png)
+            }) { saved ->
+                val name = saved.activeHomePackage?.let { displayName(it) } ?: "current launcher"
+                report("Backed up $name layout & settings.", NoticeTone.SUCCESS)
+                updateBackupSummary()
+            }
+        }
+        restoreBackupBtn = button("Restore", description = "Open launcher layout backups and restore") {
+            showLauncherBackupManagerSheet { updateBackupSummary() }
+        }
+        actionsRow.addView(backupNowBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        actionsRow.addView(restoreBackupBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+            marginStart = px(10)
+        })
+        addView(actionsRow)
+    }
+    updateBackupSummary()
+    content.addView(backupCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+
     // 1b. RECOMMENDED TV LAUNCHERS & THEMES with 16:9 Home Screen Previews
     data class RecommendedLauncherUi(
         val preview: LauncherVisualPreview,
@@ -391,7 +448,7 @@ internal fun BridgeActivity.homeScreenPage() {
     renderThemeGrid()
 
     content.addView(pushBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
-    content.addView(text("Generates PNG on-device · Zero cloud downloads", 11, dim).apply {
+    content.addView(text("Pushes ad-free 1080p wallpapers to /sdcard/Pictures/A4TVBridge for custom TV launchers", 11, dim).apply {
         gravity = Gravity.CENTER
         setPadding(0, px(2), 0, px(14))
     }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
