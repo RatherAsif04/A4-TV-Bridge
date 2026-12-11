@@ -1885,6 +1885,126 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun screenMirrorSettingsPersistenceSheetAndLiveControlsWork() {
+        assertEquals(33L, computeMirrorFrameIntervalMs(30))
+        assertEquals(16L, computeMirrorFrameIntervalMs(60))
+        assertEquals(200L, computeMirrorFrameIntervalMs(5))
+        assertEquals("1.00x", formatMirrorScale(1.00f))
+        assertEquals("0.75", formatMirrorOpacity(0.75f))
+
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val fakeTv = TvConnection.createForTest { TerminalResult(0, "") }
+            try {
+                // Verify defaults & save/load/reset round-trip
+                MirrorSettingsStore.reset(app)
+                val defaults = MirrorSettingsStore.load(app)
+                assertEquals(false, defaults.swapButtonPositions)
+                assertEquals(1.00f, defaults.buttonSizeScale, 0.001f)
+                assertEquals(0.75f, defaults.buttonBgOpacity, 0.001f)
+                assertEquals(true, defaults.startVideoOnOpen)
+                assertEquals(false, defaults.keepRemoteScreenOn)
+                assertEquals(false, defaults.syncClipboard)
+                assertEquals(false, defaults.syncRemoteRotation)
+                assertEquals(MirrorResolutionLimit.P800, defaults.resolutionLimit)
+                assertEquals(MirrorVideoCodec.H264, defaults.videoCodec)
+                assertEquals(30, defaults.framerateLimitFps)
+                assertEquals(2, defaults.videoBitrateMbps)
+
+                val custom = MirrorSettings(
+                    swapButtonPositions = true,
+                    buttonSizeScale = 1.25f,
+                    buttonBgOpacity = 0.50f,
+                    startVideoOnOpen = false,
+                    keepRemoteScreenOn = true,
+                    syncClipboard = true,
+                    syncRemoteRotation = true,
+                    resolutionLimit = MirrorResolutionLimit.P1080,
+                    videoCodec = MirrorVideoCodec.H265,
+                    framerateLimitFps = 60,
+                    videoBitrateMbps = 8
+                )
+                MirrorSettingsStore.save(app, custom)
+                assertEquals(custom, MirrorSettingsStore.load(app))
+
+                // Opening Mirror with startVideoOnOpen = false starts paused and swapped
+                app.replaceConnection(fakeTv)
+                app.show(Panel.MIRROR)
+                val pausedViews = flatten(app.window.decorView).toList()
+                val pausedTexts = pausedViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
+                assertTrue("Paused" in pausedTexts)
+                assertTrue("Resume" in pausedTexts)
+                val topSlotSwapped = pausedViews.first { it.tag == "mirror_top_control_slot" } as ViewGroup
+                val bottomSlotSwapped = pausedViews.first { it.tag == "mirror_bottom_control_slot" } as ViewGroup
+                assertEquals("mirror_action_controls", topSlotSwapped.getChildAt(0).tag)
+                assertEquals("mirror_dpad_controls", bottomSlotSwapped.getChildAt(0).tag)
+
+                // Reset to defaults and verify live state + Mirroring Settings sheet UI
+                MirrorSettingsStore.reset(app)
+                app.show(Panel.MIRROR)
+                val liveViews = flatten(app.window.decorView).toList()
+                val liveTexts = liveViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
+                assertTrue("Live view" in liveTexts)
+                assertTrue("Pause" in liveTexts)
+                assertTrue("Take Screenshot" in liveTexts)
+                assertTrue("Record Video" in liveTexts)
+                assertTrue("Inspect Pixel" in liveTexts)
+
+                val topSlotDefault = liveViews.first { it.tag == "mirror_top_control_slot" } as ViewGroup
+                val bottomSlotDefault = liveViews.first { it.tag == "mirror_bottom_control_slot" } as ViewGroup
+                assertEquals("mirror_dpad_controls", topSlotDefault.getChildAt(0).tag)
+                assertEquals("mirror_action_controls", bottomSlotDefault.getChildAt(0).tag)
+
+                // Open Mirroring Settings sheet via gear button
+                val settingsBtn = liveViews.first { it.contentDescription == "Mirroring Settings" }
+                settingsBtn.performClick()
+                val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                assertNotNull("Expected Mirroring Settings sheet to open", dialog)
+                assertTrue(dialog!!.isShowing)
+                val sheetViews = flatten(dialog.window!!.decorView).toList()
+                val sheetTexts = sheetViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
+
+                for (expectedLabel in listOf(
+                    "Mirroring Settings",
+                    "CONTROL BUTTONS",
+                    "Swap button positions",
+                    "Button size",
+                    "Button background opacity",
+                    "VIDEO SETTINGS",
+                    "Start video on open",
+                    "Keep remote screen on",
+                    "Synchronize Clipboard",
+                    "Synchronize Remote Rotation",
+                    "Resolution Limit",
+                    "800p",
+                    "Video Codec",
+                    "h264",
+                    "Framerate Limit",
+                    "30 fps",
+                    "Video Bitrate",
+                    "2 Mbps",
+                    "Cancel",
+                    "Save"
+                )) {
+                    assertTrue("Missing Mirroring Settings label: $expectedLabel", expectedLabel in sheetTexts)
+                }
+
+                // Toggle Swap button positions and Save -> live Mirror slots swap immediately
+                sheetViews.first { it.contentDescription == "Swap button positions" }.performClick()
+                sheetViews.filterIsInstance<TextView>().first { it.text.toString() == "Save" }.performClick()
+                assertTrue(MirrorSettingsStore.load(app).swapButtonPositions)
+                assertEquals("mirror_action_controls", topSlotDefault.getChildAt(0).tag)
+                assertEquals("mirror_dpad_controls", bottomSlotDefault.getChildAt(0).tag)
+
+                MirrorSettingsStore.reset(app)
+            } finally {
+                app.replaceConnection(null)
+                fakeTv.close()
+            }
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {
