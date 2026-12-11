@@ -1851,6 +1851,33 @@ class BridgeActivityTest {
                 assertFalse("Touchpad · Virtual Mouse & 2-Finger Scroll" in dialogTexts)
                 assertTrue("Physical Remote Button Remapper" in dialogTexts)
                 dialog.dismiss()
+
+                // Touchpad has no redundant Swipe D-Pad sub-toggle or Middle button
+                assertFalse("Swipe D-Pad" in texts)
+                assertFalse("Middle" in texts)
+
+                // Air Mouse keeps Left Click, OK / Enter, Right Click, Scroll ▲/▼ and drops overlapping Hold/Tab
+                assertTrue("Right Click" in texts)
+                assertTrue("Scroll ▲" in texts)
+                assertTrue("Scroll ▼" in texts)
+                assertFalse("Right / Back" in texts)
+                assertFalse("Hold" in texts)
+                assertFalse("Tab" in texts)
+
+                // Universal Shortcuts sheet omits keys already on the main Remote screen
+                app.showUniversalBtKeysSheet()
+                val scDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                assertNotNull(scDialog)
+                val scTexts = flatten(scDialog!!.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+                assertTrue("Esc" in scTexts)
+                assertTrue("Tab" in scTexts)
+                assertTrue("Page Up" in scTexts)
+                assertFalse("Backspace" in scTexts)
+                assertFalse("Enter ↵" in scTexts)
+                assertFalse("AC Back" in scTexts)
+                assertFalse("AC Home" in scTexts)
+                assertFalse("TV Menu" in scTexts)
+                scDialog.dismiss()
             } finally {
                 app.replaceConnection(null)
                 fakeTv.close()

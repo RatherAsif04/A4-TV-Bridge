@@ -134,7 +134,6 @@ internal fun BridgeActivity.remote() {
     if (btOnly && !BluetoothHidController.isReadyForFastInput(this)) return
     val initialBtSnap = BluetoothHidController.currentStatus(this)
     val btHostTitle = initialBtSnap.hostName?.takeIf { it.isNotBlank() } ?: "Bluetooth Device"
-    var usingTouch = false
     val macroRecorder = RemoteMacroRecorder()
     var syncMacroUi: (() -> Unit)? = null
     fun sendRemoteKey(code: Int) {
@@ -491,64 +490,20 @@ internal fun BridgeActivity.remote() {
         bottomMargin = px(currentMetrics.padGapDp)
     }
 
-    // Touchpad sub-mode toggle: real Bluetooth/USB Mouse Trackpad (default for PC, Mac, Phones & Smart TVs) vs Swipe D-Pad
-    var preferMouseTrackpad = btOnly ||
-        (BluetoothHidController.isReadyForFastInput(this) &&
-            initialBtSnap.activeProfile in setOf(BtHostProfile.PC, BtHostProfile.MAC, BtHostProfile.IOS, BtHostProfile.SMART_TV))
-    val touchSubModeBar = row().apply {
-        setPadding(px(3), px(3), px(3), px(3))
-        background = card(field, 12, outlined = true)
-        visibility = View.GONE
-    }
-    lateinit var mousePadSubBtn: android.widget.Button
-    lateinit var swipeDpadSubBtn: android.widget.Button
-    var refreshTouchpadSubMode: (() -> Unit)? = null
-    mousePadSubBtn = textButton("Mouse Trackpad") {
-        preferMouseTrackpad = true
-        refreshTouchpadSubMode?.invoke()
-    }.apply {
-        textSize = 11.5f
-        minHeight = px(32)
-        minimumHeight = px(32)
-        contentDescription = "Use Touchpad as a Bluetooth mouse trackpad"
-    }
-    swipeDpadSubBtn = textButton("Swipe D-Pad") {
-        preferMouseTrackpad = false
-        refreshTouchpadSubMode?.invoke()
-    }.apply {
-        textSize = 11.5f
-        minHeight = px(32)
-        minimumHeight = px(32)
-        contentDescription = "Use Touchpad as a swipe directional pad"
-    }
-    touchSubModeBar.addView(mousePadSubBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-    touchSubModeBar.addView(swipeDpadSubBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-
     val applyStageMode: (RemoteStageMode) -> Unit = { next ->
         stageMode = next
-        usingTouch = next == RemoteStageMode.TOUCHPAD
-        touchSurface.touchMode = usingTouch
         styleMode(dpadModeBtn, next == RemoteStageMode.DPAD)
         styleMode(touchModeBtn, next == RemoteStageMode.TOUCHPAD)
         styleMode(mouseModeBtn, next == RemoteStageMode.AIR_MOUSE, isAirMouse = true)
 
-        val isTouchpad = next == RemoteStageMode.TOUCHPAD
-        val showMouseTrackpad = isTouchpad && preferMouseTrackpad
-        touchSubModeBar.visibility = if (isTouchpad) View.VISIBLE else View.GONE
-        mousePadSubBtn.background = if (preferMouseTrackpad) card(accentPill, 9, outlined = false) else null
-        mousePadSubBtn.setTextColor(if (preferMouseTrackpad) Color.WHITE else dim)
-        swipeDpadSubBtn.background = if (!preferMouseTrackpad) card(accentPill, 9, outlined = false) else null
-        swipeDpadSubBtn.setTextColor(if (!preferMouseTrackpad) Color.WHITE else dim)
-
-        val showPad = next == RemoteStageMode.DPAD || (isTouchpad && !preferMouseTrackpad)
-        padStage.visibility = if (showPad) View.VISIBLE else View.GONE
-        val micVis = if (next == RemoteStageMode.DPAD) View.VISIBLE else View.GONE
+        val isDpad = next == RemoteStageMode.DPAD
+        padStage.visibility = if (isDpad) View.VISIBLE else View.GONE
+        val micVis = if (isDpad) View.VISIBLE else View.GONE
         leftMicBtn.visibility = micVis
         rightMicBtn.visibility = micVis
-        inlineMouseTrackpad.setActive(showMouseTrackpad)
+        inlineMouseTrackpad.setActive(next == RemoteStageMode.TOUCHPAD)
         inlineAirMouse.setActive(next == RemoteStageMode.AIR_MOUSE)
     }
-    refreshTouchpadSubMode = { applyStageMode(stageMode) }
     syncStageMode = applyStageMode
     activeSwitchToAirMouse = { applyStageMode(RemoteStageMode.AIR_MOUSE) }
     activeAirMouseTeardown = {
@@ -556,9 +511,6 @@ internal fun BridgeActivity.remote() {
         inlineAirMouse.teardown()
     }
 
-    content.addView(touchSubModeBar, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-        bottomMargin = px(6)
-    })
     content.addView(padStage, padLp)
     content.addView(inlineMouseTrackpad.view, mouseTrackpadLp)
     content.addView(inlineAirMouse.view, airMouseLp)
@@ -1472,14 +1424,14 @@ internal fun BridgeActivity.showUniversalBtKeysSheet() {
         }
 
         shortcutGrid(
-            "Essential keyboard keys",
+            "Navigation & special keys",
             listOf(
                 "Esc" to { sendCombo("Esc", 0x29, 0, 111) },
-                "Backspace" to { sendCombo("Backspace", 0x2A, 0, 67) },
                 "Tab" to { sendCombo("Tab", 0x2B, 0, 61) },
                 "Space" to { sendCombo("Space", 0x2C, 0, 62) },
                 "Delete" to { sendCombo("Delete", 0x4C, 0, 112) },
-                "Enter ↵" to { sendCombo("Enter", 0x28, 0, 66) }
+                "Page Up" to { sendCombo("Page Up", 0x4B, 0, 92) },
+                "Page Down" to { sendCombo("Page Down", 0x4E, 0, 93) }
             )
         )
 
@@ -1494,22 +1446,17 @@ internal fun BridgeActivity.showUniversalBtKeysSheet() {
                 },
                 (if (isApple) "Mission Control" else "Show Desktop") to {
                     if (isApple) sendConsumer("Mission Control", 0x029F) else sendCombo("Win+D", 0x07, 0x08)
-                },
-                "AC Back" to { sendConsumer("AC Back", 0x0224, 4) },
-                "AC Home" to { sendConsumer("AC Home", 0x0223, 3) },
-                "TV Menu" to { sendConsumer("TV Menu", 0x0040, 82) }
+                }
             )
         )
 
         shortcutGrid(
-            "Editing & scrolling",
+            "Editing",
             listOf(
                 "$modLabel + C (Copy)" to { sendCombo("$modLabel+C", 0x06, primaryMod) },
                 "$modLabel + V (Paste)" to { sendCombo("$modLabel+V", 0x19, primaryMod) },
                 "$modLabel + Z (Undo)" to { sendCombo("$modLabel+Z", 0x1D, primaryMod) },
-                "$modLabel + A (All)" to { sendCombo("$modLabel+A", 0x04, primaryMod) },
-                "Page Up" to { sendCombo("Page Up", 0x4B, 0, 92) },
-                "Page Down" to { sendCombo("Page Down", 0x4E, 0, 93) }
+                "$modLabel + A (All)" to { sendCombo("$modLabel+A", 0x04, primaryMod) }
             )
         )
 
