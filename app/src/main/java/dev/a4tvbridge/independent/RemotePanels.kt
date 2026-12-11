@@ -687,31 +687,27 @@ internal fun BridgeActivity.remote() {
         }
     }
     styleLiveSyncToggle()
-    val imeQuickBtn = text(
-        if (btOnly) "Shortcuts" else "TV IME",
-        10,
-        accent,
-        bold = true
-    ).apply {
-        background = interactiveBackground(
-            card(tint, 8, outlined = false).apply { setStroke(px(1), accent) },
-            radius = 8
-        )
-        setPadding(px(8), px(3), px(8), px(3))
-        isClickable = true
-        isFocusable = true
-        contentDescription = if (btOnly) "Open Bluetooth Key Profile and PC/Mac/Phone Shortcuts"
-        else "Manage TV Virtual Keyboard and Auto-Hide On-Screen Keyboard"
-        setOnClickListener {
-            if (btOnly) showUniversalBtKeysSheet() else showImeKeyboardManagerSheet()
-        }
-    }
     val textCardHeaderRow = row().apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(0, 0, 0, px(if (currentMetrics.compact) 5 else 7))
         addView(textCardLabel, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-        addView(liveSyncToggleBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
-        addView(imeQuickBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+        addView(liveSyncToggleBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+            if (!btOnly) marginEnd = px(6)
+        })
+        if (!btOnly) {
+            val imeQuickBtn = text("TV IME", 10, accent, bold = true).apply {
+                background = interactiveBackground(
+                    card(tint, 8, outlined = false).apply { setStroke(px(1), accent) },
+                    radius = 8
+                )
+                setPadding(px(8), px(3), px(8), px(3))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Manage TV Virtual Keyboard and Auto-Hide On-Screen Keyboard"
+                setOnClickListener { showImeKeyboardManagerSheet() }
+            }
+            addView(imeQuickBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+        }
     }
     textCard.addView(textCardHeaderRow)
     val inputRow = row()
@@ -1229,11 +1225,10 @@ internal fun BridgeActivity.remote() {
         showChannelZapperSheet { sendRemoteKey(it) }
     }
     val moreModesBtn = extraModeBtn("More ▾", "More remote modes, shortcuts & device tools", ink) {
-        val modeChoices = mutableListOf<Pair<String, () -> Unit>>(
-            "Air Mouse · Gyroscope Laser Pointer" to { showAirMouseSheet() },
-            "Touchpad · Virtual Mouse & 2-Finger Scroll" to { showVirtualMouseSheet() },
-            "Universal Shortcuts (PC, Mac, Phone & Smart TV Keys)" to { showUniversalBtKeysSheet() }
-        )
+        val modeChoices = mutableListOf<Pair<String, () -> Unit>>()
+        if (!btOnly) {
+            modeChoices += "Universal Shortcuts (PC, Mac, Phone & Smart TV Keys)" to { showUniversalBtKeysSheet() }
+        }
         val btSt = BluetoothHidController.currentStatus(this)
         if (btSt.state == BtHidConnectionState.CONNECTED && !btSt.hostAddress.isNullOrBlank()) {
             modeChoices += "Switch Bluetooth Key Profile (${btSt.activeProfile.shortLabel})" to {
@@ -1380,16 +1375,11 @@ internal fun BridgeActivity.remote() {
     }
 
     content.addView(
-        sectionLabel("Remote, keyboard & input tools"),
+        sectionLabel("Media casting"),
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8); bottomMargin = px(8) }
     )
     tiles(content, 1,
-        Tile("Physical Remote Button Remapper", Mark.KEY, "Intercept Netflix/Prime/Disney+ buttons & remap to SmartTube, VLC or macros") { show(Panel.KEY_INSPECTOR) },
-        Tile("TV Virtual Keyboard (IME) & Auto-Hide", Mark.KEY, "Auto-hide giant on-screen TV keyboard & switch between Gboard, Leanback & ADB IME") { showImeKeyboardManagerSheet() },
-        Tile("Quick Snippets & 15s Auto-Wipe Login Vault", Mark.KEY, "Beam saved emails, IPTV URLs & masked passwords with 15s clipboard wipe") { showQuickSnippetsSheet() },
-        Tile("Scan TV Screen (QR, URL & Activation Code Reader)", Mark.CAMERA, "Capture TV screen to decode QR codes, URLs & 6–8 char activation codes on phone") { showTvScreenActivationSheet() },
-        Tile("Instant Local Media Caster", Mark.CAST, "Stream phone videos, music & photos to TV over Wi-Fi (no upload wait)") { show(Panel.MEDIA_CAST) },
-        Tile("TV Routines, Macros & Schedules", Mark.SCHEDULE, "1-tap shortcuts, live macro recorder & time-based automations") { show(Panel.ROUTINES) }
+        Tile("Instant Local Media Caster", Mark.CAST, "Stream phone videos, music & photos to TV over Wi-Fi (no upload wait)") { show(Panel.MEDIA_CAST) }
     )
 }
 

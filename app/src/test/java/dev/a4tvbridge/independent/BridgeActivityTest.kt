@@ -1813,6 +1813,51 @@ class BridgeActivityTest {
         }
     }
 
+    @Test fun remoteScreenRemovesExactDuplicatesWhileKeepingCornerMics() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val fakeTv = TvConnection.createForTest { TerminalResult(0, "") }
+            try {
+                app.replaceConnection(fakeTv)
+                app.show(Panel.REMOTE)
+                val views = flatten(app.window.decorView).toList()
+                val texts = views.filterIsInstance<TextView>().map { it.text.toString() }.toList()
+
+                // Both D-Pad corner Mic buttons remain untouched
+                assertTrue(views.any { it.contentDescription?.toString()?.contains("Left-Handed, above Back") == true })
+                assertTrue(views.any { it.contentDescription?.toString()?.contains("Right-Handed, above Menu") == true })
+
+                // Primary single controls remain intact
+                assertTrue("TV IME" in texts)
+                assertTrue("Snippets" in texts)
+                assertTrue("Scan TV" in texts)
+                assertTrue("Instant Local Media Caster" in texts)
+
+                // Exact duplicate bottom tiles are removed
+                assertFalse("TV Virtual Keyboard (IME) & Auto-Hide" in texts)
+                assertFalse("Quick Snippets & 15s Auto-Wipe Login Vault" in texts)
+                assertFalse("Scan TV Screen (QR, URL & Activation Code Reader)" in texts)
+                assertFalse("Physical Remote Button Remapper" in texts)
+                assertFalse("TV Routines, Macros & Schedules" in texts)
+
+                // More ▾ menu no longer repeats top-level Air Mouse or Touchpad tabs
+                val moreBtn = views.first { it.contentDescription == "More remote modes, shortcuts & device tools" }
+                moreBtn.performClick()
+                val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                assertNotNull(dialog)
+                val dialogTexts = flatten(dialog!!.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+                assertFalse("Air Mouse · Gyroscope Laser Pointer" in dialogTexts)
+                assertFalse("Touchpad · Virtual Mouse & 2-Finger Scroll" in dialogTexts)
+                assertTrue("Physical Remote Button Remapper" in dialogTexts)
+                dialog.dismiss()
+            } finally {
+                app.replaceConnection(null)
+                fakeTv.close()
+            }
+        }
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {
