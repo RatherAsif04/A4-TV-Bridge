@@ -44,6 +44,11 @@ internal enum class AppCategory(val label: String, val badgeLabel: String) {
 }
 
 private val KNOWN_LAUNCHER_PACKAGES = setOf(
+    "app.aura.home",
+    "com.aura.tv",
+    "com.aura.launcher",
+    "com.cookedzera.auratv",
+    "com.cookedzera.aura",
     "com.spocky.projengmenu",
     "me.efesser.flauncher",
     "ca.dstudio.atvlauncher",
@@ -111,7 +116,21 @@ private val KNOWN_MEDIA_PACKAGES = setOf(
     "tv.emby.embyatv",
     "com.synology.dsvideo",
     "com.google.android.backdrop",
-    "com.google.android.apps.mediashell"
+    "com.google.android.apps.mediashell",
+    "app.netmirror.newtv",
+    "com.amazon.minitv.androidtv.app",
+    "com.community.mbox.tv",
+    "com.cricfytv.sports",
+    "in.startv.hotstar",
+    "in.startv.hotstar.dplus",
+    "in.startv.hotstar.tv",
+    "com.jio.media.stb.ondemand",
+    "com.jio.media.ondemand",
+    "com.jiotv.tv",
+    "com.sonyliv",
+    "com.graymatrix.did",
+    "com.mxtech.videoplayer.ad",
+    "com.mxtech.videoplayer.pro"
 )
 
 private val KNOWN_TOOL_PACKAGES = setOf(
@@ -120,6 +139,9 @@ private val KNOWN_TOOL_PACKAGES = setOf(
     "com.ghisler.android.totalcommander",
     "com.cxinventor.file.explorer",
     "com.aftvnews.downloader",
+    "com.esaba.downloader",
+    "com.cybercat.acbridge",
+    "com.ezviz.tv",
     "com.yablio.sendfilestotv",
     "com.wireguard.android",
     "com.tailscale.ipn",
@@ -406,6 +428,7 @@ private fun BridgeActivity.fileOptions(current: String, item: RemoteFile) {
 internal fun BridgeActivity.apps() {
     enablePullToRefresh {
         connection?.invalidatePackageCache()
+        TvAppIconLoader.clearSessionFailures()
         refresh()
     }
     pageHeader("Apps", "Tap an app to inspect, disable, export APK, or pin to Remote")
@@ -768,11 +791,30 @@ internal fun BridgeActivity.apps() {
                     entry.addView(checkbox, LinearLayout.LayoutParams(px(24), px(24)).apply { marginEnd = px(11) })
                 }
                 entry.addView(appBadge(app.id), LinearLayout.LayoutParams(px(36), px(36)))
-                val copy = column().apply {
-                    addView(text(nickname, 15, bold = true).apply {
-                        isSingleLine = true
-                        ellipsize = android.text.TextUtils.TruncateAt.END
+                val titleView = text(nickname, 15, bold = true).apply {
+                    isSingleLine = true
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+                if (TvAppIconLoader.getCachedLabel(app.id) == null) {
+                    titleView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                        private var requested = false
+                        override fun onViewAttachedToWindow(v: View) {
+                            if (requested) return
+                            requested = true
+                            TvAppIconLoader.requestLabelFromTv(this@apps, app.id, v) { realLabel ->
+                                titleView.text = realLabel
+                                entry.contentDescription = if (selectionMode && !app.system) {
+                                    "$realLabel, ${if (checked) "selected" else "not selected"}"
+                                } else {
+                                    realLabel
+                                }
+                            }
+                        }
+                        override fun onViewDetachedFromWindow(v: View) = Unit
                     })
+                }
+                val copy = column().apply {
+                    addView(titleView)
                     addView(text(detail, 11, muted).apply {
                         typeface = monoTypeface
                         isSingleLine = true
@@ -961,26 +1003,125 @@ internal val KNOWN_TV_APP_NAMES = mapOf(
     "com.google.android.youtube.tvmusic" to "YouTube Music",
     "com.google.android.youtube.tvkids" to "YouTube Kids",
     "com.netflix.ninja" to "Netflix",
+    "com.netflix.mediaclient" to "Netflix",
     "com.amazon.amazonvideo.livingroom" to "Prime Video",
+    "com.amazon.avod" to "Prime Video",
+    "com.amazon.minitv.androidtv.app" to "Amazon miniTV",
     "com.disney.disneyplus" to "Disney+",
     "com.spotify.tv.android" to "Spotify",
     "com.plexapp.android" to "Plex",
     "org.xbmc.kodi" to "Kodi",
     "com.hbo.hbonow" to "Max",
     "com.wbd.stream" to "Max",
-    "com.apple.atve.androidtv.appletv" to "Apple TV"
+    "com.apple.atve.androidtv.appletv" to "Apple TV",
+    "app.aura.home" to "Aura TV",
+    "app.netmirror.newtv" to "NetMirror",
+    "ar.tvplayer.tv" to "TiviMate",
+    "com.community.mbox.tv" to "MovieBox",
+    "com.cricfytv.sports" to "Cricfy TV",
+    "com.cybercat.acbridge" to "AC Bridge",
+    "com.esaba.downloader" to "Downloader",
+    "com.aftvnews.downloader" to "Downloader",
+    "com.ezviz.tv" to "EZVIZ",
+    "com.finalwire.aida64" to "AIDA64",
+    "com.google.android.apps.mediashell" to "Google Cast",
+    "com.google.android.tvlauncher" to "Android TV Home",
+    "com.google.android.apps.tv.launcherx" to "Google TV Home",
+    "com.google.android.leanbacklauncher" to "Android TV Launcher",
+    "com.google.android.katniss" to "Google Assistant",
+    "com.google.android.backdrop" to "Ambient Mode",
+    "com.android.vending" to "Google Play Store",
+    "com.android.tv.settings" to "TV Settings",
+    "com.liskovsoft.smarttubetv" to "SmartTube",
+    "com.liskovsoft.smarttubetv.beta" to "SmartTube Beta",
+    "com.teamsmart.videomanager.tv" to "SmartTube",
+    "com.stremio.one" to "Stremio",
+    "in.startv.hotstar" to "JioHotstar",
+    "in.startv.hotstar.dplus" to "JioHotstar",
+    "in.startv.hotstar.tv" to "JioHotstar",
+    "com.jio.media.stb.ondemand" to "JioCinema",
+    "com.jio.media.ondemand" to "JioCinema",
+    "com.jiotv.tv" to "JioTV",
+    "com.sonyliv" to "SonyLIV",
+    "com.graymatrix.did" to "ZEE5",
+    "tv.twitch.android.app" to "Twitch",
+    "tv.twitch.android.viewer" to "Twitch",
+    "com.hulu.livingroomplus" to "Hulu",
+    "com.peacocktv.peacockandroid" to "Peacock",
+    "com.crunchyroll.crunchyroid" to "Crunchyroll",
+    "tv.emby.embyatv" to "Emby for Android TV",
+    "com.lonelycatgames.xplore" to "X-plore File Manager",
+    "com.cxinventor.file.explorer" to "Cx File Explorer",
+    "com.yablio.sendfilestotv" to "Send Files to TV",
+    "com.mxtech.videoplayer.ad" to "MX Player",
+    "com.mxtech.videoplayer.pro" to "MX Player Pro",
+    "com.wolf.firelauncher" to "Wolf Launcher",
+    "ca.dstudio.atvlauncher" to "ATV Launcher",
+    "ca.dstudio.atvlauncher.pro" to "ATV Launcher Pro",
+    "com.nvidia.geforcenow" to "GeForce NOW",
+    "com.valvesoftware.steamlink" to "Steam Link",
+    "com.tailscale.ipn" to "Tailscale",
+    "com.wireguard.android" to "WireGuard",
+    "org.zwanoo.android.speedtest" to "Speedtest",
+    "com.analiti.fastest.android" to "analiti Speed Test",
+    "ru.andr7e.deviceinfohw" to "Device Info HW",
+    "flar2.homebutton" to "Button Mapper"
 )
 
+private val PACKAGE_LEADING_TLDS = setOf(
+    "com", "org", "net", "io", "app", "tv", "in", "de", "ru", "uk", "ar", "me",
+    "co", "dev", "ch", "pl", "ca", "jp", "kr", "cn", "fr", "es", "it", "br", "eu"
+)
+
+private val PACKAGE_GENERIC_SUFFIXES = setOf(
+    "tv", "androidtv", "atv", "newtv", "firetv", "app", "apps", "android",
+    "leanback", "home", "client", "mobile", "main", "stb", "livingroom",
+    "viewer", "ondemand", "stable", "beta", "release", "debug", "free",
+    "lite", "pro", "plus", "sports", "one", "ui"
+)
+
+private val UPPERCASE_ACRONYMS = setOf(
+    "tv", "hd", "uhd", "hdr", "iptv", "vpn", "dns", "usb", "hdmi", "adb", "apk", "lan", "smb", "ftp", "dlna", "ssh", "ip", "ai"
+)
+
+internal fun humanizePackageFallback(id: String): String {
+    val parts = id.split('.').filter(String::isNotBlank).toMutableList()
+    while (parts.size > 1 && parts.first().lowercase() in PACKAGE_LEADING_TLDS) {
+        parts.removeAt(0)
+    }
+    while (parts.size > 1 && parts.last().lowercase() in PACKAGE_GENERIC_SUFFIXES) {
+        parts.removeAt(parts.lastIndex)
+    }
+    val chosen = parts.lastOrNull().orEmpty()
+    val withSpaces = chosen
+        .replace(Regex("([a-z0-9])([A-Z])"), "$1 $2")
+        .replace('_', ' ')
+        .replace('-', ' ')
+        .trim()
+    if (withSpaces.isBlank()) return id
+    return withSpaces.split(Regex("\\s+")).joinToString(" ") { word ->
+        val lowerWord = word.lowercase()
+        when {
+            lowerWord in UPPERCASE_ACRONYMS -> lowerWord.uppercase()
+            word.all { it.isUpperCase() || it.isDigit() } && word.length >= 2 -> word
+            else -> word.replaceFirstChar(Char::uppercase)
+        }
+    }
+}
+
 internal fun displayName(id: String): String {
-    KNOWN_TV_APP_NAMES[id.lowercase()]?.let { return it }
+    // 1. Authentic APK label extracted from the TV (or phone PackageManager) & cached
+    TvAppIconLoader.getCachedLabel(id)?.let { return it }
+    // 2. Curated exact Android TV app dictionary (instant before async APK extraction finishes)
     val lower = id.lowercase()
+    KNOWN_TV_APP_NAMES[lower]?.let { return it }
     if (lower == "com.aura.tv" || lower == "com.aura.launcher" || lower == "com.cookedzera.auratv" || lower == "com.cookedzera.aura") {
         return "Aura TV"
     }
+    // 3. Verified 1-Click release catalog
     ReleaseApp.entries.firstOrNull { it.packageName.equals(id, ignoreCase = true) }?.let { return it.title }
-    val segment = id.split('.').lastOrNull { it !in setOf("tv", "androidtv", "app", "leanback") }.orEmpty()
-    val cleaned = segment.replace('_', ' ').replace('-', ' ').trim()
-    return cleaned.ifBlank { id }.replaceFirstChar(Char::uppercase)
+    // 4. Smart package-segment fallback
+    return humanizePackageFallback(id)
 }
 
 internal fun BridgeActivity.permissionsForPackage(id: String) {

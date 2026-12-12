@@ -257,6 +257,7 @@ class BridgeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        TvAppIconLoader.warmLabelCache(this)
         TvConnection.configureIdentity(filesDir)
         TvConnectionSessionEvents.addListener(connectionServiceListener)
         ActiveTvConnectionHolder.current()?.let { existing ->

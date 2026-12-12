@@ -109,11 +109,25 @@ internal fun BridgeActivity.packageOptions(item: InstalledPackage) {
     // 1. A4 TV Bridge App Identity Header (monogram badge + name + category & monospace package + status pill)
     val headerRow = row()
     headerRow.addView(appBadge(id), LinearLayout.LayoutParams(px(42), px(42)).apply { marginEnd = px(12) })
-    val titleCol = column().apply {
-        addView(text(title, if (compactViewport) 18 else 20, bold = true).apply {
-            isSingleLine = true
-            ellipsize = android.text.TextUtils.TruncateAt.END
+    val titleView = text(title, if (compactViewport) 18 else 20, bold = true).apply {
+        isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
+    if (TvAppIconLoader.getCachedLabel(id) == null) {
+        titleView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            private var requested = false
+            override fun onViewAttachedToWindow(v: View) {
+                if (requested) return
+                requested = true
+                TvAppIconLoader.requestLabelFromTv(this@packageOptions, id, v) { realLabel ->
+                    titleView.text = realLabel
+                }
+            }
+            override fun onViewDetachedFromWindow(v: View) = Unit
         })
+    }
+    val titleCol = column().apply {
+        addView(titleView)
         addView(text("${category.label} · $id", 11, if (dark) accent else muted).apply {
             typeface = monoTypeface
             setPadding(0, px(2), 0, 0)

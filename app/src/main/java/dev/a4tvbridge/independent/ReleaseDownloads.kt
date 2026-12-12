@@ -499,6 +499,7 @@ internal fun resolveInstalledReleasePackage(
             ?.lowercase()
         if (!remembered.isNullOrBlank() && remembered in installedLowerPkgs) return remembered
         val knownAura = listOf(
+            "app.aura.home",
             "com.aura.tv",
             "com.aura.launcher",
             "com.cookedzera.auratv",
@@ -511,6 +512,7 @@ internal fun resolveInstalledReleasePackage(
             pkg.contains("cookedzera") ||
                 pkg.endsWith(".aura") ||
                 pkg.endsWith(".auratv") ||
+                pkg.startsWith("app.aura.") ||
                 pkg.startsWith("com.aura.")
         }
     }

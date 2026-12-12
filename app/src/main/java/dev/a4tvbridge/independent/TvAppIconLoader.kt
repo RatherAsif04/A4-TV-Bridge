@@ -11,6 +11,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.Collections
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.Inflater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+internal sealed interface ManifestLabelValue {
+    data class Literal(val text: String) : ManifestLabelValue
+    data class ResourceRef(val resId: Int) : ManifestLabelValue
+}
 
 internal data class RemoteZipEntry(
     val name: String,
@@ -38,8 +45,9 @@ internal object TvAppIconLoader {
     private const val ICON_MAX_PX = 128
     private const val TAIL_INITIAL_BYTES = 65_536
     private const val MAX_CD_BYTES = 2 * 1024 * 1024
-    private const val MAX_ARSC_BYTES = 3_500_000L
-    private const val MAX_ENTRY_BYTES = 4 * 1024 * 1024
+    private const val MAX_ARSC_BYTES = 6_000_000L
+    private const val MAX_ENTRY_BYTES = 6 * 1024 * 1024
+    private const val LABEL_PREFS_NAME = "tv_app_labels_v1"
 
     private val memoryCache = object : LruCache<String, Bitmap>(8 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
@@ -48,6 +56,16 @@ internal object TvAppIconLoader {
     private val inFlight = Collections.synchronizedSet(HashSet<String>())
     private val waiters = HashMap<String, MutableList<Pair<WeakReference<android.view.View>, (Bitmap) -> Unit>>>()
     private val waitersLock = Any()
+
+    // Real TV APK app labels (in-memory O(1) map + persistent SharedPreferences backing)
+    private val labelMemoryCache = ConcurrentHashMap<String, String>()
+    private val labelPathCache = ConcurrentHashMap<String, String>()
+    private val labelFailedSession = Collections.synchronizedSet(HashSet<String>())
+    private val labelInFlight = Collections.synchronizedSet(HashSet<String>())
+    private val labelWaiters = HashMap<String, MutableList<Pair<WeakReference<android.view.View>, (String) -> Unit>>>()
+    private val labelWaitersLock = Any()
+    private val labelDiskLock = Any()
+    @Volatile private var labelDiskLoaded = false
 
     private val loaderScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val adbMutex = Mutex()
@@ -60,6 +78,77 @@ internal object TvAppIconLoader {
      */
     fun getCachedOrLocal(context: Context, packageName: String): Bitmap? =
         memoryCache.get(packageName)
+
+    /**
+     * Pure O(1) in-memory lookup for the authentic APK label extracted from the TV or phone.
+     */
+    fun getCachedLabel(packageName: String): String? =
+        labelMemoryCache[packageName.lowercase()]
+
+    fun warmLabelCache(context: Context) {
+        if (labelDiskLoaded) return
+        synchronized(labelDiskLock) {
+            if (labelDiskLoaded) return
+            runCatching {
+                val prefs = context.applicationContext.getSharedPreferences(LABEL_PREFS_NAME, Context.MODE_PRIVATE)
+                for ((key, value) in prefs.all) {
+                    val str = value as? String ?: continue
+                    when {
+                        key.startsWith("l:") -> {
+                            val pkg = key.removePrefix("l:")
+                            sanitizeResolvedAppLabel(str, pkg)?.let { labelMemoryCache[pkg] = it }
+                        }
+                        key.startsWith("p:") -> {
+                            val pkg = key.removePrefix("p:")
+                            if (str.startsWith("/")) labelPathCache[pkg] = str
+                        }
+                    }
+                }
+            }
+            labelDiskLoaded = true
+        }
+    }
+
+    internal fun putCachedLabel(context: Context?, packageName: String, rawLabel: String, apkPath: String? = null): String? {
+        val clean = sanitizeResolvedAppLabel(rawLabel, packageName) ?: return null
+        val pkgLower = packageName.lowercase()
+        labelMemoryCache[pkgLower] = clean
+        if (!apkPath.isNullOrBlank()) labelPathCache[pkgLower] = apkPath
+        if (context != null) {
+            runCatching {
+                val editor = context.applicationContext
+                    .getSharedPreferences(LABEL_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("l:$pkgLower", clean)
+                if (!apkPath.isNullOrBlank()) editor.putString("p:$pkgLower", apkPath)
+                editor.apply()
+            }
+        }
+        return clean
+    }
+
+    fun clearSessionFailures() {
+        failedSession.clear()
+        labelFailedSession.clear()
+        cachedTvKey = null
+        cachedApkPaths = emptyMap()
+    }
+
+    internal fun clearLabelCacheForTests(context: Context? = null) {
+        labelMemoryCache.clear()
+        labelPathCache.clear()
+        labelFailedSession.clear()
+        labelDiskLoaded = false
+        if (context != null) {
+            runCatching {
+                context.applicationContext
+                    .getSharedPreferences(LABEL_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .apply()
+            }
+        }
+    }
 
     private fun loadDiskOrLocalIcon(context: Context, packageName: String): Bitmap? {
         memoryCache.get(packageName)?.let { return it }
@@ -133,7 +222,7 @@ internal object TvAppIconLoader {
                 val bitmap = adbMutex.withLock {
                     if (!hasActiveWaiter(packageName)) return@withLock null
                     memoryCache.get(packageName)?.let { return@withLock it }
-                    extractIconFromTv(tv, tvKey, packageName)
+                    extractIconFromTv(appContext, tv, tvKey, packageName)
                 }
 
                 if (bitmap != null) {
@@ -159,6 +248,104 @@ internal object TvAppIconLoader {
         }
     }
 
+    fun requestLabelFromTv(
+        activity: BridgeActivity,
+        packageName: String,
+        targetView: android.view.View,
+        onLoaded: (String) -> Unit
+    ) {
+        val pkgLower = packageName.lowercase()
+        val tv = activity.connection
+        val tvKey = tv?.let { "${it.serial}@${it.address}" }
+        val cacheKey = tvKey?.let { "$it|$pkgLower" }
+
+        val shouldLaunch: Boolean
+        synchronized(labelWaitersLock) {
+            val list = labelWaiters.getOrPut(pkgLower) { mutableListOf() }
+            list += WeakReference(targetView) to onLoaded
+            shouldLaunch = labelInFlight.add(pkgLower)
+        }
+        if (!shouldLaunch) return
+
+        val appContext = activity.applicationContext
+        loaderScope.launch {
+            try {
+                if (!hasActiveLabelWaiter(pkgLower)) return@launch
+                warmLabelCache(appContext)
+
+                // 1. Check persisted cache first (fast, zero ADB)
+                val cached = labelMemoryCache[pkgLower]
+                if (cached != null) {
+                    deliverLabel(pkgLower, cached)
+                    return@launch
+                }
+
+                // 2. Fast-path: if the same package is also installed on this phone, use its real label
+                val localLabel = loadLocalPhoneLabel(appContext, packageName)
+                if (localLabel != null) {
+                    val stored = putCachedLabel(appContext, packageName, localLabel)
+                    if (stored != null) {
+                        deliverLabel(pkgLower, stored)
+                        return@launch
+                    }
+                }
+
+                // 3. Extract authentic android:label from the TV's APK (AndroidManifest.xml + resources.arsc)
+                if (tv == null || tvKey == null || cacheKey == null || cacheKey in labelFailedSession) {
+                    takeLabelWaiters(pkgLower)
+                    return@launch
+                }
+
+                val extracted = adbMutex.withLock {
+                    if (!hasActiveLabelWaiter(pkgLower)) return@withLock null
+                    labelMemoryCache[pkgLower]?.let { return@withLock it }
+                    extractLabelFromTv(appContext, tv, tvKey, packageName)
+                }
+
+                if (extracted != null) {
+                    deliverLabel(pkgLower, extracted)
+                } else {
+                    labelFailedSession += cacheKey
+                    takeLabelWaiters(pkgLower)
+                }
+            } catch (_: Exception) {
+                if (cacheKey != null) labelFailedSession += cacheKey
+                takeLabelWaiters(pkgLower)
+            } finally {
+                labelInFlight.remove(pkgLower)
+            }
+        }
+    }
+
+    private fun loadLocalPhoneLabel(context: Context, packageName: String): String? = runCatching {
+        val pm = context.packageManager
+        val info = pm.getApplicationInfo(packageName, 0)
+        val raw = pm.getApplicationLabel(info)?.toString()
+        sanitizeResolvedAppLabel(raw, packageName)
+    }.getOrNull()
+
+    private suspend fun deliverLabel(pkgLower: String, label: String) {
+        val callbacks = takeLabelWaiters(pkgLower)
+        if (callbacks.isEmpty()) return
+        withContext(Dispatchers.Main) {
+            for ((ref, cb) in callbacks) {
+                val v = ref.get()
+                if (v != null && v.isAttachedToWindow) cb(label)
+            }
+        }
+    }
+
+    private fun notifyLabelWaitersAsync(pkgLower: String, label: String) {
+        val callbacks = takeLabelWaiters(pkgLower)
+        if (callbacks.isEmpty()) return
+        loaderScope.launch(Dispatchers.Main) {
+            for ((ref, cb) in callbacks) {
+                val v = ref.get()
+                if (v != null && v.isAttachedToWindow) cb(label)
+            }
+        }
+    }
+
     private fun hasActiveWaiter(packageName: String): Boolean = synchronized(waitersLock) {
         val list = waiters[packageName] ?: return false
         list.removeAll { it.first.get() == null }
@@ -167,6 +354,15 @@ internal object TvAppIconLoader {
 
     private fun takeWaiters(packageName: String): List<Pair<WeakReference<android.view.View>, (Bitmap) -> Unit>> =
         synchronized(waitersLock) { waiters.remove(packageName).orEmpty() }
+
+    private fun hasActiveLabelWaiter(pkgLower: String): Boolean = synchronized(labelWaitersLock) {
+        val list = labelWaiters[pkgLower] ?: return false
+        list.removeAll { it.first.get() == null }
+        list.isNotEmpty()
+    }
+
+    private fun takeLabelWaiters(pkgLower: String): List<Pair<WeakReference<android.view.View>, (String) -> Unit>> =
+        synchronized(labelWaitersLock) { labelWaiters.remove(pkgLower).orEmpty() }
 
     private fun diskCacheFile(context: Context, packageName: String): File {
         val dir = File(context.cacheDir, "tv_app_icons")
@@ -192,36 +388,81 @@ internal object TvAppIconLoader {
         if (fresh.isNotEmpty()) {
             cachedTvKey = tvKey
             cachedApkPaths = fresh
+            // Invalidate cached labels for any package whose APK path changed (i.e. updated on TV)
+            for ((pkg, newPath) in fresh) {
+                val lower = pkg.lowercase()
+                val oldPath = labelPathCache[lower]
+                if (oldPath != null && oldPath != newPath) {
+                    labelMemoryCache.remove(lower)
+                    labelPathCache.remove(lower)
+                }
+            }
         }
         return fresh
     }
 
-    private fun extractIconFromTv(tv: TvConnection, tvKey: String, packageName: String): Bitmap? {
+    private fun extractIconFromTv(
+        appContext: Context,
+        tv: TvConnection,
+        tvKey: String,
+        packageName: String
+    ): Bitmap? {
         val basePath = ensureApkPaths(tv, tvKey)[packageName]
             ?: runCatching { tv.packageSplitPaths(packageName).firstOrNull() }.getOrNull()
             ?: return null
 
         val entries = readRemoteZipDirectory(tv, basePath) ?: return null
+        val pkgLower = packageName.lowercase()
+        val needLabel = labelMemoryCache[pkgLower] == null
+        var manifestBytes: ByteArray? = null
+        var arscBytes: ByteArray? = null
+
+        val manifestEntry = entries.firstOrNull { it.name == "AndroidManifest.xml" }
+        val arscEntry = entries.firstOrNull { it.name == "resources.arsc" && it.compressedSize <= MAX_ARSC_BYTES }
+
+        fun loadManifest(): ByteArray? {
+            if (manifestBytes == null && manifestEntry != null) {
+                manifestBytes = readRemoteZipEntry(tv, basePath, manifestEntry)
+            }
+            return manifestBytes
+        }
+
+        fun loadArsc(): ByteArray? {
+            if (arscBytes == null && arscEntry != null) {
+                arscBytes = readRemoteZipEntry(tv, basePath, arscEntry)
+            }
+            return arscBytes
+        }
+
+        var iconBitmap: Bitmap? = null
 
         // 1. Fast path: standard unobfuscated icon entry in base.apk
         pickIconEntryByName(entries)?.let { entry ->
-            decodeZipIcon(tv, basePath, entry)?.let { return it }
+            iconBitmap = decodeZipIcon(tv, basePath, entry)
         }
 
         // 2. AAPT2-optimized / obfuscated APK path: resolve via AndroidManifest.xml + resources.arsc
-        val manifestEntry = entries.firstOrNull { it.name == "AndroidManifest.xml" }
-        val arscEntry = entries.firstOrNull { it.name == "resources.arsc" && it.compressedSize <= MAX_ARSC_BYTES }
-        if (manifestEntry != null && arscEntry != null) {
-            val manifestBytes = readRemoteZipEntry(tv, basePath, manifestEntry)
-            val iconResIds = manifestBytes?.let(::parseManifestIconResIds).orEmpty()
+        if (iconBitmap == null && manifestEntry != null && arscEntry != null) {
+            val mBytes = loadManifest()
+            val iconResIds = mBytes?.let(::parseManifestIconResIds).orEmpty()
             if (iconResIds.isNotEmpty()) {
-                val arscBytes = readRemoteZipEntry(tv, basePath, arscEntry)
-                if (arscBytes != null) {
-                    val resolvedBitmap = resolveIconViaArsc(tv, packageName, basePath, entries, arscBytes, iconResIds)
-                    if (resolvedBitmap != null) return resolvedBitmap
+                val aBytes = loadArsc()
+                if (aBytes != null) {
+                    iconBitmap = resolveIconViaArsc(tv, packageName, basePath, entries, aBytes, iconResIds)
                 }
             }
         }
+
+        // Coalesced single-pass label extraction while we already have the ZIP directory / manifest / arsc
+        if (needLabel) {
+            val resolvedLabel = resolveLabelUsingLoadedApk(packageName, ::loadManifest, ::loadArsc)
+            if (resolvedLabel != null) {
+                val stored = putCachedLabel(appContext, packageName, resolvedLabel, basePath)
+                if (stored != null) notifyLabelWaitersAsync(pkgLower, stored)
+            }
+        }
+
+        if (iconBitmap != null) return iconBitmap
 
         // 3. Density split APK fallback (e.g., split_config.xxhdpi.apk / split_config.xhdpi.apk)
         val splits = runCatching { tv.packageSplitPaths(packageName) }.getOrDefault(emptyList())
@@ -230,6 +471,61 @@ internal object TvAppIconLoader {
             val splitEntries = readRemoteZipDirectory(tv, splitPath) ?: continue
             pickIconEntryByName(splitEntries)?.let { entry ->
                 decodeZipIcon(tv, splitPath, entry)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun extractLabelFromTv(
+        appContext: Context,
+        tv: TvConnection,
+        tvKey: String,
+        packageName: String
+    ): String? {
+        val basePath = ensureApkPaths(tv, tvKey)[packageName]
+            ?: runCatching { tv.packageSplitPaths(packageName).firstOrNull() }.getOrNull()
+            ?: return null
+
+        val entries = readRemoteZipDirectory(tv, basePath) ?: return null
+        val manifestEntry = entries.firstOrNull { it.name == "AndroidManifest.xml" } ?: return null
+        val arscEntry = entries.firstOrNull { it.name == "resources.arsc" && it.compressedSize <= MAX_ARSC_BYTES }
+
+        var manifestBytes: ByteArray? = null
+        var arscBytes: ByteArray? = null
+        val resolved = resolveLabelUsingLoadedApk(
+            packageName = packageName,
+            loadManifest = {
+                if (manifestBytes == null) manifestBytes = readRemoteZipEntry(tv, basePath, manifestEntry)
+                manifestBytes
+            },
+            loadArsc = {
+                if (arscBytes == null && arscEntry != null) arscBytes = readRemoteZipEntry(tv, basePath, arscEntry)
+                arscBytes
+            }
+        ) ?: return null
+
+        return putCachedLabel(appContext, packageName, resolved, basePath)
+    }
+
+    private fun resolveLabelUsingLoadedApk(
+        packageName: String,
+        loadManifest: () -> ByteArray?,
+        loadArsc: () -> ByteArray?
+    ): String? {
+        val manifestBytes = loadManifest() ?: return null
+        val candidates = parseManifestAppLabels(manifestBytes)
+        if (candidates.isEmpty()) return null
+
+        for (candidate in candidates) {
+            when (candidate) {
+                is ManifestLabelValue.Literal -> {
+                    sanitizeResolvedAppLabel(candidate.text, packageName)?.let { return it }
+                }
+                is ManifestLabelValue.ResourceRef -> {
+                    val arscBytes = loadArsc() ?: continue
+                    val resolved = resolveStringFromArsc(arscBytes, candidate.resId)
+                    sanitizeResolvedAppLabel(resolved, packageName)?.let { return it }
+                }
             }
         }
         return null
@@ -527,7 +823,7 @@ internal fun extractZipEntryPayload(localChunk: ByteArray, entry: RemoteZipEntry
                 inflater.setInput(localChunk, dataStart, compSize)
                 val out = ByteArrayOutputStream(entry.uncompressedSize.toInt().coerceIn(256, 512_000))
                 val buf = ByteArray(8192)
-                val maxOut = maxOf(entry.uncompressedSize, 4_500_000L).coerceAtMost(8_000_000L)
+                val maxOut = maxOf(entry.uncompressedSize, 6_000_000L).coerceAtMost(12_000_000L)
                 while (!inflater.finished()) {
                     val count = inflater.inflate(buf)
                     if (count <= 0) {
@@ -563,6 +859,155 @@ internal fun parseAdaptiveForegroundResIds(axml: ByteArray): List<Int> =
         preferredAttrResIds = intArrayOf(0x01010199), // drawable
         preferredAttrNames = setOf("drawable")
     )
+
+private val RAW_PACKAGE_OR_CLASS_LABEL_REGEX =
+    Regex("""^[a-z][a-z0-9_]*(\.[a-z0-9_]+){2,}(\.[A-Za-z0-9_$]+)?$""")
+
+internal fun sanitizeResolvedAppLabel(raw: String?, packageName: String): String? {
+    val cleaned = raw?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+    if (cleaned.isEmpty() || cleaned.length > 80) return null
+    if (cleaned.startsWith("@") || cleaned.startsWith("?")) return null
+    if (cleaned.equals(packageName, ignoreCase = true)) return null
+    if (RAW_PACKAGE_OR_CLASS_LABEL_REGEX.matches(cleaned)) return null
+    return cleaned
+}
+
+/**
+ * Extracts `android:label` candidates from a compiled binary AndroidManifest.xml (AXML):
+ * 1. `<application android:label="...">` (matches Android PackageManager.getApplicationLabel)
+ * 2. Launcher `<activity>` / `<activity-alias>` (LEANBACK_LAUNCHER or LAUNCHER intent-filter)
+ * 3. Any remaining `<activity>` with an explicit label as fallback
+ */
+internal fun parseManifestAppLabels(axml: ByteArray): List<ManifestLabelValue> {
+    if (axml.size < 8 || u16(axml, 0) != 0x0003) return emptyList()
+    var pos = u16(axml, 2)
+    var strings: List<String> = emptyList()
+    var resMap: IntArray = IntArray(0)
+
+    val appLabels = mutableListOf<ManifestLabelValue>()
+    val launcherActivityLabels = mutableListOf<ManifestLabelValue>()
+    val otherActivityLabels = mutableListOf<ManifestLabelValue>()
+
+    var inActivity = false
+    var currentActivityLabel: ManifestLabelValue? = null
+    var currentActivityIsLauncher = false
+
+    fun readLabelAttr(chunkPos: Int, chunkEnd: Int): ManifestLabelValue? {
+        val attrStart = u16(axml, chunkPos + 24)
+        val attrSize = u16(axml, chunkPos + 26)
+        val attrCount = u16(axml, chunkPos + 28)
+        val attrsBase = chunkPos + 16 + attrStart
+        for (i in 0 until attrCount) {
+            val aPos = attrsBase + i * attrSize
+            if (aPos + 20 > chunkEnd) break
+            val attrNameIdx = i32(axml, aPos + 4)
+            val attrResId = if (attrNameIdx in resMap.indices) resMap[attrNameIdx] else 0
+            val attrName = strings.getOrNull(attrNameIdx)
+            if (attrResId == 0x01010001 || attrName == "label") {
+                val rawValueIdx = i32(axml, aPos + 8)
+                val valueType = axml[aPos + 15].toInt() and 0xFF
+                val valueData = i32(axml, aPos + 16)
+                when {
+                    valueType == 0x03 -> {
+                        val literal = strings.getOrNull(valueData)
+                            ?: if (rawValueIdx >= 0) strings.getOrNull(rawValueIdx) else null
+                        if (!literal.isNullOrBlank()) return ManifestLabelValue.Literal(literal)
+                    }
+                    valueType == 0x01 && valueData != 0 -> {
+                        return ManifestLabelValue.ResourceRef(valueData)
+                    }
+                    rawValueIdx >= 0 -> {
+                        val literal = strings.getOrNull(rawValueIdx)
+                        if (!literal.isNullOrBlank()) return ManifestLabelValue.Literal(literal)
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    fun readNameAttr(chunkPos: Int, chunkEnd: Int): String? {
+        val attrStart = u16(axml, chunkPos + 24)
+        val attrSize = u16(axml, chunkPos + 26)
+        val attrCount = u16(axml, chunkPos + 28)
+        val attrsBase = chunkPos + 16 + attrStart
+        for (i in 0 until attrCount) {
+            val aPos = attrsBase + i * attrSize
+            if (aPos + 20 > chunkEnd) break
+            val attrNameIdx = i32(axml, aPos + 4)
+            val attrResId = if (attrNameIdx in resMap.indices) resMap[attrNameIdx] else 0
+            val attrName = strings.getOrNull(attrNameIdx)
+            if (attrResId == 0x01010003 || attrName == "name") {
+                val rawValueIdx = i32(axml, aPos + 8)
+                val valueType = axml[aPos + 15].toInt() and 0xFF
+                val valueData = i32(axml, aPos + 16)
+                if (valueType == 0x03) return strings.getOrNull(valueData)
+                if (rawValueIdx >= 0) return strings.getOrNull(rawValueIdx)
+            }
+        }
+        return null
+    }
+
+    while (pos + 8 <= axml.size) {
+        val type = u16(axml, pos)
+        val headerSize = u16(axml, pos + 2)
+        val chunkSize = i32(axml, pos + 4)
+        if (chunkSize < 8 || pos + chunkSize > axml.size) break
+        val chunkEnd = pos + chunkSize
+
+        when (type) {
+            0x0001 -> strings = parseStringPool(axml, pos)
+            0x0180 -> {
+                val count = (chunkSize - headerSize) / 4
+                if (count > 0) {
+                    resMap = IntArray(count) { idx -> i32(axml, pos + headerSize + idx * 4) }
+                }
+            }
+            0x0102 -> {
+                if (pos + 36 <= chunkEnd) {
+                    val tagName = strings.getOrNull(i32(axml, pos + 20))
+                    when (tagName) {
+                        "application" -> {
+                            readLabelAttr(pos, chunkEnd)?.let { appLabels += it }
+                        }
+                        "activity", "activity-alias" -> {
+                            inActivity = true
+                            currentActivityLabel = readLabelAttr(pos, chunkEnd)
+                            currentActivityIsLauncher = false
+                        }
+                        "category" -> {
+                            if (inActivity) {
+                                val catName = readNameAttr(pos, chunkEnd)
+                                if (catName == "android.intent.category.LEANBACK_LAUNCHER" ||
+                                    catName == "android.intent.category.LAUNCHER"
+                                ) {
+                                    currentActivityIsLauncher = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            0x0103 -> {
+                if (pos + 24 <= chunkEnd && inActivity) {
+                    val tagName = strings.getOrNull(i32(axml, pos + 20))
+                    if (tagName == "activity" || tagName == "activity-alias") {
+                        currentActivityLabel?.let { lbl ->
+                            if (currentActivityIsLauncher) launcherActivityLabels += lbl
+                            else otherActivityLabels += lbl
+                        }
+                        inActivity = false
+                        currentActivityLabel = null
+                        currentActivityIsLauncher = false
+                    }
+                }
+            }
+        }
+        pos += chunkSize
+    }
+
+    return (appLabels + launcherActivityLabels + otherActivityLabels).distinct()
+}
 
 private fun parseAxmlRefAttributes(
     axml: ByteArray,
@@ -698,6 +1143,174 @@ internal fun resolvePathsFromArsc(arsc: ByteArray, resId: Int): List<String> {
         pos += chunkSize
     }
     return resolved.toList()
+}
+
+/**
+ * Resolves a string resource ID (e.g., `@string/app_name`) from `resources.arsc` using
+ * locale-aware `ResTable_config` scoring (preferring device locale -> default `values/` -> `en`),
+ * O(1) lazy string-pool reads, and recursive reference-alias resolution.
+ */
+internal fun resolveStringFromArsc(
+    arsc: ByteArray,
+    resId: Int,
+    preferredLang: String = Locale.getDefault().language,
+    preferredCountry: String = Locale.getDefault().country,
+    depth: Int = 0
+): String? {
+    if (depth > 4 || arsc.size < 12 || u16(arsc, 0) != 0x0002) return null
+    val targetPkgId = (resId ushr 24) and 0xFF
+    val targetTypeId = (resId ushr 16) and 0xFF
+    val targetEntryId = resId and 0xFFFF
+    val prefLang = preferredLang.lowercase(Locale.US)
+    val prefCountry = preferredCountry.uppercase(Locale.US)
+
+    var globalPoolStart = -1
+    var bestScore = Int.MIN_VALUE
+    var bestString: String? = null
+    var pos = u16(arsc, 2)
+
+    while (pos + 8 <= arsc.size) {
+        val type = u16(arsc, pos)
+        val headerSize = u16(arsc, pos + 2)
+        val chunkSize = i32(arsc, pos + 4)
+        if (chunkSize < 8 || pos + chunkSize > arsc.size) break
+
+        if (type == 0x0001 && globalPoolStart < 0) {
+            globalPoolStart = pos
+        } else if (type == 0x0200 && globalPoolStart >= 0) {
+            val pkgId = i32(arsc, pos + 8)
+            if (pkgId == targetPkgId) {
+                var subPos = pos + headerSize
+                val pkgEnd = pos + chunkSize
+                while (subPos + 8 <= pkgEnd) {
+                    val subType = u16(arsc, subPos)
+                    val subHeaderSize = u16(arsc, subPos + 2)
+                    val subSize = i32(arsc, subPos + 4)
+                    if (subSize < 8 || subPos + subSize > pkgEnd) break
+
+                    if (subType == 0x0201 && subPos + 20 <= pkgEnd) {
+                        val typeId = arsc[subPos + 8].toInt() and 0xFF
+                        val flags = arsc[subPos + 9].toInt() and 0xFF
+                        val entryCount = i32(arsc, subPos + 12)
+                        val entriesStart = i32(arsc, subPos + 16)
+                        if (typeId == targetTypeId && entryCount > 0) {
+                            val relOffset = findArscEntryOffset(arsc, subPos, subHeaderSize, subSize, flags, entryCount, targetEntryId)
+                            if (relOffset >= 0) {
+                                val ePos = subPos + entriesStart + relOffset
+                                if (ePos + 8 <= subPos + subSize) {
+                                    val eSize = u16(arsc, ePos)
+                                    val eFlags = u16(arsc, ePos + 2)
+                                    val isComplex = (eFlags and 0x01) != 0
+                                    val isCompact = (eFlags and 0x08) != 0
+                                    var valType = -1
+                                    var valData = 0
+                                    if (isCompact) {
+                                        valType = (eFlags ushr 8) and 0xFF
+                                        valData = i32(arsc, ePos + 4)
+                                    } else if (!isComplex) {
+                                        val valPos = ePos + eSize
+                                        if (valPos + 8 <= subPos + subSize) {
+                                            valType = arsc[valPos + 3].toInt() and 0xFF
+                                            valData = i32(arsc, valPos + 4)
+                                        }
+                                    }
+                                    val candidate = when {
+                                        valType == 0x03 -> readStringFromPool(arsc, globalPoolStart, valData)?.trim()
+                                        valType == 0x01 && valData != 0 && valData != resId ->
+                                            resolveStringFromArsc(arsc, valData, prefLang, prefCountry, depth + 1)
+                                        else -> null
+                                    }
+                                    if (!candidate.isNullOrBlank()) {
+                                        val score = scoreArscStringConfig(arsc, subPos, subHeaderSize, prefLang, prefCountry)
+                                        if (score > bestScore) {
+                                            bestScore = score
+                                            bestString = candidate
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    subPos += subSize
+                }
+            }
+        }
+        pos += chunkSize
+    }
+    return bestString
+}
+
+private fun scoreArscStringConfig(
+    arsc: ByteArray,
+    subPos: Int,
+    subHeaderSize: Int,
+    prefLang: String,
+    prefCountry: String
+): Int {
+    if (subHeaderSize < 32 || subPos + 32 > arsc.size) return 90
+    val configSize = i32(arsc, subPos + 20)
+    if (configSize < 12) return 90
+    val mcc = u16(arsc, subPos + 24)
+    val mnc = u16(arsc, subPos + 26)
+    val l0 = arsc[subPos + 28].toInt() and 0xFF
+    val l1 = arsc[subPos + 29].toInt() and 0xFF
+    val c0 = arsc[subPos + 30].toInt() and 0xFF
+    val c1 = arsc[subPos + 31].toInt() and 0xFF
+
+    val isDefaultLocale = l0 == 0 && l1 == 0 && c0 == 0 && c1 == 0
+    val lang = if (l0 in 0x61..0x7A && l1 in 0x61..0x7A) "${l0.toChar()}${l1.toChar()}" else ""
+    val country = if (c0 in 0x41..0x5A && c1 in 0x41..0x5A) "${c0.toChar()}${c1.toChar()}" else ""
+    val carrierPenalty = if (mcc != 0 || mnc != 0) -15 else 0
+
+    val base = when {
+        lang.isNotEmpty() && lang == prefLang && country.isNotEmpty() && country == prefCountry -> 100
+        lang.isNotEmpty() && lang == prefLang && country.isEmpty() -> 95
+        isDefaultLocale -> 90
+        lang == "en" && country.isEmpty() -> 85
+        lang == "en" -> 80
+        lang.isNotEmpty() && lang == prefLang -> 75
+        else -> 20
+    }
+    return base + carrierPenalty
+}
+
+private fun readStringFromPool(buf: ByteArray, chunkStart: Int, index: Int): String? {
+    if (chunkStart < 0 || chunkStart + 28 > buf.size) return null
+    val headerSize = u16(buf, chunkStart + 2)
+    val chunkSize = i32(buf, chunkStart + 4)
+    val chunkEnd = minOf(buf.size, chunkStart + chunkSize)
+    val stringCount = i32(buf, chunkStart + 8)
+    if (index !in 0 until stringCount) return null
+    val flags = i32(buf, chunkStart + 16)
+    val stringsStart = i32(buf, chunkStart + 20)
+    val isUtf8 = (flags and 0x100) != 0
+
+    val offPos = chunkStart + headerSize + index * 4
+    if (offPos + 4 > chunkEnd) return null
+    val dataBase = chunkStart + stringsStart
+    var p = dataBase + i32(buf, offPos)
+    if (p < dataBase || p >= chunkEnd) return null
+
+    return if (isUtf8) {
+        val b0 = buf[p++].toInt() and 0xFF
+        if ((b0 and 0x80) != 0 && p < chunkEnd) p++
+        if (p >= chunkEnd) return null
+        var byteLen = buf[p++].toInt() and 0xFF
+        if ((byteLen and 0x80) != 0 && p < chunkEnd) {
+            byteLen = ((byteLen and 0x7F) shl 8) or (buf[p++].toInt() and 0xFF)
+        }
+        if (byteLen >= 0 && p + byteLen <= chunkEnd) String(buf, p, byteLen, Charsets.UTF_8) else null
+    } else {
+        if (p + 2 > chunkEnd) return null
+        var charLen = u16(buf, p)
+        p += 2
+        if ((charLen and 0x8000) != 0 && p + 2 <= chunkEnd) {
+            charLen = ((charLen and 0x7FFF) shl 16) or u16(buf, p)
+            p += 2
+        }
+        val byteLen = charLen * 2
+        if (byteLen >= 0 && p + byteLen <= chunkEnd) String(buf, p, byteLen, Charsets.UTF_16LE) else null
+    }
 }
 
 private fun findArscEntryOffset(

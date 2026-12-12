@@ -214,6 +214,7 @@ private val ALLOWED_LAUNCHER_CONFIG_ROOTS = listOf(
     "/sdcard/Documents/A4TVBridge",
     "/sdcard/Android/data/com.spocky.projengmenu/files",
     "/sdcard/Android/data/me.efesser.flauncher/files",
+    "/sdcard/Android/data/app.aura.home/files",
     "/sdcard/Android/data/com.aura.tv/files"
 )
 

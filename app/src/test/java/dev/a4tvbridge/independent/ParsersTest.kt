@@ -746,5 +746,315 @@ class ParsersTest {
         assertEquals(AppCategory.SYSTEM, categorizePackage("com.android.tv.settings", isSystem = true))
         assertEquals(AppCategory.SYSTEM, categorizePackage("com.google.android.gms", isSystem = true))
         assertEquals(AppCategory.SYSTEM, categorizePackage("com.xiaomi.mitv.service", isSystem = true))
+
+        // Newly added real TV apps
+        assertEquals(AppCategory.LAUNCHERS, categorizePackage("app.aura.home", isSystem = false))
+        assertEquals(AppCategory.MEDIA, categorizePackage("app.netmirror.newtv", isSystem = false))
+        assertEquals(AppCategory.MEDIA, categorizePackage("com.amazon.minitv.androidtv.app", isSystem = false))
+        assertEquals(AppCategory.MEDIA, categorizePackage("com.community.mbox.tv", isSystem = false))
+        assertEquals(AppCategory.MEDIA, categorizePackage("com.cricfytv.sports", isSystem = false))
+    }
+
+    @Test fun resolvesAccurateInstalledTvAppNamesAndFallbackFormatting() {
+        TvAppIconLoader.clearLabelCacheForTests()
+        try {
+            assertEquals("Aura TV", displayName("app.aura.home"))
+            assertEquals("NetMirror", displayName("app.netmirror.newtv"))
+            assertEquals("TiviMate", displayName("ar.tvplayer.tv"))
+            assertEquals("Prime Video", displayName("com.amazon.amazonvideo.livingroom"))
+            assertEquals("Amazon miniTV", displayName("com.amazon.minitv.androidtv.app"))
+            assertEquals("MovieBox", displayName("com.community.mbox.tv"))
+            assertEquals("Cricfy TV", displayName("com.cricfytv.sports"))
+            assertEquals("AC Bridge", displayName("com.cybercat.acbridge"))
+            assertEquals("Downloader", displayName("com.esaba.downloader"))
+            assertEquals("EZVIZ", displayName("com.ezviz.tv"))
+            assertEquals("AIDA64", displayName("com.finalwire.aida64"))
+            assertEquals("Google Cast", displayName("com.google.android.apps.mediashell"))
+
+            // Smart fallback strips leading TLDs and generic suffixes & splits camelCase/acronyms
+            assertEquals("Example", humanizePackageFallback("app.example.home"))
+            assertEquals("My Cool Player", humanizePackageFallback("com.vendor.myCoolPlayer.androidtv"))
+            assertEquals("IPTV Pro", humanizePackageFallback("com.demo.iptv_pro.tv"))
+            assertEquals("Stremio", humanizePackageFallback("com.stremio.one"))
+
+            // Authentic extracted APK label takes #1 priority in displayName()
+            assertEquals("Chromecast built-in", TvAppIconLoader.putCachedLabel(null, "com.google.android.apps.mediashell", "Chromecast built-in"))
+            assertEquals("Chromecast built-in", displayName("com.google.android.apps.mediashell"))
+
+            // Sanitizer accepts valid brand names & rejects raw resource refs / package / class names
+            assertEquals("1.1.1.1", sanitizeResolvedAppLabel("1.1.1.1", "com.cloudflare.onedotonedotonedotone"))
+            assertEquals("Dr.Web", sanitizeResolvedAppLabel("Dr.Web", "com.drweb"))
+            assertEquals(null, sanitizeResolvedAppLabel("@string/app_name", "com.example.demo"))
+            assertEquals(null, sanitizeResolvedAppLabel("com.example.demo", "com.example.demo"))
+            assertEquals(null, sanitizeResolvedAppLabel("com.example.demo.MainActivity", "com.example.demo"))
+        } finally {
+            TvAppIconLoader.clearLabelCacheForTests()
+        }
+    }
+
+    @Test fun parsesManifestLabelsForLiteralResourceRefAndLauncherActivityFallback() {
+        fun u16(out: java.io.ByteArrayOutputStream, v: Int) {
+            out.write(v and 0xFF)
+            out.write((v ushr 8) and 0xFF)
+        }
+        fun i32(out: java.io.ByteArrayOutputStream, v: Int) {
+            out.write(v and 0xFF)
+            out.write((v ushr 8) and 0xFF)
+            out.write((v ushr 16) and 0xFF)
+            out.write((v ushr 24) and 0xFF)
+        }
+        fun buildStringPool(strings: List<String>): ByteArray {
+            val offsets = IntArray(strings.size)
+            val data = java.io.ByteArrayOutputStream()
+            strings.forEachIndexed { idx, s ->
+                offsets[idx] = data.size()
+                val utf8 = s.toByteArray(Charsets.UTF_8)
+                data.write(s.length and 0x7F)
+                data.write(utf8.size and 0x7F)
+                data.write(utf8)
+                data.write(0)
+            }
+            while (data.size() % 4 != 0) data.write(0)
+            val headerSize = 28
+            val offsetsSize = strings.size * 4
+            val stringsStart = headerSize + offsetsSize
+            val chunkSize = stringsStart + data.size()
+            val out = java.io.ByteArrayOutputStream()
+            u16(out, 0x0001)
+            u16(out, headerSize)
+            i32(out, chunkSize)
+            i32(out, strings.size)
+            i32(out, 0) // styleCount
+            i32(out, 0x100) // UTF-8
+            i32(out, stringsStart)
+            i32(out, 0)
+            offsets.forEach { i32(out, it) }
+            out.write(data.toByteArray())
+            return out.toByteArray()
+        }
+        fun buildResMap(ids: IntArray): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            u16(out, 0x0180)
+            u16(out, 8)
+            i32(out, 8 + ids.size * 4)
+            ids.forEach { i32(out, it) }
+            return out.toByteArray()
+        }
+        fun buildStartElem(tagIdx: Int, attrs: List<Triple<Int, Int, Pair<Int, Int>>>): ByteArray {
+            // Triple(nameIdx, rawValIdx, valueType to valueData)
+            val out = java.io.ByteArrayOutputStream()
+            val size = 36 + attrs.size * 20
+            u16(out, 0x0102)
+            u16(out, 16)
+            i32(out, size)
+            i32(out, 1) // line
+            i32(out, -1) // comment
+            i32(out, -1) // ns
+            i32(out, tagIdx)
+            u16(out, 20) // attrStart
+            u16(out, 20) // attrSize
+            u16(out, attrs.size)
+            u16(out, 0); u16(out, 0); u16(out, 0)
+            for ((nameIdx, rawValIdx, typed) in attrs) {
+                i32(out, -1) // ns
+                i32(out, nameIdx)
+                i32(out, rawValIdx)
+                u16(out, 8) // valueSize
+                out.write(0) // res0
+                out.write(typed.first and 0xFF)
+                i32(out, typed.second)
+            }
+            return out.toByteArray()
+        }
+        fun buildEndElem(tagIdx: Int): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            u16(out, 0x0103)
+            u16(out, 16)
+            i32(out, 24)
+            i32(out, 1)
+            i32(out, -1)
+            i32(out, -1)
+            i32(out, tagIdx)
+            return out.toByteArray()
+        }
+        fun wrapAxml(vararg chunks: ByteArray): ByteArray {
+            val total = 8 + chunks.sumOf { it.size }
+            val out = java.io.ByteArrayOutputStream()
+            u16(out, 0x0003)
+            u16(out, 8)
+            i32(out, total)
+            chunks.forEach { out.write(it) }
+            return out.toByteArray()
+        }
+
+        // Case 1: <application android:label="NetMirror"> (literal string)
+        val strings1 = listOf("label", "application", "NetMirror")
+        val axml1 = wrapAxml(
+            buildStringPool(strings1),
+            buildResMap(intArrayOf(0x01010001)),
+            buildStartElem(1, listOf(Triple(0, 2, 0x03 to 2))),
+            buildEndElem(1)
+        )
+        assertEquals(listOf(ManifestLabelValue.Literal("NetMirror")), parseManifestAppLabels(axml1))
+
+        // Case 2: <application android:label="@0x7f110001"> (resource ref)
+        val strings2 = listOf("label", "application")
+        val axml2 = wrapAxml(
+            buildStringPool(strings2),
+            buildResMap(intArrayOf(0x01010001)),
+            buildStartElem(1, listOf(Triple(0, -1, 0x01 to 0x7f110001))),
+            buildEndElem(1)
+        )
+        assertEquals(listOf(ManifestLabelValue.ResourceRef(0x7f110001)), parseManifestAppLabels(axml2))
+
+        // Case 3: <application> has no label; launcher <activity> has android:label="Aura TV"
+        val strings3 = listOf("label", "name", "application", "activity", "category", "android.intent.category.LEANBACK_LAUNCHER", "Aura TV", "Settings")
+        val axml3 = wrapAxml(
+            buildStringPool(strings3),
+            buildResMap(intArrayOf(0x01010001, 0x01010003)),
+            buildStartElem(2, emptyList()),
+            buildStartElem(3, listOf(Triple(0, 7, 0x03 to 7))), // non-launcher activity first
+            buildEndElem(3),
+            buildStartElem(3, listOf(Triple(0, 6, 0x03 to 6))), // launcher activity second
+            buildStartElem(4, listOf(Triple(1, 5, 0x03 to 5))),
+            buildEndElem(4),
+            buildEndElem(3),
+            buildEndElem(2)
+        )
+        assertEquals(
+            listOf(ManifestLabelValue.Literal("Aura TV"), ManifestLabelValue.Literal("Settings")),
+            parseManifestAppLabels(axml3)
+        )
+    }
+
+    @Test fun resolvesLocalizedAndCompactStringsFromBinaryArsc() {
+        fun u16(out: java.io.ByteArrayOutputStream, v: Int) {
+            out.write(v and 0xFF)
+            out.write((v ushr 8) and 0xFF)
+        }
+        fun i32(out: java.io.ByteArrayOutputStream, v: Int) {
+            out.write(v and 0xFF)
+            out.write((v ushr 8) and 0xFF)
+            out.write((v ushr 16) and 0xFF)
+            out.write((v ushr 24) and 0xFF)
+        }
+        fun buildStringPool(strings: List<String>): ByteArray {
+            val offsets = IntArray(strings.size)
+            val data = java.io.ByteArrayOutputStream()
+            strings.forEachIndexed { idx, s ->
+                offsets[idx] = data.size()
+                val utf8 = s.toByteArray(Charsets.UTF_8)
+                data.write(s.length and 0x7F)
+                data.write(utf8.size and 0x7F)
+                data.write(utf8)
+                data.write(0)
+            }
+            while (data.size() % 4 != 0) data.write(0)
+            val headerSize = 28
+            val stringsStart = headerSize + strings.size * 4
+            val chunkSize = stringsStart + data.size()
+            val out = java.io.ByteArrayOutputStream()
+            u16(out, 0x0001)
+            u16(out, headerSize)
+            i32(out, chunkSize)
+            i32(out, strings.size)
+            i32(out, 0)
+            i32(out, 0x100) // UTF-8
+            i32(out, stringsStart)
+            i32(out, 0)
+            offsets.forEach { i32(out, it) }
+            out.write(data.toByteArray())
+            return out.toByteArray()
+        }
+        fun buildTypeChunk(
+            typeId: Int,
+            lang: String,
+            country: String,
+            entries: List<Triple<Int, Int, Boolean>> // (valType, valData, isCompact)
+        ): ByteArray {
+            val headerSize = 20 + 36 // ResTable_type header + 36-byte ResTable_config
+            val entryBytes = java.io.ByteArrayOutputStream()
+            val offsets = IntArray(entries.size)
+            entries.forEachIndexed { idx, (valType, valData, compact) ->
+                offsets[idx] = entryBytes.size()
+                if (compact) {
+                    u16(entryBytes, idx) // key
+                    u16(entryBytes, 0x08 or ((valType and 0xFF) shl 8)) // FLAG_COMPACT + dataType
+                    i32(entryBytes, valData)
+                } else {
+                    u16(entryBytes, 8) // entry size
+                    u16(entryBytes, 0) // flags
+                    i32(entryBytes, idx) // key
+                    u16(entryBytes, 8) // Res_value size
+                    entryBytes.write(0) // res0
+                    entryBytes.write(valType and 0xFF)
+                    i32(entryBytes, valData)
+                }
+            }
+            val entriesStart = headerSize + entries.size * 4
+            val chunkSize = entriesStart + entryBytes.size()
+            val out = java.io.ByteArrayOutputStream()
+            u16(out, 0x0201)
+            u16(out, headerSize)
+            i32(out, chunkSize)
+            out.write(typeId and 0xFF)
+            out.write(0) // flags
+            u16(out, 0)
+            i32(out, entries.size)
+            i32(out, entriesStart)
+            // ResTable_config (36 bytes)
+            i32(out, 36)
+            u16(out, 0); u16(out, 0) // mcc, mnc
+            out.write(if (lang.length == 2) lang[0].code else 0)
+            out.write(if (lang.length == 2) lang[1].code else 0)
+            out.write(if (country.length == 2) country[0].code else 0)
+            out.write(if (country.length == 2) country[1].code else 0)
+            repeat(24) { out.write(0) }
+            offsets.forEach { i32(out, it) }
+            out.write(entryBytes.toByteArray())
+            return out.toByteArray()
+        }
+
+        // Global strings: 0="العربية", 1="TiviMate", 2="TiviMate ES"
+        val pool = buildStringPool(listOf("ArabicLabel", "TiviMate", "TiviMate ES"))
+        // Put Arabic config FIRST to verify locale scoring does NOT blindly take the first entry!
+        val arChunk = buildTypeChunk(typeId = 0x0e, lang = "ar", country = "", entries = listOf(Triple(0x03, 0, false)))
+        // Default config has entry 0 = "TiviMate" (compact) and entry 1 = reference alias -> 0x7f0e0000
+        val defaultChunk = buildTypeChunk(
+            typeId = 0x0e,
+            lang = "",
+            country = "",
+            entries = listOf(Triple(0x03, 1, true), Triple(0x01, 0x7f0e0000, false))
+        )
+        val esChunk = buildTypeChunk(typeId = 0x0e, lang = "es", country = "", entries = listOf(Triple(0x03, 2, false)))
+
+        val pkgHeaderSize = 288
+        val pkgSize = pkgHeaderSize + arChunk.size + defaultChunk.size + esChunk.size
+        val pkg = java.io.ByteArrayOutputStream()
+        u16(pkg, 0x0200)
+        u16(pkg, pkgHeaderSize)
+        i32(pkg, pkgSize)
+        i32(pkg, 0x7f) // pkgId
+        repeat(pkgHeaderSize - 12) { pkg.write(0) }
+        pkg.write(arChunk)
+        pkg.write(defaultChunk)
+        pkg.write(esChunk)
+        val pkgBytes = pkg.toByteArray()
+
+        val arsc = java.io.ByteArrayOutputStream()
+        u16(arsc, 0x0002) // RES_TABLE_TYPE
+        u16(arsc, 12)
+        i32(arsc, 12 + pool.size + pkgBytes.size)
+        i32(arsc, 1) // packageCount
+        arsc.write(pool)
+        arsc.write(pkgBytes)
+        val arscBytes = arsc.toByteArray()
+
+        // English device selects default "TiviMate" over earlier Arabic chunk
+        assertEquals("TiviMate", resolveStringFromArsc(arscBytes, 0x7f0e0000, preferredLang = "en", preferredCountry = "US"))
+        // Reference-alias entry 0x7f0e0001 follows indirection to 0x7f0e0000 -> "TiviMate"
+        assertEquals("TiviMate", resolveStringFromArsc(arscBytes, 0x7f0e0001, preferredLang = "en", preferredCountry = "US"))
+        // Spanish device selects localized Spanish string
+        assertEquals("TiviMate ES", resolveStringFromArsc(arscBytes, 0x7f0e0000, preferredLang = "es", preferredCountry = "ES"))
     }
 }

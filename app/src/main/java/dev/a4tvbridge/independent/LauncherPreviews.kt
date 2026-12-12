@@ -63,7 +63,7 @@ internal fun launcherVisualPreviewFor(packageName: String): LauncherVisualPrevie
     val lower = packageName.trim().lowercase()
     if (lower.isEmpty()) return null
     featuredLauncherPreviews.firstOrNull { it.app.packageName.equals(lower, ignoreCase = true) }?.let { return it }
-    if (lower.contains("aura") && (lower.contains("tv") || lower.contains("cookedzera"))) {
+    if (lower == "app.aura.home" || (lower.contains("aura") && (lower.contains("tv") || lower.contains("cookedzera")))) {
         return featuredLauncherPreviews.first { it.app == ReleaseApp.AURA_TV }
     }
     return null
