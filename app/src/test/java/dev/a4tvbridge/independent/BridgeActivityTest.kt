@@ -1940,8 +1940,9 @@ class BridgeActivityTest {
                 assertEquals("mirror_action_controls", topSlotSwapped.getChildAt(0).tag)
                 assertEquals("mirror_dpad_controls", bottomSlotSwapped.getChildAt(0).tag)
 
-                // Reset to defaults and verify live state + Mirroring Settings sheet UI
+                // Reset to defaults and re-open Mirror cleanly to verify live state + Mirroring Settings sheet UI
                 MirrorSettingsStore.reset(app)
+                app.show(Panel.DASHBOARD)
                 app.show(Panel.MIRROR)
                 val liveViews = flatten(app.window.decorView).toList()
                 val liveTexts = liveViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
@@ -2003,6 +2004,129 @@ class BridgeActivityTest {
                 fakeTv.close()
             }
         }
+    }
+
+    @Test fun screenMirrorFullscreenOverlayRotationAndToolbarControlsWork() {
+        val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        controller.use {
+            val app = controller.get()
+            val fakeTv = TvConnection.createForTest { TerminalResult(0, "") }
+            try {
+                MirrorSettingsStore.reset(app)
+                app.replaceConnection(fakeTv)
+                app.show(Panel.MIRROR)
+
+                val initialViews = flatten(app.window.decorView).toList()
+                val fullscreenBtn = initialViews.first { it.contentDescription == "Fullscreen Screen Mirror" }
+                fullscreenBtn.performClick()
+
+                // 1. Landscape Side-Bars Fit Mode (Screenshot 1)
+                assertTrue(app.mirrorFullscreen)
+                assertFalse(app.mirrorOverlayLayout)
+                assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, app.requestedOrientation)
+                val sideBarsViews = flatten(app.window.decorView).toList()
+                assertTrue(sideBarsViews.any { it.tag == "mirror_landscape_sidebars_layout" })
+                assertTrue(sideBarsViews.any { it.tag == "mirror_left_rail" })
+                assertTrue(sideBarsViews.any { it.tag == "mirror_right_rail" })
+                assertTrue(sideBarsViews.any { it.tag == "mirror_fullscreen_top_toolbar" })
+                assertTrue(sideBarsViews.any { it.tag == "mirror_fullscreen_bottom_toolbar" })
+
+                // 2. Toggle Edge-to-Edge Fullscreen Overlay Mode (Screenshot 2: Cross D-Pad + Cross Action Pad)
+                sideBarsViews.first { it.contentDescription == "Switch to Edge-to-Edge Overlay Layout" }.performClick()
+                assertTrue(app.mirrorOverlayLayout)
+                val overlayViews = flatten(app.window.decorView).toList()
+                assertTrue(overlayViews.any { it.tag == "mirror_overlay_safe_area" })
+                assertTrue(overlayViews.any { it.tag == "mirror_fs_dpad_cross" })
+                assertTrue(overlayViews.any { it.tag == "mirror_fs_actions_cross" })
+
+                // 3. Toggle Dark Backdrop, Lock Video Touch, Hide Toolbars, and Restore Toolbars
+                overlayViews.first { it.contentDescription == "Toggle Dark Backdrop" }.performClick()
+                assertTrue(app.mirrorDarkBackdrop)
+                flatten(app.window.decorView).first { it.contentDescription == "Lock Video Touch Input" }.performClick()
+                assertTrue(app.mirrorTouchLocked)
+                flatten(app.window.decorView).first { it.contentDescription == "Hide Mirror Toolbars" }.performClick()
+                assertTrue(app.mirrorToolbarsHidden)
+                flatten(app.window.decorView).first { it.contentDescription == "Show Mirror Toolbars" }.performClick()
+                assertFalse(app.mirrorToolbarsHidden)
+
+                // 4. Rotate screen from Landscape to Portrait while in Fullscreen
+                flatten(app.window.decorView).first { it.contentDescription == "Rotate Screen Mirror" }.performClick()
+                assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, app.requestedOrientation)
+
+                // 5. Back navigation exits Fullscreen Mirror cleanly instead of leaving Mirror
+                assertTrue(app.handleBackNavigation())
+                assertFalse(app.mirrorFullscreen)
+                assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, app.requestedOrientation)
+            } finally {
+                app.replaceConnection(null)
+                fakeTv.close()
+            }
+        }
+    }
+
+    @Test fun mirrorHighSpeedStreamPrimitivesWork() {
+        // 1. wm size parsing (prefers Override over Physical)
+        assertEquals(1920 to 1080, parseWmSizeOutput("Physical size: 1920x1080\n"))
+        assertEquals(1280 to 720, parseWmSizeOutput("Physical size: 3840x2160\nOverride size: 1280x720\n"))
+        assertEquals(null, parseWmSizeOutput("not a size"))
+
+        // 2. 16-pixel-aligned hardware encoder target sizing
+        assertEquals(null, computeStreamEncodeSize(1920, 1080, MirrorResolutionLimit.NATIVE))
+        assertEquals(null, computeStreamEncodeSize(1920, 1080, MirrorResolutionLimit.P1080))
+        val size800 = computeStreamEncodeSize(1920, 1080, MirrorResolutionLimit.P800)!!
+        assertEquals(0, size800.first % 16)
+        assertEquals(0, size800.second % 16)
+        assertEquals(1424 to 800, size800)
+        assertEquals(1280 to 720, computeStreamEncodeSize(1920, 1080, MirrorResolutionLimit.P720))
+
+        // 3. H.264 screenrecord command builder respects bitrate & target size
+        val cmd = buildScreenrecordH264Command(
+            MirrorSettings(videoBitrateMbps = 4, resolutionLimit = MirrorResolutionLimit.P800),
+            1424 to 800
+        )
+        assertEquals("screenrecord --output-format=h264 --bit-rate 4000000 --size 1424x800 --time-limit 180 -", cmd)
+
+        // 4. Streaming Annex-B NAL splitter handles 3-byte & 4-byte start codes split across arbitrary chunks
+        val rawAnnexB = byteArrayOf(
+            0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1E, // SPS (type 7)
+            0x00, 0x00, 0x01, 0x68, 0xCE.toByte(), 0x3C,     // PPS (type 8, 3-byte start code)
+            0x00, 0x00, 0x00, 0x01, 0x65, 0x88.toByte(), 0x84.toByte() // IDR (type 5)
+        )
+        val nals = mutableListOf<ByteArray>()
+        val splitter = AnnexBNalSplitter()
+        // Feed 2 bytes at a time to stress chunk-boundary splitting
+        var pos = 0
+        while (pos < rawAnnexB.size) {
+            val len = minOf(2, rawAnnexB.size - pos)
+            splitter.feed(rawAnnexB, pos, len) { nals += it }
+            pos += len
+        }
+        splitter.flush { nals += it }
+        assertEquals(3, nals.size)
+        assertEquals(7, h264NalUnitType(nals[0]))
+        assertEquals(8, h264NalUnitType(nals[1]))
+        assertEquals(5, h264NalUnitType(nals[2]))
+
+        // 5. Fast raw RGBA screencap decoder (16-byte Android 9+ header) preserves native dims
+        val w = 160
+        val h = 100
+        val rawFrame = ByteArray(16 + w * h * 4)
+        fun putLe(off: Int, v: Int) {
+            rawFrame[off] = (v and 0xFF).toByte()
+            rawFrame[off + 1] = ((v ushr 8) and 0xFF).toByte()
+            rawFrame[off + 2] = ((v ushr 16) and 0xFF).toByte()
+            rawFrame[off + 3] = ((v ushr 24) and 0xFF).toByte()
+        }
+        putLe(0, w)
+        putLe(4, h)
+        putLe(8, 1) // RGBA_8888
+        putLe(12, 0) // colorspace
+        val decoded = decodeRawScreencapFrame(rawFrame, MirrorResolutionLimit.NATIVE)
+        assertNotNull(decoded)
+        assertEquals(160, decoded!!.nativeWidth)
+        assertEquals(100, decoded.nativeHeight)
+        assertEquals(160, decoded.bitmap.width)
+        assertEquals(100, decoded.bitmap.height)
     }
 
     private fun flatten(node: View): Sequence<View> = sequence {

@@ -111,6 +111,21 @@ class BridgeActivity : Activity() {
     private var undoToastTimerBadge: TextView? = null
     private var undoToastActionBtn: TextView? = null
 
+    // Preserved Screen Mirror fullscreen, rotation & PiP state
+    internal var mirrorFullscreen = false
+    internal var mirrorOverlayLayout = false
+    internal var mirrorDarkBackdrop = false
+    internal var mirrorTouchLocked = false
+    internal var mirrorControlsVisible = true
+    internal var mirrorToolbarsHidden = false
+    internal var mirrorPaused: Boolean? = null
+    internal var mirrorRemoteRotated = false
+    internal var mirrorOrientationLockedByUser = false
+    internal var mirrorInPip = false
+    internal var mirrorSavedStayOn: String? = null
+    internal var mirrorStayOnApplied = false
+    internal var activeMirrorStreamStop: (() -> Unit)? = null
+
     private lateinit var notice: TextView
     private var backCallback: Any? = null
 
@@ -319,8 +334,128 @@ class BridgeActivity : Activity() {
         draw()
     }
 
+    @Suppress("DEPRECATION")
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: android.content.res.Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        mirrorInPip = isInPictureInPictureMode
+        if (page == Panel.MIRROR) {
+            draw()
+        }
+    }
+
+    internal fun setImmersiveSystemBars(immersive: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (immersive) {
+            controller.systemBarsBehavior =
+                androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    internal fun enterMirrorFullscreen(overlayMode: Boolean = mirrorOverlayLayout, landscape: Boolean = true) {
+        mirrorFullscreen = true
+        mirrorOverlayLayout = overlayMode
+        mirrorToolbarsHidden = false
+        if (landscape) {
+            mirrorOrientationLockedByUser = true
+            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        draw()
+    }
+
+    internal fun exitMirrorFullscreen(restoreOrientation: Boolean = true) {
+        val wasFullscreen = mirrorFullscreen
+        mirrorFullscreen = false
+        mirrorToolbarsHidden = false
+        mirrorControlsVisible = true
+        setImmersiveSystemBars(false)
+        if (restoreOrientation && mirrorOrientationLockedByUser) {
+            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            mirrorOrientationLockedByUser = false
+        }
+        if (wasFullscreen && page == Panel.MIRROR) {
+            draw()
+        }
+    }
+
+    internal fun rotateMirrorScreen(syncRemoteRotation: Boolean) {
+        val currentlyLandscape =
+            resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ||
+                requestedOrientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE ||
+                requestedOrientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        val nextLandscape = !currentlyLandscape
+        mirrorOrientationLockedByUser = true
+        requestedOrientation = if (nextLandscape) {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        if (nextLandscape && page == Panel.MIRROR && !mirrorFullscreen) {
+            mirrorFullscreen = true
+        }
+        if (syncRemoteRotation) {
+            mirrorRemoteRotated = !mirrorRemoteRotated
+            val targetRot = if (mirrorRemoteRotated) 1 else 0
+            sendInput {
+                command(
+                    "settings put system accelerometer_rotation 0 2>/dev/null || true; " +
+                        "settings put system user_rotation $targetRot 2>/dev/null || true"
+                )
+            }
+            report(
+                "Rotated local (${if (nextLandscape) "Landscape" else "Portrait"}) & TV (${if (mirrorRemoteRotated) "90°" else "0°"}).",
+                NoticeTone.INFO
+            )
+        } else {
+            report(
+                "Rotated screen to ${if (nextLandscape) "Landscape" else "Portrait"}.",
+                NoticeTone.INFO
+            )
+        }
+        if (page == Panel.MIRROR) {
+            draw()
+        }
+    }
+
+    internal fun enterMirrorPictureInPicture(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            report("Picture-in-Picture requires Android 8.0 or newer.", NoticeTone.INFO)
+            return false
+        }
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            report("Picture-in-Picture is not supported on this device.", NoticeTone.INFO)
+            return false
+        }
+        return runCatching {
+            val params = android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(android.util.Rational(16, 9))
+                .build()
+            enterPictureInPictureMode(params)
+        }.onFailure {
+            report("Could not enter Picture-in-Picture mode.", NoticeTone.INFO)
+        }.getOrDefault(false)
+    }
+
+    internal fun isMirrorPanelActive(): Boolean = page == Panel.MIRROR
+
+    internal fun bindFullscreenMirrorRoot(root: View, contentHost: LinearLayout, noticeView: TextView) {
+        content = contentHost
+        notice = noticeView
+        setContentView(root)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        setImmersiveSystemBars(true)
+        ViewCompat.requestApplyInsets(root)
+    }
+
     override fun onStop() {
         super.onStop()
+        activeMirrorStreamStop?.invoke()
+        activeMirrorStreamStop = null
         polling?.cancel()
         polling = null
         heartbeatJob?.cancel()
@@ -627,6 +762,10 @@ class BridgeActivity : Activity() {
     }
 
     internal fun handleBackNavigation(): Boolean {
+        if (page == Panel.MIRROR && mirrorFullscreen) {
+            exitMirrorFullscreen(restoreOrientation = true)
+            return true
+        }
         if (page == Panel.FILES && folders.size > 1) {
             folders.removeAt(folders.lastIndex)
             draw()
@@ -654,6 +793,17 @@ class BridgeActivity : Activity() {
     private fun activePrimaryPanels(): Set<Panel> = primaryPanels
 
     internal fun show(next: Panel, rememberPage: Boolean = true) {
+        if (page == Panel.MIRROR && next != Panel.MIRROR) {
+            mirrorFullscreen = false
+            mirrorToolbarsHidden = false
+            mirrorControlsVisible = true
+            mirrorPaused = null
+            setImmersiveSystemBars(false)
+            if (mirrorOrientationLockedByUser) {
+                requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                mirrorOrientationLockedByUser = false
+            }
+        }
         val primaries = activePrimaryPanels()
         if (next != page && rememberPage) {
             if (next in primaries && page in primaries) screens.clear()
@@ -720,9 +870,17 @@ class BridgeActivity : Activity() {
         activeSwitchToAirMouse = null
         activeAirMouseTeardown?.invoke()
         activeAirMouseTeardown = null
+        activeMirrorStreamStop?.invoke()
+        activeMirrorStreamStop = null
         val choice = appearanceChoice()
         dark = choice.usesDark(systemUsesDark())
         useDynamicAccent = dynamicColorEnabled()
+
+        if (page == Panel.MIRROR && connection != null && (mirrorFullscreen || mirrorInPip)) {
+            renderFullscreenMirror()
+            return
+        }
+        setImmersiveSystemBars(false)
 
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(surface))
         val root = FrameLayout(this).apply { setBackgroundColor(surface) }

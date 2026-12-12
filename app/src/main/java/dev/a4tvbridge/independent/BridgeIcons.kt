@@ -18,7 +18,8 @@ internal enum class Mark {
     BACK, CLOSE, KEYBOARD, MENU, MUTE, PLAY, PREVIOUS, NEXT, MINUS, UP, LEFT, RIGHT, DOWN,
     BLUETOOTH, HEADPHONES, SPEAKER, PHONE, STREAMING_STICK, GAMEPAD, LAPTOP, HDMI,
     TIMER, LINK, SPARK, DISPLAY, BUG, POWER, MIC, CLIPBOARD, WAKE, MUSIC, CHART, LOCK, SPEED, TUNE, SEARCH,
-    CAST, WIFI, TEMP, PHOTO, SCHEDULE, KEY, STAR, THEME, TRASH
+    CAST, WIFI, TEMP, PHOTO, SCHEDULE, KEY, STAR, THEME, TRASH,
+    FULLSCREEN, FIT_SCREEN, MOON, ROTATE_SCREEN, BLOCK, PIP, VIDEO_OFF
 }
 
 internal class Glyph(activity: BridgeActivity, mark: Mark, color: Int, sizeDp: Int = 22) : View(activity) {
@@ -623,6 +624,58 @@ internal class BridgeIcon(private val mark: Mark, color: Int, private val intrin
                 line(16.8f, 19.6f, 17.8f, 6.5f)
                 line(10f, 10.2f, 10.2f, 16.4f)
                 line(14f, 10.2f, 13.8f, 16.4f)
+            }
+            Mark.FULLSCREEN -> {
+                line(4f, 9f, 4f, 5f); line(4f, 5f, 8f, 5f)
+                line(16f, 5f, 20f, 5f); line(20f, 5f, 20f, 9f)
+                line(4f, 15f, 4f, 19f); line(4f, 19f, 8f, 19f)
+                line(16f, 19f, 20f, 19f); line(20f, 19f, 20f, 15f)
+                box(8.5f, 9.2f, 15.5f, 14.8f, 1.2f, fill)
+            }
+            Mark.FIT_SCREEN -> {
+                box(3.5f, 5.5f, 20.5f, 18.5f, 2.2f, stroke)
+                line(7.2f, 11.2f, 7.2f, 8.6f); line(7.2f, 8.6f, 9.8f, 8.6f)
+                line(14.2f, 15.4f, 16.8f, 15.4f); line(16.8f, 15.4f, 16.8f, 12.8f)
+            }
+            Mark.MOON -> shape {
+                moveTo(15.2f, 4.2f)
+                cubicTo(10.5f, 4.7f, 7f, 8.6f, 7f, 13.2f)
+                cubicTo(7f, 18.2f, 11f, 21f, 15.8f, 20.4f)
+                cubicTo(17.9f, 20.1f, 19.7f, 19f, 20.8f, 17.4f)
+                cubicTo(19.5f, 17.8f, 18.2f, 17.8f, 16.8f, 17.3f)
+                cubicTo(13.5f, 16.1f, 11.9f, 12.4f, 13.1f, 9.1f)
+                cubicTo(13.6f, 7.5f, 14.7f, 6.2f, 16.1f, 5.3f)
+                cubicTo(15.8f, 4.9f, 15.5f, 4.5f, 15.2f, 4.2f)
+                close()
+            }
+            Mark.ROTATE_SCREEN -> {
+                canvas.save()
+                canvas.rotate(-45f, 12f, 12f)
+                box(8.2f, 5.4f, 15.8f, 18.6f, 1.8f, stroke)
+                canvas.restore()
+                arc(12f, 12f, 9.2f, -155f, 70f)
+                arc(12f, 12f, 9.2f, 25f, 70f)
+                line(14.8f, 3.2f, 17.2f, 4.4f); line(15.2f, 6.6f, 17.2f, 4.4f)
+                line(9.2f, 20.8f, 6.8f, 19.6f); line(8.8f, 17.4f, 6.8f, 19.6f)
+            }
+            Mark.BLOCK -> {
+                arc(12f, 12f, 8.5f, 0f, 360f)
+                line(6.2f, 17.8f, 17.8f, 6.2f)
+            }
+            Mark.PIP -> {
+                box(3f, 5f, 21f, 19f, 2.2f, stroke)
+                box(11.8f, 11.2f, 18.4f, 16.2f, 1.2f, fill)
+            }
+            Mark.VIDEO_OFF -> {
+                box(3.5f, 7f, 15f, 17f, 2f, stroke)
+                shape(stroke) {
+                    moveTo(15f, 10.5f)
+                    lineTo(20.5f, 7.6f)
+                    lineTo(20.5f, 16.4f)
+                    lineTo(15f, 13.5f)
+                    close()
+                }
+                line(3.5f, 4.2f, 20.5f, 19.8f)
             }
         }
     }

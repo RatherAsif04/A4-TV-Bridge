@@ -1610,78 +1610,17 @@ internal fun BridgeActivity.mirror() {
     val tv = connection ?: return
     pageHeader("Screen Mirror", "Tap, hold, or swipe the live TV frame to control your TV")
     var settings = MirrorSettingsStore.load(this)
-    var paused = !settings.startVideoOnOpen
-    var localLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    var orientationChangedByMirror = false
-    var remoteRotated = false
-    var savedRemoteStayOn: String? = null
-    var remoteStayOnActive = false
-    var lastSyncedClip: String? = null
-
-    val clipboardManager = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-    var clipListenerRegistered = false
-    val clipListener = android.content.ClipboardManager.OnPrimaryClipChangedListener {
-        if (!settings.syncClipboard || paused || connection !== tv) return@OnPrimaryClipChangedListener
-        val textVal = clipboardManager.primaryClip
-            ?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)
-            ?.coerceToText(this@mirror)
-            ?.toString()
-            ?.trim()
-            .orEmpty()
-        if (textVal.isNotEmpty() && textVal != lastSyncedClip) {
-            lastSyncedClip = textVal
-            scope.launch(Dispatchers.IO) {
-                runCatching { tv.pasteClipboardText(textVal) }
-            }
-        }
+    if (mirrorPaused == null) {
+        mirrorPaused = !settings.startVideoOnOpen
     }
+    var paused = mirrorPaused ?: false
 
-    fun syncClipboardBridge() {
-        val shouldSync = settings.syncClipboard && !paused
-        if (shouldSync && !clipListenerRegistered) {
-            clipboardManager.addPrimaryClipChangedListener(clipListener)
-            clipListenerRegistered = true
-            scope.launch(Dispatchers.IO) {
-                val remoteText = runCatching { tv.readTvClipboard()?.trim() }.getOrNull().orEmpty()
-                if (remoteText.isNotEmpty() && remoteText != lastSyncedClip) {
-                    lastSyncedClip = remoteText
-                    withContext(Dispatchers.Main) {
-                        clipboardManager.setPrimaryClip(android.content.ClipData.newPlainText("TV Clipboard", remoteText))
-                    }
-                }
-            }
-        } else if (!shouldSync && clipListenerRegistered) {
-            clipboardManager.removePrimaryClipChangedListener(clipListener)
-            clipListenerRegistered = false
-        }
-    }
-
-    fun syncRemoteKeepOn(forceRestore: Boolean = false) {
-        val wantOn = !forceRestore && settings.keepRemoteScreenOn && !paused
-        if (wantOn && !remoteStayOnActive) {
-            remoteStayOnActive = true
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    if (savedRemoteStayOn == null) {
-                        savedRemoteStayOn = tv.command("settings get global stay_on_while_plugged_in 2>/dev/null").text.trim()
-                    }
-                    tv.command("settings put global stay_on_while_plugged_in 3 2>/dev/null || true; svc power stayon true 2>/dev/null || true")
-                }
-            }
-        } else if (!wantOn && remoteStayOnActive) {
-            remoteStayOnActive = false
-            val restoreVal = savedRemoteStayOn?.toIntOrNull()?.coerceIn(0, 7) ?: 0
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    tv.command("settings put global stay_on_while_plugged_in $restoreVal 2>/dev/null || true")
-                    if (restoreVal == 0) {
-                        tv.command("svc power stayon false 2>/dev/null || true")
-                    }
-                }
-            }
-        }
-    }
+    val session = MirrorSessionController(
+        activity = this,
+        tv = tv,
+        getSettings = { settings },
+        isPaused = { paused }
+    )
 
     val liveDot = View(this).apply { background = rounded(greenStroke, 8) }
     val state = text("Live view", 12, successInk, true)
@@ -1708,11 +1647,15 @@ internal fun BridgeActivity.mirror() {
         setPadding(px(16), 0, px(16), 0)
     }
 
-    val screen = TouchPreview(this) { start, end, interval ->
+    val viewport = MirrorLiveViewport(this) { start, end, interval ->
         sendInput { gesture(start.first, start.second, end.first, end.second, interval) }
     }
-    screen.background = card(0xFF0D1219.toInt(), 18, outlined = true)
-    screen.clipToOutline = true
+    val screen = viewport.touchOverlay
+    viewport.background = card(0xFF0D1219.toInt(), 18, outlined = true)
+    viewport.clipToOutline = true
+    viewport.touchLocked = mirrorTouchLocked
+    var streamMode = if (paused) MirrorStreamMode.PAUSED else MirrorStreamMode.CONNECTING
+    var streamMeasuredFps = 0
 
     fun mirrorKeySurface(opacity: Float, active: Boolean = false): RippleDrawable {
         val alpha = (opacity.coerceIn(MirrorSettings.MIN_BG_OPACITY, MirrorSettings.MAX_BG_OPACITY) * 255f).roundToInt()
@@ -1731,12 +1674,13 @@ internal fun BridgeActivity.mirror() {
     val dpadBlock = column().apply { tag = "mirror_dpad_controls" }
     val actionBlock = column().apply { tag = "mirror_action_controls" }
 
-    // Quick utility strip (Rotate, Keep Screen On, Sync Clipboard, Mirroring Settings)
+    // Quick utility strip: Fullscreen | Dark Backdrop | Rotate | Lock Touch | PiP
     val utilityRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+    lateinit var fullscreenUtilBtn: ImageButton
+    lateinit var darkUtilBtn: ImageButton
     lateinit var rotateUtilBtn: ImageButton
-    lateinit var wakeUtilBtn: ImageButton
-    lateinit var clipUtilBtn: ImageButton
-    lateinit var settingsUtilBtn: ImageButton
+    lateinit var lockUtilBtn: ImageButton
+    lateinit var pipUtilBtn: ImageButton
 
     lateinit var syncMirrorStateUi: () -> Unit
     lateinit var rebuildMirrorControls: () -> Unit
@@ -1747,8 +1691,8 @@ internal fun BridgeActivity.mirror() {
             settings = updated
             rebuildMirrorControls()
             syncMirrorStateUi()
-            syncRemoteKeepOn()
-            syncClipboardBridge()
+            session.syncRemoteKeepOn()
+            session.syncClipboard()
             restartMirrorStream()
             report(
                 "Mirror settings saved (${updated.resolutionLimit.label} · ${updated.videoCodec.label} · ${updated.framerateLimitFps} fps · ${updated.videoBitrateMbps} Mbps).",
@@ -1778,61 +1722,43 @@ internal fun BridgeActivity.mirror() {
             setOnClickListener { onClick() }
         }
 
-    rotateUtilBtn = buildUtilityBtn(Mark.RESTORE, "Rotate Screen Mirror") {
-        localLandscape = !localLandscape
-        orientationChangedByMirror = true
-        requestedOrientation = if (localLandscape) {
-            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else {
-            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
-        if (settings.syncRemoteRotation) {
-            remoteRotated = !remoteRotated
-            val targetRot = if (remoteRotated) 1 else 0
-            sendInput {
-                command(
-                    "settings put system accelerometer_rotation 0 2>/dev/null || true; " +
-                        "settings put system user_rotation $targetRot 2>/dev/null || true"
-                )
-            }
-            report("Rotated local & remote TV screen (${if (remoteRotated) "90°" else "0°"}).", NoticeTone.INFO)
-        } else {
-            report("Rotated local screen (${if (localLandscape) "Landscape" else "Portrait"}).", NoticeTone.INFO)
-        }
+    fullscreenUtilBtn = buildUtilityBtn(Mark.FULLSCREEN, "Fullscreen Screen Mirror") {
+        enterMirrorFullscreen(overlayMode = false, landscape = true)
     }
-    wakeUtilBtn = buildUtilityBtn(Mark.WAKE, "Keep remote screen on") {
-        settings = MirrorSettingsStore.save(this, settings.copy(keepRemoteScreenOn = !settings.keepRemoteScreenOn))
+    darkUtilBtn = buildUtilityBtn(Mark.MOON, "Toggle Dark Backdrop") {
+        mirrorDarkBackdrop = !mirrorDarkBackdrop
         syncMirrorStateUi()
-        syncRemoteKeepOn()
         report(
-            if (settings.keepRemoteScreenOn) "Keep remote screen on enabled while streaming."
-            else "Keep remote screen on disabled.",
+            if (mirrorDarkBackdrop) "Dark Mirror backdrop enabled." else "Standard Mirror backdrop restored.",
             NoticeTone.INFO
         )
     }
-    clipUtilBtn = buildUtilityBtn(Mark.CLIPBOARD, "Synchronize Clipboard") {
-        settings = MirrorSettingsStore.save(this, settings.copy(syncClipboard = !settings.syncClipboard))
+    rotateUtilBtn = buildUtilityBtn(Mark.ROTATE_SCREEN, "Rotate Screen Mirror") {
+        rotateMirrorScreen(settings.syncRemoteRotation)
+    }
+    lockUtilBtn = buildUtilityBtn(Mark.BLOCK, "Lock Video Touch Input") {
+        mirrorTouchLocked = !mirrorTouchLocked
+        screen.touchLocked = mirrorTouchLocked
         syncMirrorStateUi()
-        syncClipboardBridge()
         report(
-            if (settings.syncClipboard) "Clipboard sync enabled while streaming."
-            else "Clipboard sync disabled.",
+            if (mirrorTouchLocked) "Video touch input locked — use control buttons to navigate."
+            else "Video touch input unlocked.",
             NoticeTone.INFO
         )
     }
-    settingsUtilBtn = buildUtilityBtn(Mark.SETTINGS, "Open Mirroring Settings") {
-        openMirrorSettings()
+    pipUtilBtn = buildUtilityBtn(Mark.PIP, "Picture-in-Picture Mode") {
+        enterMirrorPictureInPicture()
     }
-    listOf(rotateUtilBtn, wakeUtilBtn, clipUtilBtn, settingsUtilBtn).forEachIndexed { idx, btn ->
+    listOf(fullscreenUtilBtn, darkUtilBtn, rotateUtilBtn, lockUtilBtn, pipUtilBtn).forEachIndexed { idx, btn ->
         utilityRow.addView(btn, LinearLayout.LayoutParams(0, px(48), 1f).apply {
             if (idx > 0) marginStart = px(8)
         })
     }
 
-    // Add topSlot -> utilityRow -> TouchPreview -> bottomSlot
+    // Add topSlot -> utilityRow -> MirrorLiveViewport -> bottomSlot
     content.addView(topSlot, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
     content.addView(utilityRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
-    content.addView(screen, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+    content.addView(viewport, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(8)
     })
     content.addView(bottomSlot, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
@@ -1848,38 +1774,43 @@ internal fun BridgeActivity.mirror() {
         toggle.text = label
         toggle.contentDescription = "$label mirror"
         screen.placeholderText = if (paused) "Stream paused · Tap Resume to start" else "Waiting for first TV frame…"
+        viewport.background = card(if (mirrorDarkBackdrop) Color.BLACK else 0xFF0D1219.toInt(), 18, outlined = true)
         profileBadge.text = buildString {
-            append("${settings.resolutionLimit.label} · ${settings.videoCodec.label} · ${settings.framerateLimitFps} fps · ${settings.videoBitrateMbps} Mbps")
+            append(streamMode.label)
+            if (streamMeasuredFps > 0 && !paused) append(" (${streamMeasuredFps} fps)")
+            append(" · ${settings.resolutionLimit.label} · ${settings.videoCodec.label} · ${settings.framerateLimitFps} fps · ${settings.videoBitrateMbps} Mbps")
             if (settings.syncRemoteRotation) append(" · Sync Rot")
             if (settings.keepRemoteScreenOn) append(" · Stay On")
             if (settings.syncClipboard) append(" · Clip Sync")
+            if (mirrorTouchLocked) append(" · Touch Lock")
         }
-        wakeUtilBtn.background = interactiveBackground(
-            if (settings.keepRemoteScreenOn) card(tint, 14, outlined = false).apply { setStroke(px(1), accent) }
-            else card(surfaceElevated, 14, outlined = true),
-            radius = 14
-        )
-        wakeUtilBtn.setImageDrawable(BridgeIcon(Mark.WAKE, if (settings.keepRemoteScreenOn) accent else ink, px(20)))
-        clipUtilBtn.background = interactiveBackground(
-            if (settings.syncClipboard) card(tint, 14, outlined = false).apply { setStroke(px(1), accent) }
-            else card(surfaceElevated, 14, outlined = true),
-            radius = 14
-        )
-        clipUtilBtn.setImageDrawable(BridgeIcon(Mark.CLIPBOARD, if (settings.syncClipboard) accent else ink, px(20)))
-        rotateUtilBtn.background = interactiveBackground(
-            if (settings.syncRemoteRotation) card(tint, 14, outlined = false).apply { setStroke(px(1), accent) }
-            else card(surfaceElevated, 14, outlined = true),
-            radius = 14
-        )
-        rotateUtilBtn.setImageDrawable(BridgeIcon(Mark.RESTORE, if (settings.syncRemoteRotation) accent else ink, px(20)))
+        fun styleUtil(btn: ImageButton, mark: Mark, active: Boolean) {
+            btn.background = interactiveBackground(
+                if (active) card(tint, 14, outlined = false).apply { setStroke(px(1), accent) }
+                else card(surfaceElevated, 14, outlined = true),
+                radius = 14
+            )
+            btn.setImageDrawable(BridgeIcon(mark, if (active) accent else ink, px(20)))
+        }
+        styleUtil(fullscreenUtilBtn, Mark.FULLSCREEN, false)
+        styleUtil(darkUtilBtn, Mark.MOON, mirrorDarkBackdrop)
+        styleUtil(rotateUtilBtn, Mark.ROTATE_SCREEN, settings.syncRemoteRotation)
+        styleUtil(lockUtilBtn, Mark.BLOCK, mirrorTouchLocked)
+        styleUtil(pipUtilBtn, Mark.PIP, false)
     }
 
     fun toggleVideoPaused() {
         paused = !paused
+        mirrorPaused = paused
+        if (paused) {
+            streamMode = MirrorStreamMode.PAUSED
+            streamMeasuredFps = 0
+        }
         syncMirrorStateUi()
         rebuildMirrorControls()
-        syncRemoteKeepOn()
-        syncClipboardBridge()
+        session.syncRemoteKeepOn()
+        session.syncClipboard()
+        restartMirrorStream()
     }
     toggle.setOnClickListener { toggleVideoPaused() }
 
@@ -1930,8 +1861,12 @@ internal fun BridgeActivity.mirror() {
         actionBlock.removeAllViews()
         val primaryActionsRow = row()
         val actionViews = listOf<View>(
-            scaledIconBtn(Mark.CAMERA, "Screenshot") { saveScreenshot() },
-            scaledIconBtn(Mark.VIDEO, if (paused) "Resume video stream" else "Pause video stream", active = !paused) { toggleVideoPaused() },
+            scaledIconBtn(Mark.PHOTO, "Screenshot") { saveScreenshot() },
+            scaledIconBtn(
+                mark = if (paused) Mark.VIDEO_OFF else Mark.VIDEO,
+                desc = if (paused) "Resume video stream" else "Pause video stream",
+                active = paused
+            ) { toggleVideoPaused() },
             scaledIconBtn(Mark.HOME, "Home on TV") { sendKey(3) },
             scaledIconBtn(Mark.KEYBOARD, "Quick TV Keyboard") { showMirrorKeyboardDialog() },
             scaledIconBtn(Mark.BACK, "Back on TV") { sendKey(4) }
@@ -2016,7 +1951,7 @@ internal fun BridgeActivity.mirror() {
     }
     listOf(1f to "1×", 2f to "2×", 3f to "3×").forEachIndexed { idx, (factor, lbl) ->
         val zBtn = button(lbl, "Zoom mirror $lbl") {
-            screen.setZoomFactor(factor)
+            viewport.setZoomFactor(factor)
             syncZoomPills(factor)
         }.apply {
             textSize = 12f
@@ -2145,45 +2080,51 @@ internal fun BridgeActivity.mirror() {
     ScreenRecordSession.addListener(updateMirrorRecordPill)
     content.addView(captureRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
-    // Teardown live Mirror listeners & restore remote stay-on/orientation on exit
-    screen.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+    val streamEngine = MirrorLiveStreamEngine(
+        scope = scope,
+        tv = tv,
+        viewport = viewport,
+        getSettings = { settings },
+        isPaused = { paused },
+        onStatusChanged = { modeNow, fps ->
+            streamMode = modeNow
+            streamMeasuredFps = fps
+            syncMirrorStateUi()
+        },
+        onError = { error ->
+            if (isConnectionLostError(error)) {
+                handleConnectionLost(tv)
+            } else {
+                report(error.message?.take(150) ?: "The TV stream could not be read.", NoticeTone.ERROR)
+            }
+        }
+    )
+
+    activeMirrorStreamStop = { streamEngine.stop() }
+
+    // Teardown live Mirror listeners & hardware stream cleanly on detach
+    viewport.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
-            syncRemoteKeepOn()
-            syncClipboardBridge()
+            session.syncRemoteKeepOn()
+            session.syncClipboard()
+            if (!paused) streamEngine.start()
         }
 
         override fun onViewDetachedFromWindow(v: View) {
-            if (clipListenerRegistered) {
-                clipboardManager.removePrimaryClipChangedListener(clipListener)
-                clipListenerRegistered = false
-            }
-            syncRemoteKeepOn(forceRestore = true)
-            if (orientationChangedByMirror) {
-                requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                orientationChangedByMirror = false
-            }
+            streamEngine.stop()
+            session.teardown(restoreStayOn = !isMirrorPanelActive())
         }
     })
+
+    restartMirrorStream = {
+        if (paused) streamEngine.stop() else streamEngine.start()
+    }
 
     // Initial render
     rebuildMirrorControls()
     syncMirrorStateUi()
-    syncRemoteKeepOn()
-    syncClipboardBridge()
-
-    restartMirrorStream = {
-        val intervalMs = computeMirrorFrameIntervalMs(settings.framerateLimitFps)
-        watch(intervalMs = intervalMs) {
-            if (!paused) {
-                val resLimit = settings.resolutionLimit
-                val decoded = withContext(Dispatchers.IO) {
-                    val data = tv.screenshot()
-                    decodeMirrorFrame(data, resLimit) ?: error("The TV returned an unreadable frame.")
-                }
-                screen.setDecodedFrame(decoded)
-            }
-        }
-    }
+    session.syncRemoteKeepOn()
+    session.syncClipboard()
     restartMirrorStream()
 }
 
@@ -2335,7 +2276,7 @@ internal fun sampleBitmapPixelHexAndCoords(bitmap: Bitmap, normX: Float, normY: 
     return MirrorPixelSample(pxX, pxY, argb, hex, lumaPct)
 }
 
-private class TouchPreview(
+internal class TouchPreview(
     private val activity: BridgeActivity,
     val send: (Pair<Int, Int>, Pair<Int, Int>, Long) -> Unit
 ) : View(activity) {
@@ -2359,6 +2300,26 @@ private class TouchPreview(
             field = value
             invalidate()
         }
+    var fillViewport = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+    var touchLocked = false
+    var videoStreamActive = false
+        set(value) {
+            if (field != value) {
+                field = value
+                setBackgroundColor(if (value) Color.TRANSPARENT else 0xFF0D1219.toInt())
+                invalidate()
+            }
+        }
+    var externalBitmapProvider: (() -> Bitmap?)? = null
+    var onTransformChanged: (() -> Unit)? = null
+    private var externalVideoW: Int = 1920
+    private var externalVideoH: Int = 1080
     var onPixelSampled: ((MirrorPixelSample) -> Unit)? = null
     var nativeWidth: Int = 0
     var nativeHeight: Int = 0
@@ -2366,7 +2327,7 @@ private class TouchPreview(
         set(value) {
             if (field != value) {
                 field = value
-                if (frame == null) invalidate()
+                if (frame == null && !videoStreamActive) invalidate()
             }
         }
     var frame: Bitmap? = null
@@ -2374,6 +2335,18 @@ private class TouchPreview(
             field = value
             invalidate()
         }
+
+    fun setExternalVideoSize(w: Int, h: Int) {
+        if (w > 0 && h > 0) {
+            externalVideoW = w
+            externalVideoH = h
+            invalidate()
+        }
+    }
+
+    fun currentZoomFactor(): Float = zoomFactor
+    fun currentPanX(): Float = panX
+    fun currentPanY(): Float = panY
 
     fun setDecodedFrame(decoded: DecodedMirrorFrame) {
         nativeWidth = decoded.nativeWidth
@@ -2393,14 +2366,42 @@ private class TouchPreview(
             panX = 0.5f
             panY = 0.5f
         }
+        onTransformChanged?.invoke()
         invalidate()
+    }
+
+    private fun activeSourceDims(): Pair<Int, Int>? {
+        val img = frame
+        if (!videoStreamActive && img != null && img.width > 0 && img.height > 0) {
+            return img.width to img.height
+        }
+        if (videoStreamActive) {
+            val w = externalVideoW.takeIf { it > 0 } ?: nativeWidth.takeIf { it > 0 } ?: 1920
+            val h = externalVideoH.takeIf { it > 0 } ?: nativeHeight.takeIf { it > 0 } ?: 1080
+            return w to h
+        }
+        return if (img != null && img.width > 0 && img.height > 0) img.width to img.height else null
+    }
+
+    private fun updateRegionFor(srcW: Int, srcH: Int) {
+        if (width <= 0 || height <= 0 || srcW <= 0 || srcH <= 0) return
+        val ratio = if (fillViewport) {
+            maxOf(width.toFloat() / srcW, height.toFloat() / srcH)
+        } else {
+            min(width.toFloat() / srcW, height.toFloat() / srcH)
+        }
+        val drawW = srcW * ratio
+        val drawH = srcH * ratio
+        val left = (width - drawW) / 2f
+        val top = (height - drawH) / 2f
+        region.set(left, top, left + drawW, top + drawH)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val availW = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(activity.px(220))
-        val img = frame
-        val aspect = if (img != null && img.width > 0 && img.height > 0) {
-            (img.height.toFloat() / img.width.toFloat()).coerceIn(0.45f, 1.25f)
+        val dims = activeSourceDims()
+        val aspect = if (dims != null && dims.first > 0 && dims.second > 0) {
+            (dims.second.toFloat() / dims.first.toFloat()).coerceIn(0.45f, 1.25f)
         } else {
             9f / 16f
         }
@@ -2417,6 +2418,32 @@ private class TouchPreview(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (videoStreamActive) {
+            val dims = activeSourceDims() ?: return
+            updateRegionFor(dims.first, dims.second)
+            val ix = lastInspectNormX
+            val iy = lastInspectNormY
+            if (inspectMode && ix != null && iy != null) {
+                val cropW = (dims.first / zoomFactor).coerceIn(1f, dims.first.toFloat())
+                val cropH = (dims.second / zoomFactor).coerceIn(1f, dims.second.toFloat())
+                val cx = (panX * dims.first).coerceIn(cropW / 2f, dims.first - cropW / 2f)
+                val cy = (panY * dims.second).coerceIn(cropH / 2f, dims.second - cropH / 2f)
+                val sLeft = cx - cropW / 2f
+                val sTop = cy - cropH / 2f
+                val drawX = region.left + ((ix * dims.first - sLeft) / cropW) * region.width()
+                val drawY = region.top + ((iy * dims.second - sTop) / cropH) * region.height()
+                if (region.contains(drawX, drawY)) {
+                    reticlePaint.style = Paint.Style.STROKE
+                    reticlePaint.strokeWidth = activity.px(2).toFloat()
+                    reticlePaint.color = Color.WHITE
+                    canvas.drawCircle(drawX, drawY, activity.px(12).toFloat(), reticlePaint)
+                    reticlePaint.color = activity.accentBright
+                    canvas.drawCircle(drawX, drawY, activity.px(6).toFloat(), reticlePaint)
+                }
+            }
+            return
+        }
+
         val image = frame
         if (image == null) {
             paint.color = 0xFF94A3B8.toInt()
@@ -2426,10 +2453,7 @@ private class TouchPreview(
             canvas.drawText(placeholderText, width / 2f, height / 2f + paint.textSize / 3f, paint)
             return
         }
-        val ratio = min(width.toFloat() / image.width, height.toFloat() / image.height)
-        val left = (width - image.width * ratio) / 2f
-        val top = (height - image.height * ratio) / 2f
-        region.set(left, top, width - left, height - top)
+        updateRegionFor(image.width, image.height)
 
         val cropW = (image.width / zoomFactor).roundToInt().coerceIn(1, image.width)
         val cropH = (image.height / zoomFactor).roundToInt().coerceIn(1, image.height)
@@ -2462,24 +2486,25 @@ private class TouchPreview(
     }
 
     private fun normalizedInImage(x: Float, y: Float, contained: Boolean): Pair<Float, Float>? {
-        val image = frame ?: return null
+        val dims = activeSourceDims() ?: return null
+        if (region.isEmpty) updateRegionFor(dims.first, dims.second)
         if (region.isEmpty || (contained && !region.contains(x, y))) return null
         val uView = ((x - region.left) / region.width()).coerceIn(0f, 1f)
         val vView = ((y - region.top) / region.height()).coerceIn(0f, 1f)
-        val activeSrcW = (image.width / zoomFactor).coerceIn(1f, image.width.toFloat())
-        val activeSrcH = (image.height / zoomFactor).coerceIn(1f, image.height.toFloat())
-        val cx = (panX * image.width).coerceIn(activeSrcW / 2f, image.width - activeSrcW / 2f)
-        val cy = (panY * image.height).coerceIn(activeSrcH / 2f, image.height - activeSrcH / 2f)
-        val imgX = (cx - activeSrcW / 2f + uView * activeSrcW).coerceIn(0f, (image.width - 1).coerceAtLeast(0).toFloat())
-        val imgY = (cy - activeSrcH / 2f + vView * activeSrcH).coerceIn(0f, (image.height - 1).coerceAtLeast(0).toFloat())
-        return (imgX / image.width.coerceAtLeast(1)) to (imgY / image.height.coerceAtLeast(1))
+        val activeSrcW = (dims.first / zoomFactor).coerceIn(1f, dims.first.toFloat())
+        val activeSrcH = (dims.second / zoomFactor).coerceIn(1f, dims.second.toFloat())
+        val cx = (panX * dims.first).coerceIn(activeSrcW / 2f, dims.first - activeSrcW / 2f)
+        val cy = (panY * dims.second).coerceIn(activeSrcH / 2f, dims.second - activeSrcH / 2f)
+        val imgX = (cx - activeSrcW / 2f + uView * activeSrcW).coerceIn(0f, (dims.first - 1).coerceAtLeast(0).toFloat())
+        val imgY = (cy - activeSrcH / 2f + vView * activeSrcH).coerceIn(0f, (dims.second - 1).coerceAtLeast(0).toFloat())
+        return (imgX / dims.first.coerceAtLeast(1)) to (imgY / dims.second.coerceAtLeast(1))
     }
 
     private fun coordinates(x: Float, y: Float, contained: Boolean): Pair<Int, Int>? {
-        val image = frame ?: return null
+        val dims = activeSourceDims() ?: return null
         val norm = normalizedInImage(x, y, contained) ?: return null
-        val targetW = if (nativeWidth > 0) nativeWidth else image.width
-        val targetH = if (nativeHeight > 0) nativeHeight else image.height
+        val targetW = if (nativeWidth > 0) nativeWidth else dims.first
+        val targetH = if (nativeHeight > 0) nativeHeight else dims.second
         return (norm.first * targetW).toInt().coerceIn(0, targetW - 1) to
             (norm.second * targetH).toInt().coerceIn(0, targetH - 1)
     }
@@ -2490,33 +2515,42 @@ private class TouchPreview(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        val image = frame
-        if (inspectMode && image != null) {
+        val sampleSource = if (videoStreamActive) externalBitmapProvider?.invoke() else frame
+        if (inspectMode && sampleSource != null) {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                     parent.requestDisallowInterceptTouchEvent(true)
                     val norm = normalizedInImage(event.x, event.y, contained = true) ?: return true
                     lastInspectNormX = norm.first
                     lastInspectNormY = norm.second
-                    val rawSample = sampleBitmapPixelHexAndCoords(image, norm.first, norm.second)
-                    val sample = if (nativeWidth > 0 && nativeHeight > 0 && (nativeWidth != image.width || nativeHeight != image.height)) {
-                        rawSample.copy(
-                            x = (norm.first * nativeWidth).toInt().coerceIn(0, nativeWidth - 1),
-                            y = (norm.second * nativeHeight).toInt().coerceIn(0, nativeHeight - 1)
-                        )
+                    val rawSample = if (videoStreamActive) {
+                        val vx = (event.x / width.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                        val vy = (event.y / height.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                        sampleBitmapPixelHexAndCoords(sampleSource, vx, vy)
                     } else {
-                        rawSample
+                        sampleBitmapPixelHexAndCoords(sampleSource, norm.first, norm.second)
                     }
+                    val targetW = if (nativeWidth > 0) nativeWidth else sampleSource.width
+                    val targetH = if (nativeHeight > 0) nativeHeight else sampleSource.height
+                    val sample = rawSample.copy(
+                        x = (norm.first * targetW).toInt().coerceIn(0, targetW - 1),
+                        y = (norm.second * targetH).toInt().coerceIn(0, targetH - 1)
+                    )
+                    if (videoStreamActive) sampleSource.recycle()
                     onPixelSampled?.invoke(sample)
                     invalidate()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (videoStreamActive) sampleSource.recycle()
                     parent.requestDisallowInterceptTouchEvent(false)
                     performClick()
                 }
+                else -> if (videoStreamActive) sampleSource.recycle()
             }
             return true
         }
+
+        if (touchLocked) return false
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -2537,6 +2571,7 @@ private class TouchPreview(
                     panY = (panY - dy / zoomFactor).coerceIn(0f, 1f)
                     lastTouchX = event.x
                     lastTouchY = event.y
+                    onTransformChanged?.invoke()
                     invalidate()
                 }
             }

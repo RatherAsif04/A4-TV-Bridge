@@ -28,6 +28,7 @@
         android:enableOnBackInvokedCallback="true">
         <activity android:name=".BridgeActivity" android:exported="true"
             android:launchMode="singleTop"
+            android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

@@ -1135,6 +1135,72 @@ internal class TvConnection private constructor(
         }
     }
 
+    /**
+     * Reads the TV's active display dimensions via `wm size`, preferring Override size over Physical size.
+     */
+    fun readTvDisplaySize(): Pair<Int, Int>? {
+        if (closedByUser) return null
+        val out = runCatching { command("wm size 2>/dev/null").text }.getOrNull().orEmpty()
+        return parseWmSizeOutput(out)
+    }
+
+    /**
+     * Opens a dedicated raw binary ADB `exec:` stream (no PTY CRLF translation) for high-throughput
+     * video streaming (e.g. `screenrecord --output-format=h264 -`). Returns null in test/closed modes.
+     */
+    fun openRawExecStream(commandLine: String): AdbStream? {
+        if (closedByUser || shellOverride != null) return null
+        val adb = activeClient()
+        return try {
+            adb.open("exec:$commandLine").also {
+                lastActivityMs = System.currentTimeMillis()
+            }
+        } catch (error: Exception) {
+            if (!closedByUser && isConnectionLostError(error) &&
+                synchronized(transportLock) { reconnectSocketLocked() }
+            ) {
+                activeClient().open("exec:$commandLine").also {
+                    lastActivityMs = System.currentTimeMillis()
+                }
+            } else {
+                throw error
+            }
+        }
+    }
+
+    /**
+     * Captures an uncompressed raw framebuffer via `exec:screencap` (without `-p` PNG compression).
+     * Avoids slow CPU PNG encoding on Android TV boxes when H.264 streaming is unavailable.
+     */
+    fun rawScreenshot(): ByteArray {
+        fun captureOnce(adb: Kadb): ByteArray = adb.open("exec:screencap").use { stream ->
+            val output = ByteArrayOutputStream(1_048_576)
+            val buffer = ByteArray(131_072)
+            while (true) {
+                val count = stream.source.read(buffer)
+                if (count < 0) break
+                check(output.size() + count <= 40 * 1024 * 1024) { "The raw frame is too large." }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray().also { bytes ->
+                check(bytes.size >= 16) { "The TV did not return a raw framebuffer." }
+                lastActivityMs = System.currentTimeMillis()
+            }
+        }
+        val adb = activeClient()
+        return try {
+            captureOnce(adb)
+        } catch (error: Exception) {
+            if (!closedByUser && isConnectionLostError(error) &&
+                synchronized(transportLock) { reconnectSocketLocked() }
+            ) {
+                captureOnce(activeClient())
+            } else {
+                throw error
+            }
+        }
+    }
+
     fun record(seconds: Int, output: File) {
         require(seconds in 5..30)
         val path = "/data/local/tmp/a4-record-${UUID.randomUUID()}.mp4"
