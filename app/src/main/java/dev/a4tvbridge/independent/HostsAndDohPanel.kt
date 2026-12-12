@@ -91,13 +91,20 @@ internal fun TvConnection.readTvHostsAndDohState(testDomain: String = "doublecli
     val raw = command("""
         echo "dns_mode=${'$'}(settings get global private_dns_mode 2>/dev/null)"
         echo "dns_spec=${'$'}(settings get global private_dns_specifier 2>/dev/null)"
-        CNT=${'$'}(grep -cvE "^(#|$)" /system/etc/hosts /etc/hosts 2>/dev/null | head -n 1)
+        if [ -r /system/etc/hosts ]; then
+            CNT=${'$'}(grep -cvE '^(#|[[:space:]]*$)' /system/etc/hosts 2>/dev/null || echo 0)
+        elif [ -r /etc/hosts ]; then
+            CNT=${'$'}(grep -cvE '^(#|[[:space:]]*$)' /etc/hosts 2>/dev/null || echo 0)
+        else
+            CNT=0
+        fi
         echo "hosts_count=${'$'}CNT"
         echo "__hosts"
-        grep -vE "^(#|$)" /system/etc/hosts 2>/dev/null | head -n 20
+        grep -vE '^(#|[[:space:]]*$)' /system/etc/hosts 2>/dev/null | head -n 20 || grep -vE '^(#|[[:space:]]*$)' /etc/hosts 2>/dev/null | head -n 20 || true
         echo "__probe"
         echo "domain=$safeDomain"
-        RES=${'$'}(ping -c 1 -W 1 $safeDomain 2>/dev/null | head -n 1 | grep -oE "\([0-9.]+\)" | tr -d "()")
+        POUT=${'$'}(ping -c 1 -W 2 $safeDomain 2>&1 | head -n 1)
+        RES=${'$'}(echo "${'$'}POUT" | grep -oE '\(([0-9a-fA-F.:]+)\)' | tr -d '()' | head -n 1)
         echo "resolved=${'$'}RES"
     """.trimIndent()).text
     return parseTvHostsAndDohState(raw)

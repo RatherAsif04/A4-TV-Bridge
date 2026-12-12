@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="updates" path="updates/" />
     <cache-path name="exports" path="exports/" />
+    <files-path name="app_profiles" path="app_profiles/" />
 </paths>

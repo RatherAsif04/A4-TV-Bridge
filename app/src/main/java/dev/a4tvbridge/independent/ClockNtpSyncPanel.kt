@@ -88,10 +88,10 @@ internal fun TvConnection.readClockNtpState(): TvClockNtpState {
 internal fun TvConnection.syncClockAndTimezoneFromPhone(
     phoneTimezone: String = TimeZone.getDefault().id,
     phoneEpochSeconds: Long = System.currentTimeMillis() / 1000L
-) {
+): Boolean {
     val cleanTz = phoneTimezone.trim()
     require(cleanTz.matches(Regex("[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*"))) { "Invalid timezone ID." }
-    command("""
+    val out = runAsRoot("""
         setprop persist.sys.timezone ${shellText(cleanTz)} 2>/dev/null || true
         service call alarm 3 s16 ${shellText(cleanTz)} 2>/dev/null || true
         cmd time_detector set_auto_detection_enabled true 2>/dev/null || true
@@ -99,7 +99,10 @@ internal fun TvConnection.syncClockAndTimezoneFromPhone(
         settings put global auto_time 0 2>/dev/null || true
         settings put global auto_time 1 2>/dev/null || true
         date @$phoneEpochSeconds 2>/dev/null || toybox date @$phoneEpochSeconds 2>/dev/null || true
-    """.trimIndent())
+        getprop persist.sys.timezone 2>/dev/null || true
+    """.trimIndent()).text
+    val activeTz = out.lineSequence().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
+    return activeTz.equals(cleanTz, ignoreCase = true)
 }
 
 internal fun TvConnection.setTvNtpServer(serverHost: String?) {
@@ -121,6 +124,11 @@ internal fun BridgeActivity.clockNtpSyncPage() {
         "TV Clock, NTP & Timezone Fixer",
         "Fix HTTPS certificate failures after TV power outages by syncing timezone & configuring fast NTP servers"
     )
+    capabilityBanner(TvFeature.CLOCK_NTP)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(12)
+        })
+    }
 
     val host = column()
     host.addView(text("Checking TV clock, timezone & NTP server…", 13, muted).apply { setPadding(px(4), px(6), px(4), px(6)) })
@@ -158,8 +166,12 @@ internal fun BridgeActivity.clockNtpSyncPage() {
             })
 
             val syncBtn = button("1-Tap Sync Timezone & Force NTP Refresh", emphasis = true) {
-                tvTask({ syncClockAndTimezoneFromPhone() }) {
-                    report("Synced timezone (${TimeZone.getDefault().id}) & triggered NTP refresh on TV.", NoticeTone.SUCCESS)
+                tvTask({ syncClockAndTimezoneFromPhone() }) { tzMatched ->
+                    if (tzMatched) {
+                        report("Synced timezone (${TimeZone.getDefault().id}) & triggered automatic NTP refresh on TV.", NoticeTone.SUCCESS)
+                    } else {
+                        report("Triggered automatic NTP sync, but non-rooted Android TV restricts changing timezone/date over ADB. Open 'TV Date Settings' below.", NoticeTone.INFO)
+                    }
                     loadClock()
                 }
             }

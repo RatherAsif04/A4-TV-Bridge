@@ -2100,6 +2100,116 @@ class NewFeaturesTest {
         }
     }
 
+    @Test
+    fun verifiesWholeAppTvCapabilitiesProbeAndFeatureMatrix() {
+        // 1. Typical non-rooted Android 11 TV (no USB disk, no curl, single-user OEM ROM)
+        val stockAndroid11Raw = """
+            __cap_start__
+            sdk=30
+            uid=2000
+            su=0
+            curl=0
+            screenrecord=1
+            sensor_privacy=0
+            display_cmd=0
+            max_users=1
+            adoptable=false
+            usb_disks=0
+            freeform=0
+            pip=1
+            bt=1
+            hdmi_cec=1
+            getevent=1
+            play_store=1
+            zram=1
+            wifi_cmd=1
+            selinux=Enforcing
+            __cap_end__
+        """.trimIndent()
+
+        val stockCap = parseTvCapabilities(stockAndroid11Raw, fallbackAndroidVersion = "11")
+        assertTrue(stockCap.probed)
+        assertEquals(30, stockCap.sdkInt)
+        assertFalse(stockCap.isRooted)
+        assertFalse(stockCap.hasCurlOrWget)
+        assertFalse(stockCap.hasSensorPrivacy)
+        assertEquals(1, stockCap.maxUsers)
+        assertEquals(0, stockCap.usbDiskCount)
+
+        // Root-only & partial-root features badge accurately on non-rooted TVs
+        assertEquals(CompatTone.ROOT_ONLY, TvFeature.BT_LATENCY.evaluate(stockCap).tone)
+        assertEquals("Root Only", TvFeature.BT_LATENCY.evaluate(stockCap).badge)
+        assertEquals(CompatTone.PARTIAL, TvFeature.ADB_AUTO_HEAL.evaluate(stockCap).tone)
+        assertEquals("Port Lock: Root", TvFeature.ADB_AUTO_HEAL.evaluate(stockCap).badge)
+        assertEquals(CompatTone.PARTIAL, TvFeature.CLOCK_NTP.evaluate(stockCap).tone)
+        assertEquals("Override: Root", TvFeature.CLOCK_NTP.evaluate(stockCap).badge)
+        assertEquals(CompatTone.PARTIAL, TvFeature.AUTO_UPDATE_GUARD.evaluate(stockCap).tone)
+        assertEquals(CompatTone.PARTIAL, TvFeature.NET_IFACE_CONFIG.evaluate(stockCap).tone)
+        assertEquals(CompatTone.PARTIAL, TvFeature.NOTIF_DND.evaluate(stockCap).tone)
+
+        // OS / ROM / Hardware limitations badge accurately on Android 11 stock TV
+        assertEquals(CompatTone.UNSUPPORTED, TvFeature.PRIVACY_KILL_SWITCH.evaluate(stockCap).tone)
+        assertEquals("Android 12+ Only", TvFeature.PRIVACY_KILL_SWITCH.evaluate(stockCap).badge)
+        assertEquals(CompatTone.PARTIAL, TvFeature.SCREEN_CALIBRATION.evaluate(stockCap).tone)
+        assertEquals(CompatTone.PARTIAL, TvFeature.DISPLAY_MODES.evaluate(stockCap).tone)
+        assertEquals(CompatTone.UNSUPPORTED, TvFeature.MULTI_USER.evaluate(stockCap).tone)
+        assertEquals(CompatTone.UNSUPPORTED, TvFeature.ADOPTABLE_STORAGE.evaluate(stockCap).tone)
+        assertEquals("OEM Disabled", TvFeature.ADOPTABLE_STORAGE.evaluate(stockCap).badge)
+        assertEquals(CompatTone.INFO, TvFeature.ADOPTABLE_STORAGE.evaluate(stockCap.copy(hasAdoptable = true)).tone)
+        assertEquals("No USB Drive", TvFeature.ADOPTABLE_STORAGE.evaluate(stockCap.copy(hasAdoptable = true)).badge)
+        assertEquals(CompatTone.INFO, TvFeature.STORAGE_BENCHMARK.evaluate(stockCap).tone)
+        assertEquals("Cached Read", TvFeature.STORAGE_BENCHMARK.evaluate(stockCap).badge)
+        assertEquals(CompatTone.PARTIAL, TvFeature.AUDIO_SYNC_EQ.evaluate(stockCap).tone)
+        assertTrue(TvFeature.BLOCK_ADS.evaluate(stockCap).isReady)
+        assertTrue(TvFeature.SCREEN_MIRROR.evaluate(stockCap).isReady)
+
+        // 2. Rooted Android 13 TV with USB drive, curl, sensor_privacy, multi-user & freeform
+        val rootedAndroid13Raw = """
+            __cap_start__
+            sdk=33
+            uid=2000
+            su=1
+            curl=1
+            screenrecord=1
+            sensor_privacy=1
+            display_cmd=1
+            max_users=4
+            adoptable=true
+            usb_disks=1
+            freeform=1
+            pip=1
+            bt=1
+            hdmi_cec=1
+            getevent=1
+            play_store=1
+            zram=1
+            wifi_cmd=1
+            selinux=Permissive
+            __cap_end__
+        """.trimIndent()
+
+        val rootedCap = parseTvCapabilities(rootedAndroid13Raw, fallbackAndroidVersion = "13")
+        assertTrue(rootedCap.isRooted)
+        assertTrue(rootedCap.hasSu)
+        assertTrue(TvFeature.BT_LATENCY.evaluate(rootedCap).isReady)
+        assertTrue(TvFeature.ADB_AUTO_HEAL.evaluate(rootedCap).isReady)
+        assertTrue(TvFeature.CLOCK_NTP.evaluate(rootedCap).isReady)
+        assertTrue(TvFeature.AUTO_UPDATE_GUARD.evaluate(rootedCap).isReady)
+        assertTrue(TvFeature.NET_IFACE_CONFIG.evaluate(rootedCap).isReady)
+        assertTrue(TvFeature.STORAGE_BENCHMARK.evaluate(rootedCap).isReady)
+        assertTrue(TvFeature.PRIVACY_KILL_SWITCH.evaluate(rootedCap).isReady)
+        assertTrue(TvFeature.DISPLAY_MODES.evaluate(rootedCap).isReady)
+        assertTrue(TvFeature.MULTI_USER.evaluate(rootedCap).isReady)
+        assertTrue(TvFeature.ADOPTABLE_STORAGE.evaluate(rootedCap).isReady)
+        assertTrue(TvFeature.MULTI_WINDOW.evaluate(rootedCap).isReady)
+
+        // Verify fallback SDK inference when probe is absent
+        assertEquals(30, inferSdkFromAndroidVersion("11"))
+        assertEquals(34, inferSdkFromAndroidVersion("14.0"))
+        assertEquals(TvFeature.BT_LATENCY, featureForSearchId("tool_bt_latency"))
+        assertEquals(TvFeature.PRIVACY_KILL_SWITCH, featureForSearchId("tool_privacy_killswitch"))
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

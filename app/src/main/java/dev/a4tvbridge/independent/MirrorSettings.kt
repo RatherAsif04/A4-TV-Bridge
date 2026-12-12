@@ -29,8 +29,8 @@ internal enum class MirrorResolutionLimit(val key: String, val label: String, va
 }
 
 internal enum class MirrorVideoCodec(val key: String, val label: String, val subtitle: String) {
-    H264("h264", "h264", "Wide compatibility · Lower CPU"),
-    H265("h265", "h265", "Higher efficiency · Better compression");
+    H264("h264", "h264", "Hardware ADB screenrecord · Recommended"),
+    H265("h265", "h265 (H.264 fallback)", "Android TV screenrecord only outputs H.264 over ADB");
 
     companion object {
         fun fromKey(raw: String?): MirrorVideoCodec =
@@ -443,15 +443,16 @@ internal fun BridgeActivity.showMirrorSettingsSheet(
         lateinit var syncCodecRow: () -> Unit
         val codecPair = buildPickerRow(
             title = "Video Codec",
-            getValueLabel = { draft.videoCodec.label }
+            getValueLabel = { if (draft.videoCodec == MirrorVideoCodec.H265) "h264" else draft.videoCodec.label }
         ) {
             showSheet("Video Codec", icon = Mark.VIDEO) { pickDialog, pickFrame ->
                 val list = column()
                 for (opt in MirrorVideoCodec.entries) {
-                    val selected = opt == draft.videoCodec
+                    val isH265 = opt == MirrorVideoCodec.H265
+                    val selected = !isH265 && (opt == draft.videoCodec || draft.videoCodec == MirrorVideoCodec.H265)
                     val item = row().apply {
                         gravity = Gravity.CENTER_VERTICAL
-                        minimumHeight = px(52)
+                        minimumHeight = px(56)
                         background = interactiveBackground(
                             card(if (selected) tint else surfaceElevated, 14, outlined = !selected).apply {
                                 if (selected) setStroke(px(1), accent)
@@ -461,16 +462,32 @@ internal fun BridgeActivity.showMirrorSettingsSheet(
                         setPadding(px(14), px(10), px(14), px(10))
                         isClickable = true
                         isFocusable = true
+                        alpha = if (isH265) 0.72f else 1f
                         val c = column().apply {
-                            addView(text(opt.label, 14, if (selected) accent else ink, bold = true))
-                            addView(text(opt.subtitle, 11, muted))
+                            val titleLine = row().apply {
+                                gravity = Gravity.CENTER_VERTICAL
+                                addView(text(opt.label, 14, if (selected) accent else ink, bold = true))
+                                if (isH265) {
+                                    addView(
+                                        compatPill("ADB H.264 Only", CompatTone.UNSUPPORTED),
+                                        LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginStart = px(8) }
+                                    )
+                                }
+                            }
+                            addView(titleLine)
+                            addView(text(opt.subtitle, 11, muted).apply { setPadding(0, px(2), 0, 0) })
                         }
                         addView(c, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
                         if (selected) {
                             addView(Glyph(this@showMirrorSettingsSheet, Mark.CHECK, accent, 18), LinearLayout.LayoutParams(px(20), px(20)))
                         }
                         setOnClickListener {
-                            draft = draft.copy(videoCodec = opt)
+                            if (isH265) {
+                                report("Android TV's built-in screenrecord only encodes H.264 over ADB. Keeping H.264.", NoticeTone.INFO)
+                                draft = draft.copy(videoCodec = MirrorVideoCodec.H264)
+                            } else {
+                                draft = draft.copy(videoCodec = opt)
+                            }
                             syncCodecRow()
                             pickDialog.dismiss()
                         }

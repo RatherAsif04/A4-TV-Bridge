@@ -18,14 +18,39 @@ internal data class PermissionAppGrant(
 internal fun parsePermissionMatrix(rawOutput: String, userPackages: Set<String>): List<PermissionAppGrant> {
     val map = LinkedHashMap<String, MutableSet<PermissionMatrixGroup>>()
     var currentGroup: PermissionMatrixGroup? = null
+    var inRuntime = false
+    var currentRuntimePkg = ""
 
     for (rawLine in rawOutput.lineSequence()) {
         val line = rawLine.trim()
         when (line) {
-            "__mic" -> { currentGroup = PermissionMatrixGroup.MIC; continue }
-            "__cam" -> { currentGroup = PermissionMatrixGroup.CAMERA; continue }
-            "__loc" -> { currentGroup = PermissionMatrixGroup.LOCATION; continue }
-            "__sto" -> { currentGroup = PermissionMatrixGroup.STORAGE; continue }
+            "__mic" -> { inRuntime = false; currentGroup = PermissionMatrixGroup.MIC; continue }
+            "__cam" -> { inRuntime = false; currentGroup = PermissionMatrixGroup.CAMERA; continue }
+            "__loc" -> { inRuntime = false; currentGroup = PermissionMatrixGroup.LOCATION; continue }
+            "__sto" -> { inRuntime = false; currentGroup = PermissionMatrixGroup.STORAGE; continue }
+            "__runtime_grants" -> { inRuntime = true; currentGroup = null; currentRuntimePkg = ""; continue }
+        }
+        if (line.isEmpty()) continue
+        if (inRuntime) {
+            if (line.startsWith("PKG:")) {
+                currentRuntimePkg = line.removePrefix("PKG:").trim()
+                continue
+            }
+            if (currentRuntimePkg.isBlank() || (userPackages.isNotEmpty() && currentRuntimePkg !in userPackages)) continue
+            if (!line.contains("granted=true", ignoreCase = true)) continue
+            val g = when {
+                line.contains("RECORD_AUDIO", ignoreCase = true) -> PermissionMatrixGroup.MIC
+                line.contains("CAMERA", ignoreCase = true) -> PermissionMatrixGroup.CAMERA
+                line.contains("ACCESS_FINE_LOCATION", ignoreCase = true) ||
+                    line.contains("ACCESS_COARSE_LOCATION", ignoreCase = true) -> PermissionMatrixGroup.LOCATION
+                line.contains("READ_EXTERNAL_STORAGE", ignoreCase = true) ||
+                    line.contains("WRITE_EXTERNAL_STORAGE", ignoreCase = true) -> PermissionMatrixGroup.STORAGE
+                else -> null
+            }
+            if (g != null) {
+                map.getOrPut(currentRuntimePkg) { linkedSetOf() }.add(g)
+            }
+            continue
         }
         val group = currentGroup ?: continue
         val uidPkgMatch = Regex("""Uid\s+\d+\s+([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+)|([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+):\s*allow""", RegexOption.IGNORE_CASE)
@@ -46,6 +71,10 @@ internal fun parsePermissionMatrix(rawOutput: String, userPackages: Set<String>)
 
 internal fun TvConnection.readPermissionMatrix(): List<PermissionAppGrant> {
     val userPkgs = runCatching { userPackages() }.getOrDefault(emptySet())
+    val runtimeScript = userPkgs.take(50).joinToString("; ") { pkg ->
+        val id = packageId(pkg)
+        "echo 'PKG:$id'; dumpsys package $id 2>/dev/null | grep -E '(RECORD_AUDIO|CAMERA|ACCESS_COARSE_LOCATION|ACCESS_FINE_LOCATION|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE): granted=true' || true"
+    }
     val raw = command("""
         echo "__mic"
         appops query-op RECORD_AUDIO allow 2>/dev/null || true
@@ -56,6 +85,8 @@ internal fun TvConnection.readPermissionMatrix(): List<PermissionAppGrant> {
         appops query-op FINE_LOCATION allow 2>/dev/null || true
         echo "__sto"
         appops query-op READ_EXTERNAL_STORAGE allow 2>/dev/null || true
+        echo "__runtime_grants"
+        $runtimeScript
     """.trimIndent()).text
     return parsePermissionMatrix(raw, userPkgs)
 }

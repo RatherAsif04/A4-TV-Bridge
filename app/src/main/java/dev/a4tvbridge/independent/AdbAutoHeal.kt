@@ -108,20 +108,34 @@ internal suspend fun discoverDynamicAdbPortForHost(
 }
 
 internal fun TvConnection.lockPersistentAdbPort5555(): String {
-    val out = command("""
+    val out = runAsRoot("""
         setprop service.adb.tcp.port 5555 2>/dev/null || true
         setprop persist.adb.tcp.port 5555 2>/dev/null || true
         settings put global adb_wifi_enabled 1 2>/dev/null || true
         settings put global adb_enabled 1 2>/dev/null || true
-        getprop service.adb.tcp.port 2>/dev/null || echo 5555
-    """.trimIndent()).text.trim()
-    return out.lineSequence().lastOrNull { it.isNotBlank() }?.trim() ?: "5555"
+        P=${'$'}(getprop persist.adb.tcp.port 2>/dev/null)
+        S=${'$'}(getprop service.adb.tcp.port 2>/dev/null)
+        echo "persist=${'$'}P"
+        echo "service=${'$'}S"
+    """.trimIndent()).text
+    val persist = out.lineSequence().firstOrNull { it.startsWith("persist=") }?.substringAfter('=')?.trim().orEmpty()
+    val service = out.lineSequence().firstOrNull { it.startsWith("service=") }?.substringAfter('=')?.trim().orEmpty()
+    return when {
+        persist == "5555" -> "5555"
+        service == "5555" -> "5555_session"
+        else -> ""
+    }
 }
 
 internal fun BridgeActivity.showAdbAutoHealSheet() {
     showSheet("Wireless ADB Auto-Heal & Port Recovery") { popup, frame ->
         val body = column()
         val tv = connection
+        capabilityBanner(TvFeature.ADB_AUTO_HEAL)?.let { banner ->
+            body.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                bottomMargin = px(10)
+            })
+        }
 
         // 1. Active Connection Persistent Port 5555 Lock Card
         val lockCard = outlinedCard(field, radius = 18, stroke = 1)
@@ -135,10 +149,21 @@ internal fun BridgeActivity.showAdbAutoHealSheet() {
 
         if (tv != null) {
             lockCard.addView(button("Lock Persistent Port 5555 on ${tvTitle() ?: tv.model}", emphasis = true) {
-                tvTask({ lockPersistentAdbPort5555() }) { activePort ->
-                    rememberDynamicAdbPort(tv.address.host, 5555)
+                tvTask({ lockPersistentAdbPort5555() }) { result ->
                     rememberDynamicAdbPort(tv.address.host, tv.address.port)
-                    report("Wireless ADB keep-alive & port $activePort persisted on TV.", NoticeTone.SUCCESS)
+                    when (result) {
+                        "5555" -> {
+                            rememberDynamicAdbPort(tv.address.host, 5555)
+                            report("Wireless ADB keep-alive & persistent port 5555 verified on TV.", NoticeTone.SUCCESS)
+                        }
+                        "5555_session" -> {
+                            rememberDynamicAdbPort(tv.address.host, 5555)
+                            report("Port 5555 active for this session; TV SELinux blocked persist.adb.tcp.port across reboots.", NoticeTone.INFO)
+                        }
+                        else -> {
+                            report("Enabled ADB keep-alive flags, but stock Android TV SELinux blocks setting port 5555 without root. Use Auto-Heal below after reboots.", NoticeTone.INFO)
+                        }
+                    }
                 }
             })
         }

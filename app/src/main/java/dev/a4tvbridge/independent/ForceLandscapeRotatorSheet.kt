@@ -88,7 +88,7 @@ internal fun TvConnection.readTvOrientationState(): TvOrientationState {
         echo "accel=${'$'}(settings get system accelerometer_rotation 2>/dev/null)"
         echo "user_rot=${'$'}(settings get system user_rotation 2>/dev/null)"
         echo "fix_rot=${'$'}(wm get-fix-to-user-rotation 2>/dev/null || echo default)"
-        IG=${'$'}(dumpsys windowDisplays 2>/dev/null | grep -i 'mIgnoreOrientationRequest' | head -n 1)
+        IG=${'$'}(dumpsys window displays 2>/dev/null | grep -i 'mIgnoreOrientationRequest' | head -n 1)
         if echo "${'$'}IG" | grep -qi 'true'; then
             echo "ignore_req=true"
         else

@@ -81,10 +81,17 @@ internal fun TvConnection.readTvPrivacyShieldState(): TvPrivacyShieldState {
     return parseTvPrivacyShieldState(raw)
 }
 
-internal fun TvConnection.setTvHardwareSensorPrivacy(sensor: String, muted: Boolean) {
+internal fun TvConnection.setTvHardwareSensorPrivacy(sensor: String, muted: Boolean): Boolean {
     val safeSensor = if (sensor == "camera") "camera" else "microphone"
     val verb = if (muted) "enable" else "disable"
-    command("cmd sensor_privacy $verb 0 $safeSensor 2>/dev/null || true")
+    val res = command("cmd sensor_privacy $verb 0 $safeSensor 2>&1")
+    val out = res.text
+    return res.status == 0 &&
+        !out.contains("Unknown", ignoreCase = true) &&
+        !out.contains("Error", ignoreCase = true) &&
+        !out.contains("Exception", ignoreCase = true) &&
+        !out.contains("Can't find", ignoreCase = true) &&
+        !out.contains("Permission", ignoreCase = true)
 }
 
 internal fun TvConnection.setTvVoiceAssistantMuted(disable: Boolean) {
@@ -117,6 +124,9 @@ internal fun TvConnection.setTvAdsAndTelemetryOptOut(optOut: Boolean) {
 internal fun BridgeActivity.showPrivacyKillSwitchSheet() {
     showSheet("TV Mic, Camera & Assistant Privacy Shield") { popup, frame ->
         val body = column()
+        capabilityBanner(TvFeature.PRIVACY_KILL_SWITCH)?.let { banner ->
+            body.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+        }
         val host = column()
         host.addView(text("Reading TV hardware sensor privacy, Assistant & telemetry status…", 13, muted).apply {
             setPadding(px(4), px(6), px(4), px(6))
@@ -138,12 +148,17 @@ internal fun BridgeActivity.showPrivacyKillSwitchSheet() {
 
                 hero.addView(button("1-Tap Full Living-Room Privacy Lockdown", emphasis = true) {
                     tvTask({
-                        setTvHardwareSensorPrivacy("microphone", true)
-                        setTvHardwareSensorPrivacy("camera", true)
+                        val micOk = setTvHardwareSensorPrivacy("microphone", true)
+                        val camOk = setTvHardwareSensorPrivacy("camera", true)
                         setTvVoiceAssistantMuted(true)
                         setTvAdsAndTelemetryOptOut(true)
-                    }) {
-                        report("Activated Full TV Privacy Lockdown (Mic, Camera, Assistant & Telemetry muted).", NoticeTone.SUCCESS)
+                        micOk && camOk
+                    }) { hwOk ->
+                        report(
+                            if (hwOk) "Activated Full TV Privacy Lockdown (Mic, Camera, Assistant & Telemetry muted)."
+                            else "Muted Assistant & Telemetry. Hardware Mic/Cam sensor_privacy requires Android TV 12+.",
+                            if (hwOk) NoticeTone.SUCCESS else NoticeTone.INFO
+                        )
                         loadPrivacy()
                     }
                 })
@@ -170,8 +185,12 @@ internal fun BridgeActivity.showPrivacyKillSwitchSheet() {
                     "Mute Mic"
                 ) {
                     val next = !state.micHardwareMuted
-                    tvTask({ setTvHardwareSensorPrivacy("microphone", next) }) {
-                        report(if (next) "Muted TV microphone sensor." else "Re-enabled TV microphone sensor.", NoticeTone.SUCCESS)
+                    tvTask({ setTvHardwareSensorPrivacy("microphone", next) }) { ok ->
+                        report(
+                            if (ok) (if (next) "Muted TV microphone sensor." else "Re-enabled TV microphone sensor.")
+                            else "OS hardware mic kill-switch ('cmd sensor_privacy') requires Android TV 12+ and supported firmware.",
+                            if (ok) NoticeTone.SUCCESS else NoticeTone.INFO
+                        )
                         loadPrivacy()
                     }
                 }
@@ -184,8 +203,12 @@ internal fun BridgeActivity.showPrivacyKillSwitchSheet() {
                     "Block Cam"
                 ) {
                     val next = !state.cameraHardwareMuted
-                    tvTask({ setTvHardwareSensorPrivacy("camera", next) }) {
-                        report(if (next) "Blocked TV camera sensor." else "Re-enabled TV camera sensor.", NoticeTone.SUCCESS)
+                    tvTask({ setTvHardwareSensorPrivacy("camera", next) }) { ok ->
+                        report(
+                            if (ok) (if (next) "Blocked TV camera sensor." else "Re-enabled TV camera sensor.")
+                            else "OS hardware camera kill-switch ('cmd sensor_privacy') requires Android TV 12+ and supported firmware.",
+                            if (ok) NoticeTone.SUCCESS else NoticeTone.INFO
+                        )
                         loadPrivacy()
                     }
                 }

@@ -39,10 +39,9 @@ internal fun parseCodecAndHdrCapabilities(raw: String): TvCodecHdrReport {
         "dvh1" in lower
     val hasHdr10 = 2 in hdrTypeNums ||
         "hdr10" in lower ||
-        "hevc" in lower
+        "hdr_10" in lower
     val hasHlg = 3 in hdrTypeNums ||
-        "hlg" in lower ||
-        2 in hdrTypeNums
+        "hlg" in lower
     val hasHdr10Plus = 4 in hdrTypeNums ||
         "hdr10_plus" in lower ||
         "hdr10plus" in lower ||
@@ -80,6 +79,8 @@ internal fun parseCodecAndHdrCapabilities(raw: String): TvCodecHdrReport {
     val hasHwHevc = Regex("""(?:omx|c2)\.(?!android\.)[a-z0-9_.-]*(?:hevc|h265)""", RegexOption.IGNORE_CASE).containsMatchIn(raw) || "hevc" in lower
     val hasHwVp9 = Regex("""(?:omx|c2)\.(?!android\.)[a-z0-9_.-]*vp9""", RegexOption.IGNORE_CASE).containsMatchIn(raw) || "vp9" in lower
 
+    val hasAvc = "avc" in lower || "h264" in lower || "h.264" in lower || hasHwHevc || hasHwVp9
+
     val videoList = listOf(
         CodecCapabilityItem(
             "AV1 4K Decoder",
@@ -106,15 +107,20 @@ internal fun parseCodecAndHdrCapabilities(raw: String): TvCodecHdrReport {
         CodecCapabilityItem(
             "AVC / H.264 High Profile",
             "Universal 1080p/4K broadcast & streaming video",
-            true,
-            "Hardware SoC"
+            hasAvc,
+            if (hasAvc) "Hardware SoC" else "Not Reported"
         )
     )
 
-    val hasAtmos = "eac3-joc" in lower || "eac3_joc" in lower || "atmos" in lower || "joc" in lower
-    val hasEac3 = hasAtmos || "eac3" in lower || "ac3" in lower || "dolby" in lower
-    val hasDts = "dts" in lower
-    val hasOpusFlac = "opus" in lower || "flac" in lower || true
+    val audioSection = if ("__codecs" in lower || "__audio" in lower) {
+        lower.substringAfter("__codecs", "")
+    } else {
+        lower
+    }
+    val hasAtmos = "eac3-joc" in audioSection || "eac3_joc" in audioSection || "atmos" in audioSection || "joc" in audioSection
+    val hasEac3 = hasAtmos || "eac3" in audioSection || "e-ac3" in audioSection || "ac3" in audioSection || "ac-3" in audioSection
+    val hasDts = "dts" in audioSection
+    val hasOpusFlac = "opus" in audioSection || "flac" in audioSection
 
     val audioList = listOf(
         CodecCapabilityItem(
@@ -139,7 +145,7 @@ internal fun parseCodecAndHdrCapabilities(raw: String): TvCodecHdrReport {
             "FLAC / Opus Lossless Audio",
             "High-resolution music & SmartTube Opus 251 audio",
             hasOpusFlac,
-            "Supported"
+            if (hasOpusFlac) "Supported" else "Not Detected"
         )
     )
 
@@ -163,7 +169,7 @@ internal fun parseCodecAndHdrCapabilities(raw: String): TvCodecHdrReport {
     val maxModeStr = if (modeMatch != null && modeMatch.first > 0) {
         "${modeMatch.first}×${modeMatch.second} @ ${modeMatch.third.toInt()}Hz"
     } else {
-        "3840×2160 (UHD)"
+        "Unknown (EDID not reported)"
     }
 
     return TvCodecHdrReport(
@@ -180,8 +186,8 @@ internal fun TvConnection.readCodecAndHdrCapabilities(): TvCodecHdrReport {
         echo __display
         dumpsys display 2>/dev/null | grep -iE 'supportedHdrTypes|mSupportedHdrTypes|hdrCapabilities|DisplayModeRecord|DOLBY_VISION|HDR10|HLG' | head -n 80 || true
         echo __codecs
-        dumpsys media.player 2>/dev/null | grep -iE 'omx\.|c2\.|av1|hevc|vp9|dolby|eac3|ac3|dts|atmos' | head -n 160 || true
-        grep -iE 'omx\.|c2\.|av1|hevc|vp9|dolby|eac3|ac3|dts' /vendor/etc/media_codecs*.xml /etc/media_codecs*.xml 2>/dev/null | head -n 160 || true
+        dumpsys media.player 2>/dev/null | grep -iE 'omx\.|c2\.|av1|hevc|vp9|avc|h264|eac3|ac3|dts|atmos|opus|flac' | head -n 160 || true
+        grep -iE 'omx\.|c2\.|av1|hevc|vp9|avc|h264|eac3|ac3|dts|opus|flac' /vendor/etc/media_codecs*.xml /etc/media_codecs*.xml 2>/dev/null | head -n 160 || true
         echo __audio
         dumpsys audio 2>/dev/null | grep -iE 'ENCODED_SURROUND|AC3|EAC3|DTS|ATMOS|HDMI' | head -n 60 || true
         echo __surround

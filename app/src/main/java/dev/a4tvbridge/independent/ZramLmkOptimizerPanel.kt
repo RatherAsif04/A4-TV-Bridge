@@ -72,9 +72,7 @@ internal fun TvConnection.readTvZramMemoryState(): TvZramMemoryState {
 internal fun TvConnection.trimAllBackgroundTvApps(maxProcessLimit: Int? = null): Int {
     val before = readTvZramMemoryState().availableRamMb
     command("am kill-all 2>/dev/null || true; pm trim-caches 512M 2>/dev/null || true")
-    if (maxProcessLimit != null) {
-        command("settings put global max_processes $maxProcessLimit 2>/dev/null || true")
-    }
+    Thread.sleep(300)
     val after = readTvZramMemoryState().availableRamMb
     return (after - before).coerceAtLeast(0)
 }
@@ -126,28 +124,30 @@ internal fun BridgeActivity.zramOptimizerPage() {
                 bottomMargin = px(14)
             })
 
-            host.addView(sectionLabel("Low-Memory Killer Background Process Cap"),
+            host.addView(sectionLabel("Low-Memory Killer & Background Process Cap"),
                 LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
             val lmkCard = outlinedCard(field, radius = 16, stroke = 1)
             lmkCard.addView(text(
-                "Currently tracking ${st.cachedBgProcesses} cached background process(es). Capping background processes helps prevent 4K Kodi/SmartTube crashes on 1 GB – 2 GB RAM sticks.",
+                "Currently tracking ${st.cachedBgProcesses} cached background process(es). Android TV restricts changing the persistent Background Process Limit from non-rooted ADB — open TV Developer Options below to set 'At most 2/3 processes'.",
                 12,
                 muted
             ).apply { setPadding(0, 0, 0, px(8)) })
             val lmkBtns = listOf(
-                "Std (-1)" to -1,
-                "Max 4" to 4,
-                "Max 2 (Tight)" to 2,
-                "Max 1 (Ultra)" to 1
-            ).map { (label, cap) ->
-                button(label) {
-                    tvTask({ trimAllBackgroundTvApps(maxProcessLimit = cap) }) { freed ->
-                        report("Applied background cap ($label) and freed ~${freed} MB.", NoticeTone.SUCCESS)
+                button("Kill Cached Apps Now", emphasis = true) {
+                    tvTask({ trimAllBackgroundTvApps() }) { freed ->
+                        report("Killed cached background apps and freed ~${freed} MB RAM.", NoticeTone.SUCCESS)
                         loadState()
                     }
+                },
+                button("Open TV Developer Options") {
+                    tvTask({
+                        command("am start --user 0 -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null 2>&1 || am start --user 0 -a android.settings.SETTINGS >/dev/null 2>&1 || true")
+                    }) {
+                        report("Opened TV Developer Options — scroll to 'Background process limit'.", NoticeTone.SUCCESS)
+                    }
                 }
-            }
-            adaptiveGrid(lmkCard, lmkBtns, compactCols = 2, wideCols = 4, gapDp = 6, rowGapDp = 6, compactThresholdDp = 420)
+            )
+            adaptiveGrid(lmkCard, lmkBtns, compactCols = 1, wideCols = 2, gapDp = 6, rowGapDp = 6, compactThresholdDp = 380)
             host.addView(lmkCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
         }
     }

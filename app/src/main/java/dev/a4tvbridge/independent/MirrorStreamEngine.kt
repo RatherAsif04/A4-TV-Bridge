@@ -380,7 +380,10 @@ internal class MirrorLiveStreamEngine(
         }
     }
 
-    fun start() {
+    fun start(forceRestart: Boolean = false) {
+        if (!forceRestart && streamJob?.isActive == true && !isPaused()) {
+            return
+        }
         stop()
         if (isPaused()) {
             onStatusChanged(MirrorStreamMode.PAUSED, 0)

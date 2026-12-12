@@ -824,6 +824,14 @@ internal fun BridgeActivity.showGlobalSearchSheet(initialQuery: String = "") {
                         isSingleLine = true
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
+                    val compat = if (tv != null && item.kind == SearchResultKind.TOOL) {
+                        featureForSearchId(item.id)?.let(tv::compatFor)
+                    } else null
+                    if (!compat?.badge.isNullOrBlank()) {
+                        addView(compatPill(compat!!.badge!!, compat.tone), LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+                            topMargin = px(4)
+                        })
+                    }
                 }
                 rowView.addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
 
@@ -1347,6 +1355,14 @@ internal fun BridgeActivity.showManageQuickActionsSheet(onUpdated: () -> Unit = 
                         isSingleLine = true
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
+                    val compat = connection?.let { activeTv ->
+                        if (item.kind == SearchResultKind.TOOL) featureForSearchId(item.id)?.let(activeTv::compatFor) else null
+                    }
+                    if (!compat?.badge.isNullOrBlank()) {
+                        addView(compatPill(compat!!.badge!!, compat.tone), LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+                            topMargin = px(4)
+                        })
+                    }
                 }
                 rowView.addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
 

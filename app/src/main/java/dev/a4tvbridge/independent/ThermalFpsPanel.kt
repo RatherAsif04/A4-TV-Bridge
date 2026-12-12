@@ -269,10 +269,17 @@ internal fun BridgeActivity.thermalFpsPage() {
     hudCard.addView(
         hudRow("Show Refresh Rate Overlay", "Displays live Hz counter in the corner of your TV screen", refreshPill) {
             val next = !refreshHudOn
-            tvTask({ setRefreshRateOverlay(next) }) {
+            tvTask({ setRefreshRateOverlay(next) }) { sfOk ->
                 refreshHudOn = next
                 stylePill(refreshPill, next)
-                report("TV refresh rate overlay ${if (next) "enabled" else "disabled"}.", NoticeTone.SUCCESS)
+                if (sfOk) {
+                    report("TV refresh rate overlay ${if (next) "enabled" else "disabled"}.", NoticeTone.SUCCESS)
+                } else {
+                    report(
+                        "Updated system flag, but SurfaceFlinger overlay requires Developer Options on this TV ROM.",
+                        NoticeTone.INFO
+                    )
+                }
             }
         },
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) }

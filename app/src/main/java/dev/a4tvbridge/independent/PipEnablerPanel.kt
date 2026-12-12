@@ -81,6 +81,9 @@ internal fun BridgeActivity.pipEnablerPage() {
         "Picture-in-Picture (PiP) Enabler",
         "Trigger floating corner PiP video mode on your TV and manage per-app Picture-in-Picture permissions"
     )
+    capabilityBanner(TvFeature.PIP_ENABLER)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+    }
 
     val host = column()
     host.addView(text("Checking Picture-in-Picture permissions…", 13, muted).apply { setPadding(px(4), px(6), px(4), px(6)) })

@@ -91,17 +91,24 @@ internal fun TvConnection.setPlayStoreBackgroundUpdateBlock(blocked: Boolean) {
     """.trimIndent())
 }
 
-internal fun TvConnection.setAppVersionUpdateFreeze(packageName: String, freezeFromPlayStore: Boolean) {
+internal fun TvConnection.setAppVersionUpdateFreeze(packageName: String, freezeFromPlayStore: Boolean): Pair<Boolean, String> {
     val safePkg = packageId(packageName)
-    if (freezeFromPlayStore) {
-        // Detach installer ownership from com.android.vending so Play Store stops overwriting sideloaded builds
-        command("""
-            pm set-installer ${shellText(safePkg)} com.android.shell 2>/dev/null || pm set-installer ${shellText(safePkg)} "" 2>/dev/null || true
-        """.trimIndent())
+    val cmd = if (freezeFromPlayStore) {
+        "pm set-installer ${shellText(safePkg)} com.android.shell 2>&1"
     } else {
-        command("""
-            pm set-installer ${shellText(safePkg)} com.android.vending 2>/dev/null || true
-        """.trimIndent())
+        "pm set-installer ${shellText(safePkg)} com.android.vending 2>&1"
+    }
+    val res = runAsRoot(cmd)
+    val out = res.text.trim()
+    val failed = res.status != 0 ||
+        out.contains("Exception", ignoreCase = true) ||
+        out.contains("Error", ignoreCase = true) ||
+        out.contains("Failure", ignoreCase = true)
+    return if (!failed) {
+        true to if (freezeFromPlayStore) "Detached ${displayName(safePkg)} from Play Store auto-updates."
+        else "Relinked ${displayName(safePkg)} to Google Play Store."
+    } else {
+        false to "Android 11+ blocks 'pm set-installer' over non-rooted ADB. Use the global Play Store Background Blocker above or disable auto-update in Play Store."
     }
 }
 
@@ -112,6 +119,11 @@ internal fun BridgeActivity.autoUpdateBlockerPage() {
         "Play Store Auto-Update Blocker & App Version Freeze",
         "Prevent Google Play from silently overwriting your sideloaded or custom TV apps (Kodi, SmartTube, custom APK builds)"
     )
+    capabilityBanner(TvFeature.AUTO_UPDATE_GUARD)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(12)
+        })
+    }
 
     val host = column()
     host.addView(text("Inspecting Play Store background state & package installer ownership…", 13, muted).apply {
@@ -185,12 +197,8 @@ internal fun BridgeActivity.autoUpdateBlockerPage() {
                 val btnLabel = if (app.isPlayStoreManaged) "Freeze Version" else "Relink Play"
                 r.addView(button(btnLabel, emphasis = app.isPlayStoreManaged) {
                     val freeze = app.isPlayStoreManaged
-                    tvTask({ setAppVersionUpdateFreeze(app.packageName, freeze) }) {
-                        report(
-                            if (freeze) "Detached ${displayName(app.packageName)} from Play Store auto-updates."
-                            else "Relinked ${displayName(app.packageName)} to Google Play Store.",
-                            NoticeTone.SUCCESS
-                        )
+                    tvTask({ setAppVersionUpdateFreeze(app.packageName, freeze) }) { (ok, msg) ->
+                        report(msg, if (ok) NoticeTone.SUCCESS else NoticeTone.INFO)
                         loadState()
                     }
                 })

@@ -106,19 +106,27 @@ internal fun TvConnection.applyTvAudioSoundPreset(preset: TvAudioSoundPreset) {
 
 internal fun TvConnection.triggerLipSyncFlashAndClickOnTv() {
     // Sends a synchronized visual focus click + audio navigation tick so user can judge soundbar/headphone delay
-    command("cmd media_session dispatch volume 0 2>/dev/null || input keyevent 24; input keyevent 25")
+    command("cmd media_session dispatch volume 0 2>/dev/null || (input keyevent 24 && sleep 0.1 && input keyevent 25)")
+}
+
+internal fun TvConnection.applyTvSurroundOutputMode(mode: Int) {
+    val clamped = mode.coerceIn(0, 2)
+    command("settings put global encoded_surround_output $clamped 2>/dev/null || true")
 }
 
 internal fun BridgeActivity.audioSyncAndEqPage() {
     val owner = content
     enablePullToRefresh { refresh() }
     pageHeader(
-        "Audio Lip-Sync Delay & Dialog Enhancer",
-        "Fix HDMI soundbar / Bluetooth headphone lip-sync delay (-100ms to +300ms) and apply Clear Voice or Night DRC presets"
+        "TV Audio Output & Lip-Sync Helper",
+        "Control real Android TV Digital Surround output mode over ADB, pulse volume HUD for lip-sync checks, or open native TV Sound Settings"
     )
+    capabilityBanner(TvFeature.AUDIO_SYNC_EQ)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+    }
 
     val host = column()
-    host.addView(text("Reading TV digital audio delay & sound processing flags…", 13, muted).apply {
+    host.addView(text("Reading TV digital audio output configuration…", 13, muted).apply {
         setPadding(px(4), px(6), px(4), px(6))
     })
     content.addView(host)
@@ -128,85 +136,33 @@ internal fun BridgeActivity.audioSyncAndEqPage() {
             if (content !== owner) return@tvTask
             host.removeAllViews()
 
-            // 1. HDMI / Bluetooth Lip-Sync Audio Delay Card
-            val syncCard = outlinedCard(field, radius = 18, stroke = 1)
-            val top = row().apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(text("HDMI & Bluetooth Lip-Sync Offset", 16, bold = true),
-                    LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-                val sign = if (st.audioDelayMs > 0) "+" else ""
-                addView(text("$sign${st.audioDelayMs} ms", 12, accent, bold = true).apply {
-                    typeface = monoTypeface
-                    background = card(tint, 9, outlined = false)
-                    setPadding(px(10), px(4), px(10), px(4))
-                })
-            }
-            syncCard.addView(top)
-            syncCard.addView(text(
-                "Adjust digital audio output delay if voices on your TV screen don't match your soundbar, eARC receiver, or Bluetooth headphones.",
-                12,
-                muted
-            ).apply { setPadding(0, px(4), 0, px(10)) })
+            val surroundLabels = listOf(
+                Triple(0, "Auto (Recommended)", "Let TV automatically negotiate Dolby / DTS / PCM with your HDMI ARC/eARC receiver"),
+                Triple(1, "Always Surround (Bitstream)", "Force encoded surround passthrough whenever supported by apps and soundbar"),
+                Triple(2, "Never Surround (PCM Stereo)", "Downmix all TV audio to stereo PCM — fixes silent dialogue or crackling on older speakers")
+            )
 
-            fun setDelay(nextMs: Int) {
-                val target = nextMs.coerceIn(-150, 350)
-                tvTask({ applyTvAudioDelayMs(target) }) {
-                    report("TV audio lip-sync offset set to ${target} ms.", NoticeTone.SUCCESS)
-                    loadState()
+            // 1. Real ADB-Controllable Digital Surround Output Mode
+            host.addView(
+                sectionLabel("Digital Surround Output (Works Over ADB)"),
+                LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) }
+            )
+
+            surroundLabels.forEach { (mode, title, subtitle) ->
+                val isCurrent = st.surroundOutputMode == mode
+                val card = outlinedCard(if (isCurrent) tint else surfaceElevated, radius = 16, stroke = 1).apply {
+                    if (isCurrent) background = card(tint, 16, outlined = false).apply { setStroke(px(1), accent) }
                 }
-            }
-
-            // Step Controls: -25ms | 0ms Reset | +25ms | +50ms (wraps 2x2 on narrow screens)
-            val stepButtons = listOf(
-                "−25 ms" to (st.audioDelayMs - 25),
-                "0 ms Reset" to 0,
-                "+25 ms" to (st.audioDelayMs + 25),
-                "+50 ms" to (st.audioDelayMs + 50)
-            ).mapIndexed { idx, (label, targetMs) ->
-                button(label, emphasis = idx == 2) {
-                    setDelay(targetMs)
-                }
-            }
-            adaptiveGrid(syncCard, stepButtons, compactCols = 2, wideCols = 4, gapDp = 6, rowGapDp = 6, compactThresholdDp = 420)
-            syncCard.addView(android.view.View(this@audioSyncAndEqPage), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(8)))
-
-            // Common Soundbar / Bluetooth Delay Presets
-            val presetButtons = listOf(0, 40, 80, 120, 180).map { ms ->
-                button("${ms} ms", emphasis = st.audioDelayMs == ms && ms > 0) {
-                    setDelay(ms)
-                }
-            }
-            adaptiveGrid(syncCard, presetButtons, compactCols = 3, wideCols = 5, gapDp = 6, rowGapDp = 6, compactThresholdDp = 420)
-            syncCard.addView(android.view.View(this@audioSyncAndEqPage), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(8)))
-
-            syncCard.addView(button("Pulse TV Audio & Visual Volume HUD (Lip-Sync Check)") {
-                tvTask({ triggerLipSyncFlashAndClickOnTv() }) {
-                    report("Triggered TV volume HUD & audio pulse for lip-sync check.", NoticeTone.INFO)
-                }
-            })
-            host.addView(syncCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
-                bottomMargin = px(14)
-            })
-
-            // 2. TV Audio Equalizer, Dialog Boost & DRC Presets
-            host.addView(sectionLabel("TV Audio Equalizer & Dialog Enhancer Presets"),
-                LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
-
-            TvAudioSoundPreset.entries.forEach { preset ->
-                val isCurrent = st.surroundOutputMode == preset.surroundMode &&
-                    st.drcMode == preset.drcMode &&
-                    st.dialogEnhancerEnabled == (preset.dialogEnhancer == 1)
-                val card = outlinedCard(surfaceElevated, radius = 16, stroke = 1)
                 val rowView = row().apply {
                     gravity = Gravity.CENTER_VERTICAL
                     val col = column().apply {
-                        addView(text(preset.title, 14, bold = true))
-                        addView(text(preset.subtitle, 11, muted).apply { setPadding(0, px(2), 0, 0) })
+                        addView(text(title, 14, if (isCurrent) accent else ink, bold = true))
+                        addView(text(subtitle, 11, muted).apply { setPadding(0, px(2), 0, 0) })
                     }
                     addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
-                    addView(button(if (isCurrent) "Active" else "Apply", emphasis = !isCurrent && preset == TvAudioSoundPreset.CLEAR_VOICE_DIALOG) {
-                        tvTask({ applyTvAudioSoundPreset(preset) }) {
-                            report("Applied ${preset.title} on TV.", NoticeTone.SUCCESS)
+                    addView(button(if (isCurrent) "Active" else "Select", emphasis = isCurrent) {
+                        tvTask({ applyTvSurroundOutputMode(mode) }) {
+                            report("Set TV Digital Surround Output to $title.", NoticeTone.SUCCESS)
                             loadState()
                         }
                     }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
@@ -216,6 +172,43 @@ internal fun BridgeActivity.audioSyncAndEqPage() {
                     bottomMargin = px(8)
                 })
             }
+
+            // 2. Native TV Lip-Sync, DRC & Equalizer Settings Card
+            val syncCard = outlinedCard(field, radius = 18, stroke = 1)
+            val top = row().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(
+                    text("Lip-Sync Delay, DRC & Dialog EQ", 15, bold = true),
+                    LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f)
+                )
+                addView(compatPill("TV Settings", CompatTone.PARTIAL))
+            }
+            syncCard.addView(top)
+            syncCard.addView(text(
+                "Hardware HDMI/Bluetooth audio delay (ms), Night Dynamic Range Compression, and Dialog Enhancer DSP are controlled directly by your TV's vendor audio HAL inside TV Sound Settings.",
+                12,
+                muted
+            ).apply {
+                setPadding(0, px(4), 0, px(10))
+                setLineSpacing(px(2).toFloat(), 1f)
+            })
+
+            syncCard.addView(button("Open TV Native Sound & Lip-Sync Settings", emphasis = true) {
+                tvTask({
+                    command("am start --user 0 -a android.settings.SOUND_SETTINGS >/dev/null 2>&1 || am start --user 0 -a android.settings.SETTINGS >/dev/null 2>&1 || true")
+                }) {
+                    report("Opened TV Sound Settings for hardware lip-sync, DRC & equalizer controls.", NoticeTone.SUCCESS)
+                }
+            })
+            syncCard.addView(button("Pulse TV Audio & Visual Volume HUD (Lip-Sync Check)") {
+                tvTask({ triggerLipSyncFlashAndClickOnTv() }) {
+                    report("Triggered TV volume HUD & audio pulse so you can gauge speaker/headphone delay.", NoticeTone.INFO)
+                }
+            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
+            host.addView(syncCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                topMargin = px(6)
+                bottomMargin = px(14)
+            })
         }
     }
 

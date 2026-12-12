@@ -16,6 +16,9 @@ import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -30,6 +33,7 @@ internal class MirrorSessionController(
         activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     private var clipListenerRegistered = false
     private var lastSyncedClip: String? = null
+    private var remoteClipPollJob: Job? = null
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         if (!getSettings().syncClipboard || isPaused() || activity.connection !== tv) {
@@ -55,18 +59,24 @@ internal class MirrorSessionController(
         if (shouldSync && !clipListenerRegistered) {
             clipboardManager.addPrimaryClipChangedListener(clipListener)
             clipListenerRegistered = true
-            activity.scope.launch(Dispatchers.IO) {
-                val remoteText = runCatching { tv.readTvClipboard()?.trim() }.getOrNull().orEmpty()
-                if (remoteText.isNotEmpty() && remoteText != lastSyncedClip) {
-                    lastSyncedClip = remoteText
-                    withContext(Dispatchers.Main) {
-                        clipboardManager.setPrimaryClip(ClipData.newPlainText("TV Clipboard", remoteText))
+            remoteClipPollJob?.cancel()
+            remoteClipPollJob = activity.scope.launch(Dispatchers.IO) {
+                while (isActive && getSettings().syncClipboard && !isPaused() && activity.connection === tv) {
+                    val remoteText = runCatching { tv.readTvClipboard()?.trim() }.getOrNull().orEmpty()
+                    if (remoteText.isNotEmpty() && remoteText != lastSyncedClip) {
+                        lastSyncedClip = remoteText
+                        withContext(Dispatchers.Main) {
+                            clipboardManager.setPrimaryClip(ClipData.newPlainText("TV Clipboard", remoteText))
+                        }
                     }
+                    delay(2_500L)
                 }
             }
         } else if (!shouldSync && clipListenerRegistered) {
             clipboardManager.removePrimaryClipChangedListener(clipListener)
             clipListenerRegistered = false
+            remoteClipPollJob?.cancel()
+            remoteClipPollJob = null
         }
     }
 
@@ -98,6 +108,8 @@ internal class MirrorSessionController(
     }
 
     fun teardown(restoreStayOn: Boolean) {
+        remoteClipPollJob?.cancel()
+        remoteClipPollJob = null
         if (clipListenerRegistered) {
             clipboardManager.removePrimaryClipChangedListener(clipListener)
             clipListenerRegistered = false

@@ -307,6 +307,52 @@ internal fun BridgeActivity.dashboard() {
     })
     tvCard.addView(linkRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
+    // Interactive on-connect TV Capabilities summary bar
+    val cap = tv.capabilities
+    val allEval = TvFeature.entries.map { it.evaluate(cap) }
+    val readyFeatures = allEval.count { it.tone == CompatTone.READY }
+    val limitedFeatures = allEval.size - readyFeatures
+    val capModeText = when {
+        cap.isAdbRoot -> "ADB Root"
+        cap.hasSu -> "Root (su)"
+        else -> "Non-Root ADB"
+    }
+    val capApiText = if (cap.sdkInt > 0) "API ${cap.sdkInt} · " else ""
+    val capStrip = row().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        background = interactiveBackground(
+            card(if (dark) surfaceElevated else tint, 12, outlined = false).apply {
+                setStroke(px(1), if (cap.isRooted) greenStroke else edge)
+            },
+            radius = 12
+        )
+        minimumHeight = px(40)
+        setPadding(px(10), px(6), px(10), px(6))
+        isClickable = true
+        isFocusable = true
+        contentDescription = "View TV Feature Compatibility Check"
+        addView(
+            Glyph(this@dashboard, Mark.CHECK, if (cap.isRooted) green else accent, 15),
+            LinearLayout.LayoutParams(px(16), px(16)).apply { marginEnd = px(8) }
+        )
+        addView(
+            text(
+                "${capApiText}$capModeText · $readyFeatures Ready, $limitedFeatures Notes",
+                11,
+                ink,
+                bold = true
+            ).apply {
+                typeface = monoTypeface
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            },
+            LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(6) }
+        )
+        addView(text("Check ›", 11, accent, bold = true))
+        setOnClickListener { showTvCapabilityMatrixSheet() }
+    }
+    tvCard.addView(capStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
+
     val storageContainer = column().apply {
         background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 10))
         setPadding(px(4), px(6), px(4), px(4))
@@ -540,24 +586,40 @@ internal fun BridgeActivity.dashboard() {
     )
     val catalogById = buildGlobalSearchCatalog {}.associateBy { it.id }
     val userQuickCards = selectedQuickActionIds.mapIndexedNotNull { index, featureId ->
-        defaultCardById[featureId] ?: catalogById[featureId]?.let { item ->
-            val (accColor, bgFill) = paletteCycle[index % paletteCycle.size]
-            val statusText = when (item.kind) {
-                SearchResultKind.ROUTINE -> "1-tap macro"
-                SearchResultKind.TV_APP -> "Launch TV app"
-                SearchResultKind.TOOL -> "Open tool"
+        val compat = featureForSearchId(featureId)?.let(tv::compatFor)
+        val compatColor = when (compat?.tone) {
+            CompatTone.ROOT_ONLY, CompatTone.PARTIAL -> orange
+            CompatTone.UNSUPPORTED -> dangerInk
+            CompatTone.INFO -> accent
+            else -> null
+        }
+        val baseDefault = defaultCardById[featureId]
+        if (baseDefault != null) {
+            if (!compat?.badge.isNullOrBlank() && compatColor != null) {
+                baseDefault.copy(status = compat!!.badge!!, accentColor = compatColor)
+            } else {
+                baseDefault
             }
-            QuickCardSpec(
-                id = item.id,
-                title = item.title,
-                subtitle = item.subtitle,
-                status = statusText,
-                icon = item.icon,
-                accentColor = accColor,
-                badgeFill = bgFill,
-                locked = false,
-                action = item.onRun
-            )
+        } else {
+            catalogById[featureId]?.let { item ->
+                val (accColor, bgFill) = paletteCycle[index % paletteCycle.size]
+                val statusText = compat?.badge ?: when (item.kind) {
+                    SearchResultKind.ROUTINE -> "1-tap macro"
+                    SearchResultKind.TV_APP -> "Launch TV app"
+                    SearchResultKind.TOOL -> "Open tool"
+                }
+                QuickCardSpec(
+                    id = item.id,
+                    title = item.title,
+                    subtitle = item.subtitle,
+                    status = statusText,
+                    icon = item.icon,
+                    accentColor = compatColor ?: accColor,
+                    badgeFill = bgFill,
+                    locked = false,
+                    action = item.onRun
+                )
+            }
         }
     }
     val aboutCard = QuickCardSpec(

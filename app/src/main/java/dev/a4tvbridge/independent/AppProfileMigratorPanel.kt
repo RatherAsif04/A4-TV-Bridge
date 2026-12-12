@@ -78,7 +78,7 @@ internal fun TvConnection.exportAppProfileSnapshotToPhone(
     prepareDownloads()
     command(
         "mkdir -p /sdcard/Android/data/$cleanPkg/files 2>/dev/null || true; " +
-            "tar -czf ${shellText(remoteArchive)} --exclude='*cache*' --exclude='* Thumbnails*' " +
+            "tar -czf ${shellText(remoteArchive)} --exclude='*cache*' --exclude='*Thumbnails*' --exclude='*thumbnails*' " +
             "-C /sdcard/Android/data $cleanPkg 2>/dev/null || " +
             "tar -czf ${shellText(remoteArchive)} -C /sdcard/Android/data $cleanPkg 2>/dev/null"
     )
@@ -192,6 +192,8 @@ internal fun BridgeActivity.appProfileMigratorPage() {
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             startActivity(Intent.createChooser(share, "Share ${displayName(pkg)} Profile"))
+                        }.onFailure { err ->
+                            report(err.message?.take(120) ?: "Could not share profile archive.", NoticeTone.ERROR)
                         }
                     }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.75f).apply { marginEnd = px(6) })
 

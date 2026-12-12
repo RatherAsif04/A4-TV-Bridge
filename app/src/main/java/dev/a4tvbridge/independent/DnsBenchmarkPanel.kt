@@ -86,13 +86,17 @@ internal fun parseDnsBenchmarkAndAdBlockOutput(rawOutput: String): AdBlockVerifi
             "adcheck" -> {
                 if (line.startsWith("RESULT=")) {
                     val v = line.removePrefix("RESULT=").trim()
-                    val blocked = v.contains("0.0.0.0") ||
-                        v.contains("127.0.0.1") ||
-                        v.contains("NXDOMAIN", ignoreCase = true) ||
-                        v.contains("unknown host", ignoreCase = true) ||
-                        v.contains("bad address", ignoreCase = true) ||
-                        v.contains("unreachable", ignoreCase = true) ||
-                        v.contains("BLOCKED", ignoreCase = true)
+                    val resolvedIp = Regex("""\(([0-9.]+)\)""").find(v)?.groupValues?.get(1)
+                    val blocked = if (resolvedIp != null) {
+                        resolvedIp == "0.0.0.0" || resolvedIp == "127.0.0.1"
+                    } else {
+                        v.contains("0.0.0.0") ||
+                            v.contains("127.0.0.1") ||
+                            v.contains("NXDOMAIN", ignoreCase = true) ||
+                            v.contains("unknown host", ignoreCase = true) ||
+                            v.contains("bad address", ignoreCase = true) ||
+                            v.contains("BLOCKED", ignoreCase = true)
+                    }
                     domainBlocked.add(currentId to blocked)
                 }
             }
@@ -245,8 +249,8 @@ internal fun BridgeActivity.dnsBenchmarkPage() {
                 bottomMargin = px(14)
             })
 
-            // 2. Ranked DNS Latency Benchmark Table
-            host.addView(sectionLabel("Ranked TV-Side DNS Latency Benchmark"),
+            // 2. Ranked DNS Server Ping RTT Benchmark Table
+            host.addView(sectionLabel("Ranked TV-Side DNS Server Ping RTT (ms)"),
                 LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
 
             res.benchmarks.forEachIndexed { idx, entry ->

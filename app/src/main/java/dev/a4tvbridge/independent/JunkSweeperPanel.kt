@@ -49,7 +49,7 @@ internal fun TvConnection.scanTvJunkSweeper(): JunkSweeperReport {
                 echo "apks|${'$'}{KB:-0}|${'$'}f"
             fi
         done
-        for f in /sdcard/Download/*.part /sdcard/Download/*.tmp /sdcard/Download/*.crdownload /sdcard/Download/a4_*; do
+        for f in /sdcard/Download/*.part /sdcard/Download/*.tmp /sdcard/Download/*.crdownload /sdcard/Download/a4_cal_*.png /sdcard/Download/a4_ui_scan.xml /sdcard/Download/.a4_speed_bench_*.tmp /sdcard/Download/a4_profile_*.tar.gz /sdcard/Download/a4_restore_*.tar.gz; do
             if [ -f "${'$'}f" ]; then
                 KB=${'$'}(du -k "${'$'}f" 2>/dev/null | awk '{print ${'$'}1}')
                 echo "temp|${'$'}{KB:-0}|${'$'}f"

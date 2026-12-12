@@ -14,7 +14,10 @@ import android.widget.LinearLayout
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -160,6 +163,12 @@ internal fun Context.cancelRoutineAlarm(scheduleId: String) {
     alarm.cancel(schedulePendingIntent(scheduleId))
 }
 
+internal fun Context.rescheduleAllRoutines() {
+    loadScheduledRoutines().forEach { schedule ->
+        if (schedule.enabled) scheduleRoutineAlarm(schedule) else cancelRoutineAlarm(schedule.id)
+    }
+}
+
 private fun Context.schedulePendingIntent(scheduleId: String): PendingIntent {
     val intent = Intent(this, RoutineScheduleReceiver::class.java).apply {
         action = ACTION_RUN_SCHEDULED_ROUTINE
@@ -171,53 +180,70 @@ private fun Context.schedulePendingIntent(scheduleId: String): PendingIntent {
 
 class RoutineScheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action
+        if (action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == Intent.ACTION_LOCKED_BOOT_COMPLETED
+        ) {
+            context.rescheduleAllRoutines()
+            return
+        }
         val scheduleId = intent?.getStringExtra(EXTRA_SCHEDULE_ID) ?: return
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val schedules = context.loadScheduledRoutines()
-                val schedule = schedules.firstOrNull { it.id == scheduleId } ?: return@launch
-                if (!schedule.enabled) return@launch
-                // Re-arm for the next matching day immediately
-                context.scheduleRoutineAlarm(schedule)
+                // Guard against Android's 10-second BroadcastReceiver ANR timeout
+                withTimeout(8_500L) {
+                    val schedules = context.loadScheduledRoutines()
+                    val schedule = schedules.firstOrNull { it.id == scheduleId } ?: return@withTimeout
+                    if (!schedule.enabled) return@withTimeout
+                    // Re-arm for the next matching day immediately
+                    context.scheduleRoutineAlarm(schedule)
 
-                val routine = context.loadTvRoutines().firstOrNull { it.id == schedule.routineId } ?: return@launch
-                val addr = TvAddress.parse(schedule.targetAddress) ?: return@launch
+                    val routine = context.loadTvRoutines().firstOrNull { it.id == schedule.routineId } ?: return@withTimeout
+                    val addr = TvAddress.parse(schedule.targetAddress) ?: return@withTimeout
 
-                if (schedule.wakeOnLanFirst) {
-                    val mac = TvDirectory(context).macFor(addr)
-                    if (!mac.isNullOrBlank()) {
-                        runCatching { sendWakeOnLan(context, mac, addr.host) }
-                        Thread.sleep(5_000)
-                    }
-                }
-
-                TvConnection.configureIdentity(context.filesDir)
-                val existing = ActiveTvConnectionHolder.current()
-                val ownConnection = existing == null || existing.address != addr
-                val tv = if (!ownConnection) existing!! else TvConnection.connect(addr)
-                try {
-                    for (step in routine.steps) {
-                        when (step.type) {
-                            RoutineStepType.LAUNCH_APP -> tv.openApp(step.value)
-                            RoutineStepType.SEND_KEY -> {
-                                val code = step.value.toIntOrNull() ?: continue
-                                repeat(step.repeatCount.coerceIn(1, 15)) {
-                                    tv.key(code)
-                                    if (step.repeatCount > 1) Thread.sleep(160)
-                                }
-                            }
-                            RoutineStepType.OPEN_URL -> tv.openUrl(step.value)
-                            RoutineStepType.START_SCREENSAVER -> tv.startScreensaverNow()
-                            RoutineStepType.SLEEP_TV -> tv.putTvToSleep(SleepTimerAction.PAUSE_AND_SLEEP)
-                            RoutineStepType.SWITCH_HDMI -> tv.switchHdmiInputById(step.value.substringBefore('|'))
-                            RoutineStepType.DELAY_MS -> Thread.sleep((step.value.toLongOrNull() ?: 500L).coerceIn(100L, 5000L))
+                    if (schedule.wakeOnLanFirst) {
+                        val mac = TvDirectory(context).macFor(addr)
+                        if (!mac.isNullOrBlank()) {
+                            runCatching { sendWakeOnLan(context, mac, addr.host) }
+                            delay(2_500L)
                         }
                     }
-                    postScheduleNotification(context, "Ran \"${routine.name}\"", "Executed on ${schedule.targetName} at ${schedule.timeLabel()}.")
-                } finally {
-                    if (ownConnection) runCatching { tv.close() }
+
+                    TvConnection.configureIdentity(context.filesDir)
+                    val existing = ActiveTvConnectionHolder.current()
+                    val ownConnection = existing == null || existing.address != addr
+                    val tv = if (!ownConnection) existing!! else TvConnection.connect(addr)
+                    try {
+                        for (step in routine.steps) {
+                            when (step.type) {
+                                RoutineStepType.LAUNCH_APP -> tv.openApp(step.value)
+                                RoutineStepType.SEND_KEY -> {
+                                    val code = step.value.toIntOrNull() ?: continue
+                                    repeat(step.repeatCount.coerceIn(1, 15)) {
+                                        tv.key(code)
+                                        if (step.repeatCount > 1) delay(140L)
+                                    }
+                                }
+                                RoutineStepType.OPEN_URL -> tv.openUrl(step.value)
+                                RoutineStepType.START_SCREENSAVER -> tv.startScreensaverNow()
+                                RoutineStepType.SLEEP_TV -> tv.putTvToSleep(SleepTimerAction.PAUSE_AND_SLEEP)
+                                RoutineStepType.SWITCH_HDMI -> tv.switchHdmiInputById(step.value.substringBefore('|'))
+                                RoutineStepType.DELAY_MS -> delay((step.value.toLongOrNull() ?: 500L).coerceIn(100L, 2_000L))
+                            }
+                        }
+                        postScheduleNotification(context, "Ran \"${routine.name}\"", "Executed on ${schedule.targetName} at ${schedule.timeLabel()}.")
+                    } finally {
+                        if (ownConnection) runCatching { tv.close() }
+                    }
                 }
+            } catch (_: TimeoutCancellationException) {
+                postScheduleNotification(
+                    context,
+                    "Scheduled TV routine timed out",
+                    "TV did not respond within the background execution window on Wi-Fi."
+                )
             } catch (err: Exception) {
                 postScheduleNotification(context, "Scheduled TV routine skipped", err.message?.take(120) ?: "TV was unreachable on Wi-Fi.")
             } finally {
@@ -265,7 +291,7 @@ internal fun BridgeActivity.showCreateScheduleSheet(onSaved: () -> Unit) {
         })
         val routineViews = mutableListOf<android.widget.TextView>()
         fun syncRoutinePills() {
-            routines.take(6).forEachIndexed { idx, r ->
+            routines.forEachIndexed { idx, r ->
                 val active = r.id == chosenRoutine.id
                 routineViews[idx].setTextColor(if (active) Color.WHITE else ink)
                 routineViews[idx].background = interactiveBackground(
@@ -274,7 +300,7 @@ internal fun BridgeActivity.showCreateScheduleSheet(onSaved: () -> Unit) {
                 )
             }
         }
-        routines.take(6).forEach { r ->
+        routines.forEach { r ->
             val pill = text(r.name, 13, ink, bold = true).apply {
                 minHeight = px(44)
                 minimumHeight = px(44)

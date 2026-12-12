@@ -70,15 +70,15 @@ internal fun parseWidevineDrmReport(rawOutput: String): WidevineDrmReport {
     }
 
     val resolvedLevel = level.ifBlank {
-        if (rawOutput.contains("widevine", true) && !rawOutput.contains("L3", true)) "L1" else "Unknown"
+        if (rawOutput.contains("widevine", true)) "Unverified" else "Unknown"
     }
 
     return WidevineDrmReport(
         widevineLevel = resolvedLevel,
-        widevineVersion = version.ifBlank { "CDM Active" },
+        widevineVersion = version.ifBlank { if (rawOutput.contains("widevine", true)) "CDM Present (version hidden)" else "Not Reported" },
         systemId = sysId.ifBlank { "—" },
-        hdcpLevel = hdcp.ifBlank { if (resolvedLevel == "L1") "HDCP 2.2+ Ready" else "Unverified" },
-        maxHdcpLevel = maxHdcp.ifBlank { "HDCP 2.2 / 2.3" },
+        hdcpLevel = hdcp.ifBlank { "Not Reported" },
+        maxHdcpLevel = maxHdcp.ifBlank { "Not Reported" },
         playReadySupported = playReady,
         clearKeySupported = clearKey,
         drmServiceEnabled = drmEnabled

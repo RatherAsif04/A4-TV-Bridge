@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.RippleDrawable
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -53,6 +54,8 @@ internal object SleepTimerSession {
     private val listeners = CopyOnWriteArraySet<(SleepTimerSnapshot) -> Unit>()
     private var tickJob: Job? = null
     private var appContext: Context? = null
+    @Volatile
+    private var deadlineElapsedMs: Long = 0L
 
     @Volatile
     var snapshot: SleepTimerSnapshot = SleepTimerSnapshot()
@@ -83,6 +86,7 @@ internal object SleepTimerSession {
         val total = safeMinutes * 60
         appContext = context.applicationContext
         tickJob?.cancel()
+        deadlineElapsedMs = SystemClock.elapsedRealtime() + total * 1000L
         val initial = SleepTimerSnapshot(
             active = true,
             remainingSeconds = total,
@@ -99,10 +103,15 @@ internal object SleepTimerSession {
     fun extendMinutes(extraMinutes: Int = 15) {
         val current = snapshot
         if (!current.active) return
-        val added = extraMinutes.coerceIn(1, 180) * 60
+        val addedSec = extraMinutes.coerceIn(1, 180) * 60
+        val now = SystemClock.elapsedRealtime()
+        val maxRemainingMs = 360L * 60L * 1000L
+        val baseDeadline = if (deadlineElapsedMs > now) deadlineElapsedMs else now + current.remainingSeconds * 1000L
+        deadlineElapsedMs = (baseDeadline + addedSec * 1000L).coerceAtMost(now + maxRemainingMs)
+        val nextRemaining = (((deadlineElapsedMs - now) + 999L) / 1000L).toInt().coerceIn(1, 360 * 60)
         val updated = current.copy(
-            remainingSeconds = (current.remainingSeconds + added).coerceAtMost(360 * 60),
-            totalSeconds = (current.totalSeconds + added).coerceAtMost(360 * 60)
+            remainingSeconds = nextRemaining,
+            totalSeconds = (current.totalSeconds + addedSec).coerceAtMost(360 * 60)
         )
         publish(updated)
         appContext?.let { SleepTimerService.showActive(it, updated) }
@@ -111,6 +120,7 @@ internal object SleepTimerSession {
     fun cancel(context: Context? = null) {
         tickJob?.cancel()
         tickJob = null
+        deadlineElapsedMs = 0L
         val ctx = context?.applicationContext ?: appContext
         publish(SleepTimerSnapshot())
         if (ctx != null) SleepTimerService.dismiss(ctx)
@@ -119,19 +129,23 @@ internal object SleepTimerSession {
     private fun startTicker() {
         tickJob?.cancel()
         tickJob = scope.launch {
-            while (snapshot.active && snapshot.remainingSeconds > 0) {
+            while (snapshot.active && deadlineElapsedMs > 0L) {
                 delay(1000)
                 val current = snapshot
                 if (!current.active) return@launch
-                val nextSec = (current.remainingSeconds - 1).coerceAtLeast(0)
-                if (nextSec == 0) {
+                val remainingMs = deadlineElapsedMs - SystemClock.elapsedRealtime()
+                if (remainingMs <= 0L) {
+                    deadlineElapsedMs = 0L
                     executeExpiry(current)
                     return@launch
                 } else {
-                    val updated = current.copy(remainingSeconds = nextSec)
-                    publish(updated)
-                    if (nextSec % 5 == 0 || nextSec <= 15) {
-                        appContext?.let { SleepTimerService.showActive(it, updated) }
+                    val nextSec = ((remainingMs + 999L) / 1000L).toInt().coerceAtLeast(1)
+                    if (nextSec != current.remainingSeconds) {
+                        val updated = current.copy(remainingSeconds = nextSec)
+                        publish(updated)
+                        if (nextSec % 5 == 0 || nextSec <= 15) {
+                            appContext?.let { SleepTimerService.showActive(it, updated) }
+                        }
                     }
                 }
             }
@@ -140,6 +154,7 @@ internal object SleepTimerSession {
 
     private suspend fun executeExpiry(finalState: SleepTimerSnapshot) {
         val ctx = appContext
+        deadlineElapsedMs = 0L
         publish(SleepTimerSnapshot())
         if (ctx != null) SleepTimerService.dismiss(ctx)
         val succeeded = withContext(Dispatchers.IO) {

@@ -117,6 +117,9 @@ internal fun BridgeActivity.wifiManagerPage() {
         "TV Wi-Fi Network Manager",
         "Switch saved 2.4/5 GHz Wi-Fi networks, forget stale profiles, or join a new Wi-Fi / hotspot right from your phone"
     )
+    capabilityBanner(TvFeature.WIFI_MANAGER)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+    }
 
     val host = column()
     content.addView(host)

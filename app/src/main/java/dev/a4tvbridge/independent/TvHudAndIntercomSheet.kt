@@ -113,11 +113,8 @@ internal fun TvConnection.beamOnTvOverlayBanner(
             // Step volume down 3 notches so headphone/room viewer notices
             appendLine("input keyevent 25 2>/dev/null; input keyevent 25 2>/dev/null; input keyevent 25 2>/dev/null || true")
         }
-        // 1. Native Android cmd notification post (renders heads-up banner on Android TV 10-15)
-        appendLine("cmd notification post -S bigtext -t ${shellText(cleanTitle)} 'a4_tv_hud' ${shellText(cleanMsg)} >/dev/null 2>&1 || cmd notification post -t ${shellText(cleanTitle)} 'a4_tv_hud' ${shellText(cleanMsg)} >/dev/null 2>&1 || true")
-        // 2. Fallback: briefly show system volume/caption OSD or toast via settings/am broadcast so older Fire TV / Android TV 9 users also see an on-screen visual cue
-        appendLine("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS --es message ${shellText("$cleanTitle: $cleanMsg")} >/dev/null 2>&1 || true")
-        appendLine("echo HUD_BEAMED_OK")
+        // Native Android cmd notification post (note: some Android TV Leanback builds suppress heads-up over fullscreen video)
+        appendLine("if cmd notification post -S bigtext -t ${shellText(cleanTitle)} 'a4_tv_hud' ${shellText(cleanMsg)} >/dev/null 2>&1 || cmd notification post -t ${shellText(cleanTitle)} 'a4_tv_hud' ${shellText(cleanMsg)} >/dev/null 2>&1; then echo HUD_BEAMED_OK; else echo HUD_BLOCKED; fi")
     }
     val out = command(script).text
     return out.contains("HUD_BEAMED_OK")
@@ -127,6 +124,9 @@ internal fun BridgeActivity.showTvHudAndIntercomSheet() {
     val tv = connection ?: return
     showSheet("TV Clock HUD & Family Intercom Banner") { popup, frame ->
         val body = column()
+        capabilityBanner(TvFeature.TV_HUD_INTERCOM)?.let { banner ->
+            body.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+        }
 
         // 1. Live TV Ambient Clock, Now Playing & Thermal HUD Section
         val hudCard = outlinedCard(field, radius = 18, stroke = 1)
@@ -162,12 +162,16 @@ internal fun BridgeActivity.showTvHudAndIntercomSheet() {
             tvTask({
                 val snap = latestSnap ?: readAmbientHudSnapshot(sleepLabel)
                 val hudLine = formatAmbientHudBannerText(snap)
-                beamOnTvOverlayBanner("TV Status · ${snap.clockTime}", hudLine, pauseMedia = false, duckVolume = false)
-                snap
-            }) { snap ->
+                val posted = beamOnTvOverlayBanner("TV Status · ${snap.clockTime}", hudLine, pauseMedia = false, duckVolume = false)
+                snap to posted
+            }) { (snap, posted) ->
                 latestSnap = snap
                 hudPreview.text = formatAmbientHudBannerText(snap)
-                report("Flashed Ambient Clock & Status HUD on TV screen.", NoticeTone.SUCCESS)
+                report(
+                    if (posted) "Posted HUD notification to TV (note: some Android TV builds hide banners during fullscreen playback)."
+                    else "This Android TV ROM does not support 'cmd notification post' over ADB.",
+                    if (posted) NoticeTone.INFO else NoticeTone.ERROR
+                )
             }
         })
         body.addView(hudCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -212,9 +216,14 @@ internal fun BridgeActivity.showTvHudAndIntercomSheet() {
             }
             tvTask({
                 beamOnTvOverlayBanner("Message from Household", msg, pauseMedia = pauseOnSend, duckVolume = false)
-            }) {
+            }) { posted ->
                 noteInput.setText("")
-                report("Displayed message on TV: \"$msg\"", NoticeTone.SUCCESS)
+                report(
+                    if (posted) "Sent message to TV: \"$msg\" (note: fullscreen TV apps may hide system banners)."
+                    else if (pauseOnSend) "Paused TV playback, but this TV ROM blocked 'cmd notification post' banners."
+                    else "This Android TV ROM does not support 'cmd notification post' banners over ADB.",
+                    if (posted) NoticeTone.INFO else NoticeTone.ERROR
+                )
             }
         })
         body.addView(customCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -231,9 +240,9 @@ internal fun BridgeActivity.showTvHudAndIntercomSheet() {
             val col = column().apply {
                 addView(text(preset.title, 14, ink, bold = true))
                 val behavior = when {
-                    preset.pauseMedia -> "Pauses playback + shows banner on TV"
-                    preset.flashVolumeDuck -> "Lowers TV volume + shows banner on TV"
-                    else -> "Shows heads-up banner on TV"
+                    preset.pauseMedia -> "Pauses playback + posts TV notification"
+                    preset.flashVolumeDuck -> "Lowers TV volume + posts TV notification"
+                    else -> "Posts TV notification banner (ROM-dependent)"
                 }
                 addView(text(behavior, 11, muted).apply { setPadding(0, px(2), 0, 0) })
             }
@@ -241,8 +250,12 @@ internal fun BridgeActivity.showTvHudAndIntercomSheet() {
             r.addView(button("Send") {
                 tvTask({
                     beamOnTvOverlayBanner(preset.title, preset.message, preset.pauseMedia, preset.flashVolumeDuck)
-                }) {
-                    report("Sent \"${preset.title}\" to TV screen.", NoticeTone.SUCCESS)
+                }) { posted ->
+                    report(
+                        if (posted) "Sent \"${preset.title}\" to TV."
+                        else "Media/volume action ran, but this TV ROM blocked notification banners over ADB.",
+                        if (posted) NoticeTone.INFO else NoticeTone.ERROR
+                    )
                 }
             })
             rowCard.addView(r)

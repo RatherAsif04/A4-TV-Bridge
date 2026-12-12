@@ -246,6 +246,9 @@ internal fun BridgeActivity.keycodeSnifferPage() {
         "Physical Remote Button Remapper",
         "Intercept Netflix/Prime/Disney+ or any physical remote button and remap it to open SmartTube, VLC, Projectivy, or a TV Macro"
     )
+    capabilityBanner(TvFeature.KEY_REMAPPER)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+    }
 
     val capturedEvents = mutableListOf<CapturedRemoteEvent>()
     var listening = false
@@ -264,16 +267,17 @@ internal fun BridgeActivity.keycodeSnifferPage() {
     interceptorCard.addView(interceptorHeader)
 
     val interceptorSub = text(
-        "Monitors physical TV remote presses over wireless ADB and redirects mapped buttons to your chosen TV app or macro.",
+        "Monitors physical TV remote presses while A4 TV Bridge stays connected over Wi-Fi ADB and redirects mapped keys to your chosen TV app or macro. For Netflix/Prime/YouTube buttons, use Capture Physical Remote Key below to sniff your remote's exact Linux keycode.",
         12,
         muted
     ).apply {
         setPadding(0, px(4), 0, px(10))
+        setLineSpacing(px(2).toFloat(), 1f)
     }
     interceptorCard.addView(interceptorSub)
 
     val toggleMonitorBtn = button("", emphasis = true) {}
-    val presetBtn = button("+ Sponsored Button Preset") {}
+    val presetBtn = button("+ Standard Key Preset") {}
     val monitorBtnHost = column()
     adaptiveGrid(
         monitorBtnHost,
@@ -304,7 +308,7 @@ internal fun BridgeActivity.keycodeSnifferPage() {
         syncMonitorUi()
         if (rules.isEmpty()) {
             rulesHost.addView(text(
-                "No button remaps configured yet. Tap \"+ Sponsored Button Preset\" above or capture a button press below and tap Remap.",
+                "No button remaps configured yet. Tap \"Listen for Physical Remote Keys (6s)\" below to capture your exact remote button, or add a standard key preset above.",
                 12,
                 muted
             ).apply {
@@ -376,9 +380,21 @@ internal fun BridgeActivity.keycodeSnifferPage() {
                     isFocusable = true
                     setOnClickListener {
                         tvTask({
-                            command("am force-stop $pkg 2>/dev/null || true; pm disable-user --user 0 $pkg 2>&1")
-                        }) {
-                            report("Frozen $pkg so physical button won't launch stock app.", NoticeTone.SUCCESS)
+                            val res = command("am force-stop $pkg 2>/dev/null || true; pm disable-user --user 0 $pkg 2>&1")
+                            val textOut = res.text
+                            if (res.status == 0 && textOut.contains("disabled", ignoreCase = true) && !textOut.contains("Exception", ignoreCase = true)) {
+                                invalidatePackageCache()
+                                true to textOut
+                            } else {
+                                false to textOut
+                            }
+                        }) { (ok, out) ->
+                            if (ok) {
+                                report("Frozen $pkg so physical button won't launch stock app.", NoticeTone.SUCCESS)
+                            } else {
+                                val reason = out.lineSequence().firstOrNull { it.isNotBlank() }?.take(120) ?: "package not installed or protected by ROM"
+                                report("Could not freeze $pkg: $reason", NoticeTone.ERROR)
+                            }
                         }
                     }
                 }
@@ -407,40 +423,40 @@ internal fun BridgeActivity.keycodeSnifferPage() {
     presetBtn.setOnClickListener {
         val presets = listOf(
             RemoteKeyRemapRule(
-                id = "preset_netflix_smarttube",
-                sourceLinuxKey = "KEY_NETFLIX",
-                sourceAndroidKeyCode = null,
-                friendlyKeyLabel = "Netflix Button",
+                id = "preset_prog1_smarttube",
+                sourceLinuxKey = "KEY_PROG1",
+                sourceAndroidKeyCode = 183,
+                friendlyKeyLabel = "Prog 1 / Red Button",
                 targetKind = RemapTargetKind.LAUNCH_APP,
-                targetValue = "org.smarttube.stable",
+                targetValue = "com.teamsmart.videomanager.tv",
                 targetLabel = "SmartTube",
                 sponsoredPackageToFreeze = "com.netflix.ninja"
             ),
             RemoteKeyRemapRule(
-                id = "preset_prime_jellyfin",
-                sourceLinuxKey = "KEY_AMAZON",
-                sourceAndroidKeyCode = null,
-                friendlyKeyLabel = "Prime Video Button",
+                id = "preset_prog2_jellyfin",
+                sourceLinuxKey = "KEY_PROG2",
+                sourceAndroidKeyCode = 184,
+                friendlyKeyLabel = "Prog 2 / Green Button",
                 targetKind = RemapTargetKind.LAUNCH_APP,
                 targetValue = "org.jellyfin.androidtv",
                 targetLabel = "Jellyfin",
                 sponsoredPackageToFreeze = "com.amazon.amazonvideo.livingroom"
             ),
             RemoteKeyRemapRule(
-                id = "preset_yt_smarttube",
-                sourceLinuxKey = "KEY_YOUTUBE",
-                sourceAndroidKeyCode = null,
-                friendlyKeyLabel = "YouTube Button",
+                id = "preset_prog3_kodi",
+                sourceLinuxKey = "KEY_PROG3",
+                sourceAndroidKeyCode = 185,
+                friendlyKeyLabel = "Prog 3 / Yellow Button",
                 targetKind = RemapTargetKind.LAUNCH_APP,
-                targetValue = "org.smarttube.stable",
-                targetLabel = "SmartTube",
+                targetValue = "org.xbmc.kodi",
+                targetLabel = "Kodi",
                 sponsoredPackageToFreeze = "com.google.android.youtube.tv"
             ),
             RemoteKeyRemapRule(
-                id = "preset_disney_vlc",
-                sourceLinuxKey = "KEY_DISNEY",
-                sourceAndroidKeyCode = null,
-                friendlyKeyLabel = "Disney+ Button",
+                id = "preset_prog4_vlc",
+                sourceLinuxKey = "KEY_PROG4",
+                sourceAndroidKeyCode = 186,
+                friendlyKeyLabel = "Prog 4 / Blue Button",
                 targetKind = RemapTargetKind.LAUNCH_APP,
                 targetValue = "org.videolan.vlc",
                 targetLabel = "VLC Player",
@@ -456,19 +472,19 @@ internal fun BridgeActivity.keycodeSnifferPage() {
                 targetLabel = "Projectivy Launcher"
             ),
             RemoteKeyRemapRule(
-                id = "preset_red_kodi",
-                sourceLinuxKey = "KEY_RED",
-                sourceAndroidKeyCode = 183,
-                friendlyKeyLabel = "Red Color Button",
+                id = "preset_info_smarttube",
+                sourceLinuxKey = "KEY_INFO",
+                sourceAndroidKeyCode = 165,
+                friendlyKeyLabel = "Info Button",
                 targetKind = RemapTargetKind.LAUNCH_APP,
-                targetValue = "org.xbmc.kodi",
-                targetLabel = "Kodi"
+                targetValue = "com.teamsmart.videomanager.tv",
+                targetLabel = "SmartTube"
             )
         )
         choose(
-            "Add Sponsored Button Remap Preset",
+            "Add Standard Linux Remote Key Preset",
             presets.map { preset ->
-                "${preset.friendlyKeyLabel} → ${preset.targetLabel}" to {
+                "${preset.friendlyKeyLabel} (${preset.sourceLinuxKey}) → ${preset.targetLabel}" to {
                     val existing = loadKeyRemapRules().filterNot { it.sourceLinuxKey == preset.sourceLinuxKey }
                     saveKeyRemapRules(existing + preset)
                     renderRules()
@@ -653,7 +669,7 @@ internal fun BridgeActivity.keycodeSnifferPage() {
             listenBtn.text = "Listen for Physical Remote Keys (6s)"
             if (found.isEmpty()) {
                 heroTitle.text = "No Key Events Received"
-                heroSub.text = "Try pressing physical remote keys during the 6-second window. Or use + Sponsored Button Preset above."
+                heroSub.text = "Try pressing physical remote keys during the 6-second window, or add a + Standard Key Preset above."
             } else {
                 heroTitle.text = "Captured ${found.size} Button Press(es)"
                 heroSub.text = "Tap Remap on any captured button below to redirect it to an app or macro."

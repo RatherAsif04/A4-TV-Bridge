@@ -98,7 +98,8 @@ internal fun parseCrashDoctorReport(rawOutput: String): CrashDoctorReport {
 internal fun TvConnection.readCrashDoctorReport(): CrashDoctorReport {
     val raw = command("""
         echo "__top_pkg"
-        dumpsys window windows 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | head -n 4 || true
+        dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | head -n 4 || true
+        dumpsys window displays 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | head -n 4 || true
         echo "__home_pkg"
         cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -n 1 || true
         echo "__crashes"
@@ -118,14 +119,17 @@ internal fun TvConnection.rescueCrashingPackage(
     val safePkg = packageId(packageName)
     val script = buildString {
         appendLine("am force-stop ${shellText(safePkg)} 2>/dev/null || true")
-        appendLine("pm clear --cache-only ${shellText(safePkg)} 2>/dev/null || true")
+        appendLine("if pm clear --cache-only ${shellText(safePkg)} >/dev/null 2>&1; then echo CACHE_FULL; else rm -rf /sdcard/Android/data/${shellText(safePkg)}/cache/* 2>/dev/null || true; echo CACHE_EXT; fi")
         appendLine("cmd appops reset ${shellText(safePkg)} 2>/dev/null || true")
         if (rollbackSystemUpdates) {
-            appendLine("pm uninstall-system-updates ${shellText(safePkg)} 2>/dev/null || true")
+            appendLine("RB=${'$'}(pm uninstall-system-updates ${shellText(safePkg)} 2>&1)")
+            appendLine("echo \"ROLLBACK:${'$'}RB\"")
         }
         appendLine("echo RESCUED_OK")
     }
-    return command(script).text
+    val out = command(script).text
+    if (rollbackSystemUpdates) invalidatePackageCache()
+    return out
 }
 
 internal fun TvConnection.runEmergencyCrashLoopBreaker(): String {
@@ -246,10 +250,16 @@ internal fun BridgeActivity.crashDoctorPage() {
                     actionRow.addView(button("Rollback Update") {
                         confirm(
                             "Rollback updates for ${displayName(entry.packageName)}?",
-                            "If a recent update broke ${displayName(entry.packageName)}, this rolls back system updates or opens App Management."
+                            "Rolls back Play Store updates on pre-installed system apps (not applicable to user-sideloaded apps)."
                         ) {
-                            tvTask({ rescueCrashingPackage(entry.packageName, rollbackSystemUpdates = true) }) {
-                                report("Rolled back updates & stopped ${displayName(entry.packageName)}.", NoticeTone.SUCCESS)
+                            tvTask({ rescueCrashingPackage(entry.packageName, rollbackSystemUpdates = true) }) { out ->
+                                val rbLine = out.lineSequence().firstOrNull { it.startsWith("ROLLBACK:") }?.substringAfter("ROLLBACK:")?.trim().orEmpty()
+                                val ok = rbLine.contains("Success", ignoreCase = true)
+                                report(
+                                    if (ok) "Rolled back system updates & stopped ${displayName(entry.packageName)}."
+                                    else "Stopped ${displayName(entry.packageName)}. Rollback only applies to updated system apps (${rbLine.take(70).ifBlank { "not a system app" }}).",
+                                    if (ok) NoticeTone.SUCCESS else NoticeTone.INFO
+                                )
                                 loadReport()
                             }
                         }

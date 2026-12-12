@@ -120,19 +120,25 @@ internal fun TvConnection.runStorageSpeedBenchmark(
         "Benchmark path must be inside /sdcard or /storage."
     }
     val testFile = "$cleanBase/.a4_speed_bench_${System.currentTimeMillis()}.tmp"
+    val dropCachesCmd = when {
+        capabilities.isAdbRoot -> "echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true"
+        capabilities.hasSu -> "su -c 'echo 3 > /proc/sys/vm/drop_caches' 2>/dev/null || true"
+        else -> ""
+    }
     val script = """
         mkdir -p ${shellText(cleanBase)} 2>/dev/null || true
         T1=${'$'}(date +%s%3N 2>/dev/null || echo 0)
         echo "__write"
-        dd if=/dev/zero of=${shellText(testFile)} bs=1048576 count=$safeSize 2>&1
+        dd if=/dev/zero of=${shellText(testFile)} bs=1048576 count=$safeSize 2>&1 || echo "__w_err"
         sync 2>/dev/null || true
+        $dropCachesCmd
         T2=${'$'}(date +%s%3N 2>/dev/null || echo 0)
         if [ "${'$'}T1" -gt 0 ] 2>/dev/null && [ "${'$'}T2" -gt "${'$'}T1" ] 2>/dev/null; then
             echo "__w_ms=${'$'}((T2 - T1))"
         fi
         T3=${'$'}(date +%s%3N 2>/dev/null || echo 0)
         echo "__read"
-        dd if=${shellText(testFile)} of=/dev/null bs=1048576 2>&1
+        dd if=${shellText(testFile)} of=/dev/null bs=1048576 2>&1 || echo "__r_err"
         T4=${'$'}(date +%s%3N 2>/dev/null || echo 0)
         if [ "${'$'}T3" -gt 0 ] 2>/dev/null && [ "${'$'}T4" -gt "${'$'}T3" ] 2>/dev/null; then
             echo "__r_ms=${'$'}((T4 - T3))"
@@ -140,6 +146,7 @@ internal fun TvConnection.runStorageSpeedBenchmark(
         rm -f ${shellText(testFile)} 2>/dev/null || true
     """.trimIndent()
     val raw = command(script).text
+    check(!raw.contains("__w_err")) { "Write test failed on ${target.path} (storage may be read-only or full)." }
     return parseStorageSpeedBenchmarkOutput(raw, target, safeSize)
 }
 
@@ -147,8 +154,13 @@ internal fun BridgeActivity.storageSpeedBenchmarkPage() {
     val owner = content
     pageHeader(
         "Internal & USB Storage Speed Benchmark",
-        "Test real sequential Read & Write throughput (MB/s) on Internal TV storage or connected USB drives before moving apps or playing 4K Remuxes"
+        "Test real sequential Write & Read throughput (MB/s) on Internal TV storage or connected USB drives before moving apps or playing 4K Remuxes"
     )
+    capabilityBanner(TvFeature.STORAGE_BENCHMARK)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(12)
+        })
+    }
 
     val host = column()
     host.addView(text("Detecting internal storage & mounted USB drives…", 13, muted).apply {
@@ -214,11 +226,18 @@ internal fun BridgeActivity.storageSpeedBenchmarkPage() {
                         setPadding(0, px(3), 0, 0)
                     })
                 }
+                val isRooted = connection?.capabilities?.isRooted == true
                 metricsRow.addView(speedTile("SEQUENTIAL WRITE", res.writeSpeedMbSec),
                     LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
-                metricsRow.addView(speedTile("SEQUENTIAL READ", res.readSpeedMbSec),
+                metricsRow.addView(speedTile(if (isRooted) "UNCACHED READ" else "CACHED READ*", res.readSpeedMbSec),
                     LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
                 resCard.addView(metricsRow)
+                resCard.addView(text(
+                    if (isRooted) "Root detected: Linux page cache was flushed before Read measurement."
+                    else "*Non-rooted Android TV cannot flush Linux RAM page cache, so Read speed is RAM-assisted. Use Sequential Write speed to judge real USB/flash performance.",
+                    10,
+                    muted
+                ).apply { setPadding(0, px(6), 0, 0) })
 
                 host.addView(resCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                     bottomMargin = px(10)

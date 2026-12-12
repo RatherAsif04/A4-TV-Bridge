@@ -75,22 +75,22 @@ internal val STARTUP_PRESET_TARGETS = listOf(
     Triple(StartupTargetMode.LAUNCH_APP, "com.teamsmart.videomanager.tv", "SmartTube (Ad-Free YouTube)"),
     Triple(StartupTargetMode.LAUNCH_APP, "org.xbmc.kodi", "Kodi Home Theater"),
     Triple(StartupTargetMode.LAUNCH_APP, "org.jellyfin.androidtv", "Jellyfin Media Client"),
-    Triple(StartupTargetMode.LAUNCH_APP, "org.videolan.vlc", "VLC Media Player"),
-    Triple(StartupTargetMode.SWITCH_HDMI, "HDMI1", "HDMI 1 Input"),
-    Triple(StartupTargetMode.SWITCH_HDMI, "HDMI2", "HDMI 2 Input"),
-    Triple(StartupTargetMode.SWITCH_HDMI, "HDMI3", "HDMI 3 Input")
+    Triple(StartupTargetMode.LAUNCH_APP, "org.videolan.vlc", "VLC Media Player")
 )
 
 internal fun BridgeActivity.showStartupAutoLaunchSheet() {
     val tv = connection ?: return
-    showSheet("Startup & Wake Auto-Launch Target") { popup, frame ->
+    showSheet("On-Connect Auto-Launch Target") { popup, frame ->
         val body = column()
+        capabilityBanner(TvFeature.STARTUP_AUTO_LAUNCH)?.let { banner ->
+            body.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+        }
         val current = loadStartupAutoLaunchConfig(tv.serial)
 
         val hero = outlinedCard(field, radius = 18, stroke = 1)
         val top = row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(text("Always Wake / Connect Into…", 15, bold = true),
+            addView(text("Auto-Launch When Bridge Connects", 15, bold = true),
                 LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
             val tone = if (current.isActive) successInk else muted
             addView(text(if (current.isActive) "ACTIVE" else "OFF", 10, tone, bold = true).apply {
@@ -100,24 +100,29 @@ internal fun BridgeActivity.showStartupAutoLaunchSheet() {
         }
         hero.addView(top)
         val statusText = if (current.isActive) {
-            "Current Target: ${current.targetLabel} (${current.targetValue})"
+            "Current Target: ${current.targetLabel} (${current.targetValue})\nRuns automatically whenever A4 TV Bridge connects to this TV over Wi-Fi (physical IR power-on requires a TV-side launcher)."
         } else {
-            "No startup auto-launch target set. Pick a launcher, app, or HDMI input below so your TV skips stock home-screen ads on wake."
+            "No auto-launch target set. Pick a launcher, app, or real TV HDMI port below — it will launch automatically whenever A4 TV Bridge connects to this TV."
         }
         hero.addView(text(statusText, 12, if (current.isActive) accent else muted, bold = current.isActive).apply {
             setPadding(0, px(4), 0, px(10))
+            setLineSpacing(px(2).toFloat(), 1f)
         })
 
         if (current.isActive) {
             val heroBtns = column()
             val testBtn = button("Test Launch Now", emphasis = true) {
-                tvTask({ executeStartupAutoLaunch(current) }) {
-                    report("Launched startup target: ${current.targetLabel}.", NoticeTone.SUCCESS)
+                tvTask({ executeStartupAutoLaunch(current) }) { ok ->
+                    if (ok) {
+                        report("Launched target: ${current.targetLabel}.", NoticeTone.SUCCESS)
+                    } else {
+                        report("Could not launch ${current.targetLabel} — confirm the app or HDMI input exists on this TV.", NoticeTone.ERROR)
+                    }
                 }
             }
             val disableBtn = button("Disable") {
                 saveStartupAutoLaunchConfig(tv.serial, StartupAutoLaunchConfig())
-                report("Disabled startup auto-launch target.", NoticeTone.INFO)
+                report("Disabled on-connect auto-launch target.", NoticeTone.INFO)
                 popup.dismiss()
                 showStartupAutoLaunchSheet()
             }
@@ -128,10 +133,7 @@ internal fun BridgeActivity.showStartupAutoLaunchSheet() {
             bottomMargin = px(12)
         })
 
-        body.addView(sectionLabel("1-Tap Wake & Connect Targets"),
-            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
-
-        STARTUP_PRESET_TARGETS.forEach { (mode, targetVal, label) ->
+        fun addTargetCard(host: LinearLayout, mode: StartupTargetMode, targetVal: String, label: String) {
             val selected = current.mode == mode && current.targetValue == targetVal
             val card = outlinedCard(surfaceElevated, radius = 16, stroke = 1)
             val rowView = row().apply {
@@ -152,20 +154,58 @@ internal fun BridgeActivity.showStartupAutoLaunchSheet() {
                         runOnEveryConnect = true
                     )
                     saveStartupAutoLaunchConfig(tv.serial, next)
-                    report("Startup auto-launch set to $label.", NoticeTone.SUCCESS)
+                    report("Auto-launch target set to $label.", NoticeTone.SUCCESS)
                     popup.dismiss()
                     showStartupAutoLaunchSheet()
                 }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
             }
             card.addView(rowView)
-            body.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                 bottomMargin = px(8)
             })
         }
+
+        body.addView(sectionLabel("App & Launcher Targets"),
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
+
+        STARTUP_PRESET_TARGETS.forEach { (mode, targetVal, label) ->
+            addTargetCard(body, mode, targetVal, label)
+        }
+
+        body.addView(sectionLabel("Detected TV HDMI Inputs"),
+            LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(6) })
+        val hdmiHost = column().apply {
+            addView(text("Scanning real HDMI input IDs from TV…", 12, muted).apply {
+                background = card(surfaceElevated, 14, outlined = true)
+                setPadding(px(12), px(10), px(12), px(10))
+            })
+        }
+        body.addView(hdmiHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(8)
+        })
 
         attachSheetBody(frame, body)
         frame.addView(button("Close") { popup.dismiss() }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             topMargin = px(6)
         })
+
+        tvTask({ readHdmiInputs() }) { inputs ->
+            hdmiHost.removeAllViews()
+            if (inputs.isEmpty()) {
+                hdmiHost.addView(text(
+                    "No direct TV HDMI input IDs were exposed by this TV firmware (common on streaming sticks without HDMI-in ports).",
+                    12,
+                    muted
+                ).apply {
+                    background = card(surfaceElevated, 14, outlined = true)
+                    setPadding(px(12), px(10), px(12), px(10))
+                })
+            } else {
+                inputs.forEach { input ->
+                    addTargetCard(hdmiHost, StartupTargetMode.SWITCH_HDMI, input.id, input.label)
+                }
+            }
+            frame.requestLayout()
+        }
     }
 }

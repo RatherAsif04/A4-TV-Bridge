@@ -66,19 +66,33 @@ internal fun TvConnection.readBtAudioLatencyState(): BtAudioLatencyState {
     return parseBtAudioLatencyState(raw)
 }
 
-internal fun TvConnection.setBtA2dpOffloadDisabled(disabled: Boolean) {
+internal fun TvConnection.setBtA2dpOffloadDisabled(disabled: Boolean): Boolean {
     val value = if (disabled) "true" else "false"
-    command("setprop persist.bluetooth.a2dp_offload.disabled $value 2>/dev/null || settings put global bluetooth_a2dp_supports_optional_codecs ${if (disabled) 0 else 1} 2>/dev/null || true")
+    val res = runAsRoot("""
+        setprop persist.bluetooth.a2dp_offload.disabled $value 2>/dev/null
+        getprop persist.bluetooth.a2dp_offload.disabled 2>/dev/null
+    """.trimIndent()).text.trim()
+    return res.equals(value, ignoreCase = true)
 }
 
-internal fun TvConnection.setBtAbsoluteVolumeDisabled(disabled: Boolean) {
-    command("setprop persist.bluetooth.disableabsvol ${if (disabled) "true" else "false"} 2>/dev/null || true")
+internal fun TvConnection.setBtAbsoluteVolumeDisabled(disabled: Boolean): Boolean {
+    val value = if (disabled) "true" else "false"
+    val res = runAsRoot("""
+        setprop persist.bluetooth.disableabsvol $value 2>/dev/null
+        getprop persist.bluetooth.disableabsvol 2>/dev/null
+    """.trimIndent()).text.trim()
+    return res.equals(value, ignoreCase = true)
 }
 
 internal fun BridgeActivity.showBluetoothLowLatencySheet() {
     if (connection == null) return
     showSheet("Private Listening & BT Latency Tuner", icon = Mark.HEADPHONES) { popup, frame ->
         val body = column()
+        capabilityBanner(TvFeature.BT_LATENCY)?.let { banner ->
+            body.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                bottomMargin = px(10)
+            })
+        }
         val host = column()
         host.addView(text("Inspecting TV Bluetooth A2DP offload & AudioFlinger buffer delay…", 13, muted).apply {
             setPadding(px(4), px(8), px(4), px(8))
@@ -116,8 +130,12 @@ internal fun BridgeActivity.showBluetoothLowLatencySheet() {
                     emphasis = !st.a2dpOffloadDisabled
                 ) {
                     val next = !st.a2dpOffloadDisabled
-                    tvTask({ setBtA2dpOffloadDisabled(next) }) {
-                        report("Updated A2DP offload property. Reconnect earbuds or reboot TV if needed.", NoticeTone.SUCCESS)
+                    tvTask({ setBtA2dpOffloadDisabled(next) }) { ok ->
+                        if (ok) {
+                            report("Updated A2DP offload property. Reconnect earbuds or reboot TV if needed.", NoticeTone.SUCCESS)
+                        } else {
+                            report("Blocked by Android TV SELinux (non-rooted ADB cannot change persist.bluetooth.*). Use TV Developer Options below.", NoticeTone.INFO)
+                        }
                         loadLatency()
                     }
                 })
@@ -137,8 +155,12 @@ internal fun BridgeActivity.showBluetoothLowLatencySheet() {
                     if (st.btAbsoluteVolumeDisabled) "Re-Enable Absolute Volume" else "Enable Fine Independent Headphone Volume"
                 ) {
                     val next = !st.btAbsoluteVolumeDisabled
-                    tvTask({ setBtAbsoluteVolumeDisabled(next) }) {
-                        report("Updated Bluetooth Absolute Volume flag.", NoticeTone.SUCCESS)
+                    tvTask({ setBtAbsoluteVolumeDisabled(next) }) { ok ->
+                        if (ok) {
+                            report("Updated Bluetooth Absolute Volume flag.", NoticeTone.SUCCESS)
+                        } else {
+                            report("Blocked by Android TV SELinux on non-rooted TVs. Toggle 'Disable absolute volume' inside TV Developer Options.", NoticeTone.INFO)
+                        }
                         loadLatency()
                     }
                 })
@@ -147,7 +169,14 @@ internal fun BridgeActivity.showBluetoothLowLatencySheet() {
                 })
 
                 val quickBtns = listOf(
-                    button("Audio Lip-Sync Page", emphasis = true) {
+                    button("TV Developer Options", emphasis = true) {
+                        tvTask({
+                            command("am start --user 0 -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null 2>&1 || am start --user 0 -a android.settings.SETTINGS >/dev/null 2>&1 || true")
+                        }) {
+                            report("Opened TV Developer Options for Bluetooth A2DP offload & Absolute Volume toggles.", NoticeTone.SUCCESS)
+                        }
+                    },
+                    button("Audio Lip-Sync Page") {
                         popup.dismiss()
                         show(Panel.AUDIO_SYNC_EQ)
                     },

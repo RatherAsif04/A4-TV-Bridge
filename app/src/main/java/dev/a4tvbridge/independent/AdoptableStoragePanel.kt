@@ -148,10 +148,19 @@ internal fun TvConnection.moveTvPackageToVolume(packageName: String, targetVolum
 internal fun TvConnection.partitionUsbDiskAsAdoptable(diskId: String, mixedPercentPublic: Int = 0) {
     val cleanDisk = diskId.trim()
     require(cleanDisk.matches(Regex("disk:[0-9]+[,:][0-9]+"))) { "Invalid disk identifier: $cleanDisk" }
-    if (mixedPercentPublic in 10..90) {
+    val res = if (mixedPercentPublic in 10..90) {
         command("sm partition ${shellText(cleanDisk)} mixed $mixedPercentPublic 2>&1")
     } else {
         command("sm partition ${shellText(cleanDisk)} private 2>&1")
+    }
+    val out = res.text.trim()
+    check(
+        res.status == 0 &&
+            !out.contains("Error", ignoreCase = true) &&
+            !out.contains("Exception", ignoreCase = true) &&
+            !out.contains("Failure", ignoreCase = true)
+    ) {
+        out.ifBlank { "TV firmware refused to partition $cleanDisk as Adoptable Storage." }
     }
 }
 
@@ -162,6 +171,9 @@ internal fun BridgeActivity.adoptableStoragePage() {
         "Adoptable Storage & Move Apps to USB",
         "Expand 8GB/16GB TV internal storage by enabling Force Allow on External and moving heavy apps to a USB flash drive or SSD"
     )
+    capabilityBanner(TvFeature.ADOPTABLE_STORAGE)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+    }
 
     val host = column()
     host.addView(text("Inspecting TV storage volumes, adoptable disks & movable apps…", 13, muted).apply {

@@ -73,11 +73,15 @@ private val KNOWN_MEDIA_CENTER_TARGETS = listOf(
 internal fun TvConnection.scanMediaCenterArtworkCaches(): List<MediaCenterCacheEntry> {
     val installedIds = installed().mapTo(HashSet()) { it.id }
     val targets = KNOWN_MEDIA_CENTER_TARGETS.filter { it.packageName in installedIds }
-        .ifEmpty { KNOWN_MEDIA_CENTER_TARGETS }
+    if (targets.isEmpty()) return emptyList()
     val script = buildString {
         for (spec in targets) {
+            val nestedInCache = spec.thumbDir.startsWith(spec.cacheDir.trimEnd('/') + "/")
             appendLine("TH=${'$'}(du -sk \"${spec.thumbDir}\" 2>/dev/null | awk '{print ${'$'}1}'); [ -z \"${'$'}TH\" ] && TH=0")
             appendLine("CA=${'$'}(du -sk \"${spec.cacheDir}\" 2>/dev/null | awk '{print ${'$'}1}'); [ -z \"${'$'}CA\" ] && CA=0")
+            if (nestedInCache) {
+                appendLine("if [ \"${'$'}CA\" -ge \"${'$'}TH\" ] 2>/dev/null; then CA=${'$'}((CA - TH)); else CA=0; fi")
+            }
             appendLine("echo \"MC|${spec.appName}|${spec.packageName}|${spec.thumbDir}|${'$'}TH|${'$'}CA\"")
         }
     }
@@ -136,6 +140,13 @@ internal fun BridgeActivity.mediaCacheOptimizerPage() {
             host.addView(summary, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                 bottomMargin = px(12)
             })
+
+            if (entries.isEmpty()) {
+                host.addView(outlinedCard(surfaceElevated, radius = 14, stroke = 1).apply {
+                    addView(text("None of Kodi, SmartTube, Jellyfin, or Plex are installed on this TV.", 13, muted))
+                })
+                return@tvTask
+            }
 
             entries.forEach { entry ->
                 val cardView = outlinedCard(surfaceElevated, radius = 16, stroke = 1)

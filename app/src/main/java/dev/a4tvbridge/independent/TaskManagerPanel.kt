@@ -83,11 +83,10 @@ internal fun parseTvTaskManagerSnapshot(rawOutput: String, userPackages: Set<Str
                         }
                         section == "ps" -> {
                             val kb = tok.toLongOrNull()
-                            if (kb != null && kb in 8192..4_194_304 && ramMb == 0) ramMb = (kb / 1024L).toInt()
+                            if (kb != null && kb in 1024..8_388_608 && ramMb == 0) ramMb = (kb / 1024L).toInt()
                         }
                     }
                 }
-                if (ramMb == 0) ramMb = 45
                 val isUser = pkg in userPackages
                 val stateLabel = when {
                     cpu >= 12.0 -> "High CPU"
@@ -115,9 +114,9 @@ internal fun parseTvTaskManagerSnapshot(rawOutput: String, userPackages: Set<Str
         }
     }
 
-    val totalMb = if (totalRamKb > 0) (totalRamKb / 1024L).toInt() else 2048
-    val freeMb = if (availRamKb > 0) (availRamKb / 1024L).toInt() else 512
-    val usedMb = (totalMb - freeMb).coerceAtLeast(128)
+    val totalMb = if (totalRamKb > 0) (totalRamKb / 1024L).toInt() else 0
+    val freeMb = if (availRamKb > 0) (availRamKb / 1024L).toInt() else 0
+    val usedMb = if (totalMb > 0) (totalMb - freeMb).coerceAtLeast(0) else 0
     val sorted = processByPkg.values.sortedWith(
         compareByDescending<TvProcessItem> { it.cpuPercent }
             .thenByDescending { it.ramMb }
@@ -247,8 +246,9 @@ internal fun BridgeActivity.taskManagerPage() {
                     addView(text(displayName(proc.packageName), 15, bold = true),
                         LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
                     val cpuFormatted = String.format(java.util.Locale.US, "%.1f%% CPU", proc.cpuPercent)
+                    val ramFormatted = if (proc.ramMb > 0) "${proc.ramMb} MB" else "— MB"
                     val cpuColor = if (proc.cpuPercent >= 12.0) orange else accent
-                    addView(text("$cpuFormatted · ${proc.ramMb} MB", 11, cpuColor, bold = true).apply {
+                    addView(text("$cpuFormatted · $ramFormatted", 11, cpuColor, bold = true).apply {
                         typeface = monoTypeface
                         background = card(if (proc.cpuPercent >= 12.0) warningBg else tint, 8, outlined = false)
                         setPadding(px(8), px(3), px(8), px(3))
@@ -279,9 +279,19 @@ internal fun BridgeActivity.taskManagerPage() {
                 val clearCacheBtn = button("Clear Cache") {
                     tvTask({
                         val safePkg = packageId(proc.packageName)
-                        command("pm clear --cache-only $safePkg 2>/dev/null || rm -rf /sdcard/Android/data/$safePkg/cache/* 2>/dev/null || true")
-                    }) {
-                        report("Cleared cache for ${displayName(proc.packageName)}.", NoticeTone.SUCCESS)
+                        val full = command("pm clear --cache-only $safePkg 2>&1")
+                        if (full.status == 0 && full.text.contains("Success", ignoreCase = true)) {
+                            true
+                        } else {
+                            command("rm -rf /sdcard/Android/data/$safePkg/cache/* 2>/dev/null || true")
+                            false
+                        }
+                    }) { fullCleared ->
+                        report(
+                            if (fullCleared) "Cleared full app cache for ${displayName(proc.packageName)}."
+                            else "Cleared external cache for ${displayName(proc.packageName)} (private cache clear via ADB requires Android 14+).",
+                            if (fullCleared) NoticeTone.SUCCESS else NoticeTone.INFO
+                        )
                     }
                 }
                 adaptiveGrid(btnRow, listOf(forceBtn, clearCacheBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 340)

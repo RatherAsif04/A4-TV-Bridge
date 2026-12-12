@@ -77,6 +77,21 @@ internal fun parseBluetoothA2dpCodecReport(rawOutput: String): BluetoothA2dpCode
         }
     }
 
+    val hasActiveSink = devMac.isNotBlank() || devName.isNotBlank() || codec.isNotBlank()
+    if (!hasActiveSink) {
+        return BluetoothA2dpCodecReport(
+            activeDeviceName = "No Bluetooth Audio Connected",
+            activeDeviceMac = "Disconnected",
+            codecName = "Not Connected",
+            sampleRateLabel = "—",
+            bitsPerSampleLabel = "—",
+            channelModeLabel = "—",
+            bitrateEstimateLabel = "—",
+            supportedCodecs = if (supported.isEmpty()) listOf("None active") else supported.toList(),
+            isHighResCodec = false
+        )
+    }
+
     val resolvedCodec = codec.ifBlank { supported.firstOrNull() ?: "SBC (Standard A2DP)" }
     val resolvedRate = sampleRate.ifBlank {
         when {

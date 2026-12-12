@@ -115,8 +115,16 @@ internal fun TvConnection.setTvCinemaDndEnabled(enabled: Boolean) {
     command("cmd notification set_dnd $dndArg 2>/dev/null || true; settings put global zen_mode $zenVal 2>/dev/null || true")
 }
 
-internal fun TvConnection.dismissAllTvNotifications() {
-    command("service call notification 1 2>/dev/null || cmd statusbar collapse 2>/dev/null || true")
+internal fun TvConnection.dismissAllTvNotifications(): Boolean {
+    val res = runAsRoot("cmd notification cancel_all 2>&1")
+    val ok = res.status == 0 &&
+        !res.text.contains("Unknown", ignoreCase = true) &&
+        !res.text.contains("Error", ignoreCase = true) &&
+        !res.text.contains("Exception", ignoreCase = true)
+    if (!ok) {
+        command("cmd statusbar collapse 2>/dev/null || true")
+    }
+    return ok
 }
 
 internal fun TvConnection.setPackageToastMuted(packageName: String, muted: Boolean) {
@@ -132,6 +140,11 @@ internal fun BridgeActivity.notificationDndPage() {
         "TV Notifications & Toast Suppressor",
         "Enable Cinema Do Not Disturb, inspect active TV notifications & silence annoying pop-up toasts"
     )
+    capabilityBanner(TvFeature.NOTIF_DND)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(12)
+        })
+    }
 
     val host = column()
     host.addView(text("Reading TV notifications & DND state…", 13, muted).apply { setPadding(px(4), px(6), px(4), px(6)) })
@@ -174,8 +187,12 @@ internal fun BridgeActivity.notificationDndPage() {
                 }
             }
             val clearBtn = button("Clear All Banners") {
-                tvTask({ dismissAllTvNotifications() }) {
-                    report("Dismissed clearable TV notifications.", NoticeTone.SUCCESS)
+                tvTask({ dismissAllTvNotifications() }) { cleared ->
+                    report(
+                        if (cleared) "Dismissed clearable TV notifications."
+                        else "Android TV restricts ADB shell from dismissing third-party notifications. Use Cinema DND or Mute Toasts below.",
+                        if (cleared) NoticeTone.SUCCESS else NoticeTone.INFO
+                    )
                     loadState()
                 }
             }

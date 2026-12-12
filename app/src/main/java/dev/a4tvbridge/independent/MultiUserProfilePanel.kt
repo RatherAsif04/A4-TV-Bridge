@@ -54,6 +54,9 @@ internal fun BridgeActivity.multiUserProfilePage() {
         "Multi-User & Restricted Guest Profiles",
         "Inspect Android TV user profiles, create a restricted Kids or Guest profile, and switch users over ADB"
     )
+    capabilityBanner(TvFeature.MULTI_USER)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+    }
 
     val host = column()
     host.addView(text("Reading Android TV multi-user profiles…", 13, muted).apply {
@@ -137,8 +140,13 @@ internal fun BridgeActivity.multiUserProfilePage() {
 
                 val rowBtns = mutableListOf(
                     button("Switch To", emphasis = !user.isRunning) {
-                        tvTask({ switchTvUser(user.userId) }) {
-                            report("Switched TV to ${user.name} (ID ${user.userId}).", NoticeTone.SUCCESS)
+                        tvTask({ switchTvUser(user.userId) }) { out ->
+                            val failed = out.contains("Error", true) || out.contains("Exception", true) || out.contains("Failed", true)
+                            report(
+                                if (!failed) "Switched TV to ${user.name} (ID ${user.userId})."
+                                else out.take(140).ifBlank { "TV firmware blocked switching to user ${user.userId}." },
+                                if (!failed) NoticeTone.SUCCESS else NoticeTone.ERROR
+                            )
                             loadUsers()
                         }
                     }
@@ -146,8 +154,13 @@ internal fun BridgeActivity.multiUserProfilePage() {
                 if (user.userId != 0) {
                     rowBtns += button("Remove") {
                         confirm("Remove '${user.name}'?", "Deletes this secondary profile and its cached app data from the TV.") {
-                            tvTask({ removeTvUser(user.userId) }) {
-                                report("Removed profile ${user.name}.", NoticeTone.SUCCESS)
+                            tvTask({ removeTvUser(user.userId) }) { out ->
+                                val ok = out.contains("Success", true) || (!out.contains("Error", true) && !out.contains("Exception", true) && !out.contains("Failed", true) && !out.contains("Cannot", true))
+                                report(
+                                    if (ok) "Removed profile ${user.name}."
+                                    else out.take(140).ifBlank { "TV firmware blocked removing user ${user.userId}." },
+                                    if (ok) NoticeTone.SUCCESS else NoticeTone.ERROR
+                                )
                                 loadUsers()
                             }
                         }

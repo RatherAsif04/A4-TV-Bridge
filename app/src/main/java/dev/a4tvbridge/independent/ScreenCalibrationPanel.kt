@@ -121,19 +121,28 @@ internal fun renderCalibrationPatternBitmap(
     return bmp
 }
 
-internal fun TvConnection.applyOverscanMargins(margins: OverscanMargins) {
+internal fun TvConnection.applyOverscanMargins(margins: OverscanMargins): Pair<Boolean, String> {
     val l = margins.left.coerceIn(-120, 240)
     val t = margins.top.coerceIn(-120, 240)
     val r = margins.right.coerceIn(-120, 240)
     val b = margins.bottom.coerceIn(-120, 240)
-    if (l == 0 && t == 0 && r == 0 && b == 0) {
-        command("wm overscan reset 2>/dev/null || true")
+    val cmd = if (l == 0 && t == 0 && r == 0 && b == 0) "wm overscan reset 2>&1" else "wm overscan $l,$t,$r,$b 2>&1"
+    val res = command(cmd)
+    val out = res.text
+    val unsupported = res.status != 0 ||
+        out.contains("Unknown command", ignoreCase = true) ||
+        out.contains("Error", ignoreCase = true) ||
+        out.contains("Exception", ignoreCase = true)
+    return if (unsupported) {
+        false to "Google removed 'wm overscan' in Android 11+. Use your TV's native Picture Size / Screen Fit settings instead."
+    } else if (margins.isDefault) {
+        true to "TV overscan margins reset to 0,0,0,0."
     } else {
-        command("wm overscan $l,$t,$r,$b 2>/dev/null || true")
+        true to "Applied TV overscan margins (${margins.formatCommandArg()})."
     }
 }
 
-internal fun TvConnection.beamCalibrationPatternToTv(cacheDir: File, pattern: CalibrationPattern) {
+internal fun TvConnection.beamCalibrationPatternToTv(cacheDir: File, pattern: CalibrationPattern): Pair<Boolean, String> {
     val bmp = renderCalibrationPatternBitmap(pattern, 1280, 720)
     val localFile = File(cacheDir, "a4_cal_${pattern.id}.png")
     try {
@@ -145,10 +154,21 @@ internal fun TvConnection.beamCalibrationPatternToTv(cacheDir: File, pattern: Ca
         val remotePath = "/sdcard/Download/$fileName"
         prepareDownloads()
         uploadOverwrite("/sdcard/Download", fileName, localFile)
-        command(
-            "am start -a android.intent.action.VIEW -d ${shellText("file://$remotePath")} -t 'image/png' >/dev/null 2>&1 || " +
-                "am start -a android.intent.action.VIEW -d ${shellText("file://$remotePath")} >/dev/null 2>&1 || true"
+        command("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d ${shellText("file://$remotePath")} >/dev/null 2>&1 || true")
+        val launch = command(
+            "am start --user 0 -a android.intent.action.VIEW -d ${shellText("file://$remotePath")} -t 'image/png' 2>&1"
         )
+        val out = launch.text
+        val failed = launch.status != 0 ||
+            out.contains("Error:", ignoreCase = true) ||
+            out.contains("unable to resolve", ignoreCase = true) ||
+            out.contains("No Activity found", ignoreCase = true) ||
+            out.contains("FileUriExposedException", ignoreCase = true)
+        return if (!failed) {
+            true to "Displayed ${pattern.title} on TV (press Back on Remote to exit)."
+        } else {
+            false to "Saved ${pattern.title} to /sdcard/Download/$fileName on TV, but no built-in TV image viewer accepted the file:// intent. Open it from Files/Gallery on TV."
+        }
     } finally {
         bmp.recycle()
         localFile.delete()
@@ -162,6 +182,9 @@ internal fun BridgeActivity.screenCalibrationPage() {
         "TV Screen Calibration, Overscan & OLED Suite",
         "Fix cut-off screen edges (wm overscan) and project lossless OLED uniformity, dead-pixel & geometry slides"
     )
+    capabilityBanner(TvFeature.SCREEN_CALIBRATION)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+    }
 
     var margins = OverscanMargins()
     val host = column()
@@ -191,18 +214,15 @@ internal fun BridgeActivity.screenCalibrationPage() {
         ).apply { setPadding(0, px(4), 0, px(10)) })
 
         fun applyMargins(next: OverscanMargins) {
-            margins = next.copy(
+            val candidate = next.copy(
                 left = next.left.coerceIn(0, 180),
                 top = next.top.coerceIn(0, 180),
                 right = next.right.coerceIn(0, 180),
                 bottom = next.bottom.coerceIn(0, 180)
             )
-            tvTask({ applyOverscanMargins(margins) }) {
-                report(
-                    if (margins.isDefault) "TV overscan margins reset to 0,0,0,0."
-                    else "Applied TV overscan margins (${margins.formatCommandArg()}).",
-                    NoticeTone.SUCCESS
-                )
+            tvTask({ applyOverscanMargins(candidate) }) { (ok, msg) ->
+                if (ok) margins = candidate
+                report(msg, if (ok) NoticeTone.SUCCESS else NoticeTone.INFO)
                 renderUi()
             }
         }
@@ -234,6 +254,13 @@ internal fun BridgeActivity.screenCalibrationPage() {
         }
         adaptiveGrid(stepRow, listOf(minusBtn, plusBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 340)
         overCard.addView(stepRow)
+        overCard.addView(button("Open TV Display / Screen Position Settings") {
+            tvTask({
+                command("am start --user 0 -a android.settings.DISPLAY_SETTINGS >/dev/null 2>&1 || am start --user 0 -a android.settings.SETTINGS >/dev/null 2>&1 || true")
+            }) {
+                report("Opened TV Display Settings (use for Android 11+ overscan/screen position).", NoticeTone.SUCCESS)
+            }
+        }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
 
         host.addView(overCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
             bottomMargin = px(14)
@@ -253,8 +280,8 @@ internal fun BridgeActivity.screenCalibrationPage() {
                 }
                 addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
                 addView(button("Beam to TV", emphasis = pat == CalibrationPattern.OVERSCAN_GRID) {
-                    tvTask({ beamCalibrationPatternToTv(cacheDir, pat) }) {
-                        report("Displayed ${pat.title} on TV (press Back on Remote to exit).", NoticeTone.SUCCESS)
+                    tvTask({ beamCalibrationPatternToTv(cacheDir, pat) }) { (ok, msg) ->
+                        report(msg, if (ok) NoticeTone.SUCCESS else NoticeTone.INFO)
                     }
                 }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
             }

@@ -210,20 +210,24 @@ internal fun BridgeActivity.performanceTweaksPage() {
                 })
             }
 
-            // 2. Background Process Limit
-            val bgOptions = listOf("Std" to -1, "4" to 4, "3" to 3, "2" to 2, "1" to 1)
-            val bgLabel = if (state.backgroundProcessLimit < 0) "Standard" else "At most ${state.backgroundProcessLimit}"
-            addPresetSection(
-                title = "Background Process Limit",
-                subtitle = "Current: $bgLabel · Cap background apps to keep 1.5–2 GB RAM TVs snappy.",
-                options = bgOptions.map { (lbl, value) -> lbl to (state.backgroundProcessLimit == value) }
-            ) { idx ->
-                val (lbl, value) = bgOptions[idx]
-                tvTask({ setBackgroundProcessLimit(value) }) {
-                    report("Background process limit set to $lbl.", NoticeTone.SUCCESS)
-                    loadState()
+            // 2. Background Process Limit (Android Developer Options native control)
+            val bgCard = outlinedCard(field, radius = 18, stroke = 1)
+            bgCard.addView(text("Background Process Limit", 15, ink, bold = true))
+            bgCard.addView(text(
+                "Android TV's ActivityManager only applies background process caps from Developer Options (ADB shell has no live set-process-limit API). Use Trim RAM above or open Developer Options directly:",
+                12,
+                muted
+            ).apply { setPadding(0, px(3), 0, px(10)) })
+            bgCard.addView(button("Open TV Developer Options (Background Process Limit)") {
+                tvTask({
+                    command("am start --user 0 -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null 2>&1 || am start --user 0 -a android.settings.SETTINGS >/dev/null 2>&1 || true")
+                }) {
+                    report("Opened TV Developer Options — scroll to 'Background process limit'.", NoticeTone.SUCCESS)
                 }
-            }
+            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+            host.addView(bgCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                bottomMargin = px(12)
+            })
 
             // 3. UI Animation Speed
             val animFirst = state.animationScales.firstOrNull()?.toFloatOrNull() ?: 1.0f

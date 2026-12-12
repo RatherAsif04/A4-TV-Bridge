@@ -81,27 +81,41 @@ internal fun parseTvDisplayModesSnapshot(rawOutput: String): TvDisplayModesSnaps
 
 internal fun TvConnection.readTvDisplayModesSnapshot(): TvDisplayModesSnapshot {
     val raw = command("""
-        echo "match_fps=${'$'}(settings get secure match_content_frame_rate 2>/dev/null || echo 1)"
+        MFR=${'$'}(settings get global match_content_frame_rate 2>/dev/null)
+        if [ -z "${'$'}MFR" ] || [ "${'$'}MFR" = "null" ]; then
+            MFR=${'$'}(settings get secure match_content_frame_rate 2>/dev/null || echo 1)
+        fi
+        echo "match_fps=${'$'}MFR"
         dumpsys display 2>/dev/null | grep -E 'mActiveModeId|activeModeId|mBaseModeId|DisplayModeRecord|width=.*height=.*fps=' | head -n 90 || true
     """.trimIndent()).text
     return parseTvDisplayModesSnapshot(raw)
 }
 
-internal fun TvConnection.applyTvDisplayHardwareMode(mode: TvDisplayHardwareMode) {
+internal fun TvConnection.applyTvDisplayHardwareMode(mode: TvDisplayHardwareMode): Boolean {
     val fpsFormatted = String.format(java.util.Locale.US, "%.2f", mode.refreshRateHz)
+    val cmdRes = command("cmd display set-user-preferred-display-mode ${mode.width} ${mode.height} $fpsFormatted 2>&1")
     command("""
-        cmd display set-user-preferred-display-mode ${mode.width} ${mode.height} $fpsFormatted 2>/dev/null || true
         settings put system min_refresh_rate $fpsFormatted 2>/dev/null || true
         settings put system peak_refresh_rate $fpsFormatted 2>/dev/null || true
     """.trimIndent())
+    val out = cmdRes.text
+    return cmdRes.status == 0 &&
+        !out.contains("Unknown", ignoreCase = true) &&
+        !out.contains("Error", ignoreCase = true) &&
+        !out.contains("Exception", ignoreCase = true)
 }
 
-internal fun TvConnection.resetTvDisplayModeToAuto() {
+internal fun TvConnection.resetTvDisplayModeToAuto(): Boolean {
+    val cmdRes = command("cmd display clear-user-preferred-display-mode 2>&1")
     command("""
-        cmd display clear-user-preferred-display-mode 2>/dev/null || true
         settings delete system min_refresh_rate 2>/dev/null || true
         settings delete system peak_refresh_rate 2>/dev/null || true
     """.trimIndent())
+    val out = cmdRes.text
+    return cmdRes.status == 0 &&
+        !out.contains("Unknown", ignoreCase = true) &&
+        !out.contains("Error", ignoreCase = true) &&
+        !out.contains("Exception", ignoreCase = true)
 }
 
 internal fun BridgeActivity.displayModeSwitcherPage() {
@@ -111,6 +125,9 @@ internal fun BridgeActivity.displayModeSwitcherPage() {
         "HDMI Resolution & Refresh Rate Switcher",
         "Switch your TV between 24Hz Cinema (judder-free movies), 50Hz EU Sports/IPTV, 60Hz Standard, 120Hz Gaming, or Auto"
     )
+    capabilityBanner(TvFeature.DISPLAY_MODES)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+    }
 
     val host = column()
     host.addView(text("Querying HDMI panel display modes from SurfaceFlinger…", 13, muted).apply {
@@ -159,8 +176,12 @@ internal fun BridgeActivity.displayModeSwitcherPage() {
                         if (found == null) {
                             report("This TV panel did not report a ${hz.toInt()}Hz HDMI mode.", NoticeTone.INFO)
                         } else {
-                            tvTask({ applyTvDisplayHardwareMode(found) }) {
-                                report("Switched TV HDMI output to ${found.label}.", NoticeTone.SUCCESS)
+                            tvTask({ applyTvDisplayHardwareMode(found) }) { applied ->
+                                if (applied) {
+                                    report("Switched TV HDMI output to ${found.label}.", NoticeTone.SUCCESS)
+                                } else {
+                                    report("Direct HDMI mode CLI requires Android TV 13+. Applied refresh hint — use TV Display Settings if needed.", NoticeTone.INFO)
+                                }
                                 loadModes()
                             }
                         }
@@ -174,11 +195,22 @@ internal fun BridgeActivity.displayModeSwitcherPage() {
                 topMargin = px(10)
             })
             hero.addView(button("Reset to Auto / Panel Native Default") {
-                tvTask({ resetTvDisplayModeToAuto() }) {
-                    report("Cleared preferred display mode override (Auto restored).", NoticeTone.SUCCESS)
+                tvTask({ resetTvDisplayModeToAuto() }) { cleared ->
+                    report(
+                        if (cleared) "Cleared preferred display mode override (Auto restored)."
+                        else "Cleared refresh rate overrides. On Android TV 9–12, reset resolution in TV Display Settings.",
+                        if (cleared) NoticeTone.SUCCESS else NoticeTone.INFO
+                    )
                     loadModes()
                 }
             }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
+            hero.addView(button("Open TV Native Display Settings") {
+                tvTask({
+                    command("am start --user 0 -a android.settings.DISPLAY_SETTINGS >/dev/null 2>&1 || am start --user 0 -a android.settings.SETTINGS >/dev/null 2>&1 || true")
+                }) {
+                    report("Opened TV Display Settings.", NoticeTone.SUCCESS)
+                }
+            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6) })
             host.addView(hero, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
             // 2. Match Content Frame Rate Toggle (Android TV 12+)
@@ -200,7 +232,7 @@ internal fun BridgeActivity.displayModeSwitcherPage() {
                     isFocusable = true
                     setOnClickListener {
                         tvTask({
-                            command("settings put secure match_content_frame_rate $code 2>/dev/null || true")
+                            command("settings put global match_content_frame_rate $code 2>/dev/null || true; settings put secure match_content_frame_rate $code 2>/dev/null || true")
                         }) {
                             report("Set Match Content Frame Rate to $label.", NoticeTone.SUCCESS)
                             loadModes()
@@ -234,8 +266,12 @@ internal fun BridgeActivity.displayModeSwitcherPage() {
                     }
                     r.addView(col, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
                     r.addView(button(if (mode.isActive) "Active" else "Apply", emphasis = !mode.isActive) {
-                        tvTask({ applyTvDisplayHardwareMode(mode) }) {
-                            report("Applied ${mode.label} on TV.", NoticeTone.SUCCESS)
+                        tvTask({ applyTvDisplayHardwareMode(mode) }) { applied ->
+                            report(
+                                if (applied) "Applied ${mode.label} on TV."
+                                else "Direct mode switch requires Android TV 13+. Applied refresh hint — use TV Display Settings if unchanged.",
+                                if (applied) NoticeTone.SUCCESS else NoticeTone.INFO
+                            )
                             loadModes()
                         }
                     })

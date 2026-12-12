@@ -114,12 +114,16 @@ internal fun TvConnection.readTvNetworkInterfaceInfo(): List<TvNetworkInterfaceI
     return parseTvNetworkInterfaceInfo(raw)
 }
 
-internal fun TvConnection.flushTvDnsCache() {
-    command("""
-        ndc resolver flushdefaultif 2>/dev/null || true
-        ndc resolver flushif wlan0 2>/dev/null || true
-        ndc resolver flushif eth0 2>/dev/null || true
+internal fun TvConnection.flushTvDnsCache(): Boolean {
+    val res = runAsRoot("""
+        ndc resolver flushdefaultif 2>&1
     """.trimIndent())
+    val out = res.text
+    return res.status == 0 &&
+        !out.contains("Permission denied", ignoreCase = true) &&
+        !out.contains("Error", ignoreCase = true) &&
+        !out.contains("500 ", ignoreCase = true) &&
+        !out.contains("not found", ignoreCase = true)
 }
 
 internal fun BridgeActivity.networkInterfaceConfigPage() {
@@ -129,6 +133,11 @@ internal fun BridgeActivity.networkInterfaceConfigPage() {
         "Ethernet & Wi-Fi IP, Gateway & DNS Config",
         "Inspect active TV IPv4, subnet prefix, router gateway, MAC & DNS resolvers and flush stale DNS caches"
     )
+    capabilityBanner(TvFeature.NET_IFACE_CONFIG)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+            bottomMargin = px(12)
+        })
+    }
 
     val host = column()
     host.addView(text("Inspecting TV network interfaces & routing table…", 13, muted).apply {
@@ -143,8 +152,12 @@ internal fun BridgeActivity.networkInterfaceConfigPage() {
 
             val actionBtns = listOf(
                 button("Flush TV DNS Cache", emphasis = true) {
-                    tvTask({ flushTvDnsCache() }) {
-                        report("Flushed TV resolver DNS cache.", NoticeTone.SUCCESS)
+                    tvTask({ flushTvDnsCache() }) { flushed ->
+                        report(
+                            if (flushed) "Flushed TV resolver DNS cache."
+                            else "Direct 'ndc resolver' flush requires root on Android 9+. Reconnect Wi-Fi or toggle Private DNS to clear cached lookups.",
+                            if (flushed) NoticeTone.SUCCESS else NoticeTone.INFO
+                        )
                         loadIfaces()
                     }
                 },

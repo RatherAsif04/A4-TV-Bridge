@@ -92,9 +92,22 @@ internal fun TvConnection.directDownloadUrlOnTv(
         }
     }
     if (autoInstallIfApk && safeName.endsWith(".apk", ignoreCase = true)) {
-        command("pm install -r ${shellText(remotePath)} 2>&1")
+        val installRes = installRemoteApkFile(remotePath, size)
+        check(installRes.first) { "Downloaded $safeName, but APK install failed: ${installRes.second}" }
     }
     return DirectTvDownloadedFile(safeName, remotePath, size)
+}
+
+internal fun TvConnection.installRemoteApkFile(remotePath: String, knownSizeBytes: Long = 0L): Pair<Boolean, String> {
+    val size = if (knownSizeBytes > 0L) knownSizeBytes else remoteFileSize(remotePath)
+    val res = if (size > 0L) {
+        command("pm install -r -S $size < ${shellText(remotePath)} 2>&1")
+    } else {
+        command("pm install -r ${shellText(remotePath)} 2>&1")
+    }
+    val ok = res.text.contains("Success", ignoreCase = true)
+    if (ok) invalidatePackageCache()
+    return ok to res.text.trim().take(160)
 }
 
 internal fun BridgeActivity.directTvDownloaderPage() {
@@ -199,12 +212,11 @@ internal fun BridgeActivity.directTvDownloaderPage() {
                     val btns = row()
                     if (file.isApk) {
                         btns.addView(button("Install APK", emphasis = true) {
-                            tvTask({ command("pm install -r ${shellText(file.fullPath)} 2>&1") }) { res ->
-                                val ok = res.text.contains("Success", ignoreCase = true)
+                            tvTask({ installRemoteApkFile(file.fullPath, file.sizeBytes) }) { (ok, msg) ->
                                 report(
                                     if (ok) "Installed ${file.fileName} on TV."
-                                    else "Install result: ${res.text.take(120)}",
-                                    if (ok) NoticeTone.SUCCESS else NoticeTone.INFO
+                                    else "Install failed: ${msg.ifBlank { "Unknown pm error" }}",
+                                    if (ok) NoticeTone.SUCCESS else NoticeTone.ERROR
                                 )
                             }
                         }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.2f).apply { marginEnd = px(6) })

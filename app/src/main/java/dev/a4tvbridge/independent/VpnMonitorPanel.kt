@@ -128,6 +128,8 @@ internal fun TvConnection.readTvVpnStatusReport(): TvVpnStatusReport {
             curl -s --connect-timeout 4 --max-time 6 https://ipinfo.io/json 2>/dev/null || true
         elif command -v wget >/dev/null 2>&1; then
             wget -q -T 5 -O - https://ipinfo.io/json 2>/dev/null || true
+        elif toybox wget --help >/dev/null 2>&1; then
+            toybox wget -O - https://ipinfo.io/json 2>/dev/null || true
         fi
         echo ""
         echo "__vpn_pkgs"
@@ -159,6 +161,9 @@ internal fun BridgeActivity.vpnMonitorPage() {
         "TV VPN Tunnel Monitor & Kill-Switch Guard",
         "Verify active TV VPN tunnels (tun0 / WireGuard / Tailscale), inspect TV public exit IP & toggle Always-On VPN Kill-Switch"
     )
+    capabilityBanner(TvFeature.VPN_MONITOR)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+    }
 
     val host = column()
     host.addView(text("Inspecting TV VPN network interfaces & public exit IP…", 13, muted).apply {
@@ -186,7 +191,12 @@ internal fun BridgeActivity.vpnMonitorPage() {
                     val ipSub = buildString {
                         if (report.publicExitIp.isNotBlank()) append("Exit IP: ${report.publicExitIp}")
                         if (report.exitLocation.isNotBlank()) append(" · ${report.exitLocation}")
-                        if (isEmpty()) append("Connect a VPN app below or check TV internet access")
+                        if (isEmpty()) {
+                            append(
+                                if (report.vpnTunnelActive) "Tunnel active (Exit IP unavailable — TV ROM lacks curl/wget)"
+                                else "Connect a VPN app below (Exit IP lookup requires curl/wget on TV)"
+                            )
+                        }
                     }
                     addView(text(ipSub, 12, ink, bold = true).apply { setPadding(0, px(4), 0, 0) })
                     if (report.exitOrg.isNotBlank()) {
@@ -233,9 +243,9 @@ internal fun BridgeActivity.vpnMonitorPage() {
                     val nextLock = !report.killSwitchLockdown
                     tvTask({ configureAlwaysOnVpn(report.alwaysOnVpnPackage, nextLock) }) {
                         report(
-                            if (nextLock) "Enabled Always-On VPN Kill-Switch (blocks traffic without VPN)."
-                            else "Disabled VPN lockdown while keeping Always-On VPN.",
-                            NoticeTone.SUCCESS
+                            if (nextLock) "Saved Kill-Switch flag. On Android TV 9+, confirm Always-On & Block connections without VPN in TV VPN Settings."
+                            else "Cleared VPN lockdown flag.",
+                            NoticeTone.INFO
                         )
                         loadReport()
                     }
@@ -249,6 +259,11 @@ internal fun BridgeActivity.vpnMonitorPage() {
                 adaptiveGrid(btnRow, listOf(toggleKsBtn, clearAlwaysOnBtn), compactCols = 1, wideCols = 2, gapDp = 8, rowGapDp = 8, compactThresholdDp = 360)
                 ksCard.addView(btnRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(10) })
             }
+            ksCard.addView(button("Open TV Native VPN Settings") {
+                tvTask({ command("am start --user 0 -a android.settings.VPN_SETTINGS >/dev/null 2>&1 || am start --user 0 -a android.settings.SETTINGS >/dev/null 2>&1 || true") }) {
+                    report("Opened TV VPN Settings.", NoticeTone.SUCCESS)
+                }
+            }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(8) })
             host.addView(ksCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
 
             // 3. Installed VPN Apps on TV

@@ -178,7 +178,27 @@ internal class TvConnection private constructor(
     val board: String = "",
     private val shellOverride: ((String) -> TerminalResult)? = null,
     private val reconnectOverride: (() -> Boolean)? = null,
+    initialCapabilities: TvCapabilities = TvCapabilities.UNKNOWN,
 ) : AutoCloseable {
+    @Volatile
+    internal var capabilities: TvCapabilities = initialCapabilities
+        private set
+
+    internal fun refreshCapabilities(): TvCapabilities {
+        val raw = runCatching { command(TV_CAPABILITY_PROBE_COMMAND).text }.getOrDefault("")
+        val parsed = parseTvCapabilities(raw, androidVersion)
+        capabilities = parsed
+        return parsed
+    }
+
+    internal fun runAsRoot(cmd: String): TerminalResult {
+        return when {
+            capabilities.isAdbRoot -> command(cmd)
+            capabilities.hasSu -> command("su -c ${shellText(cmd)} 2>&1")
+            else -> command(cmd)
+        }
+    }
+
     val identity: TvIdentity
         get() = TvIdentity(manufacturer, brand, model, device, board, androidVersion)
     internal val supportsMultiKeyEvent: Boolean
@@ -2064,7 +2084,10 @@ internal class TvConnection private constructor(
             echo __thermal_status
             dumpsys thermalservice 2>/dev/null | grep -iE 'Thermal Status|Current Status|mStatus' | head -n 6 || true
             echo __top_pkg
-            top_p=${'$'}(dumpsys window windows 2>/dev/null | grep -oE '[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+/' | head -n 1 | tr -d '/')
+            top_p=${'$'}(dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | grep -oE '[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+/' | head -n 1 | tr -d '/')
+            if [ -z "${'$'}top_p" ]; then
+                top_p=${'$'}(dumpsys window displays 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | grep -oE '[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+/' | grep -v 'com\.android\.systemui/' | head -n 1 | tr -d '/')
+            fi
             echo "${'$'}top_p"
             echo __gfx
             if [ -n "${'$'}top_p" ]; then dumpsys gfxinfo "${'$'}top_p" 2>/dev/null | grep -iE 'Total frames rendered|Janky frames|95th percentile' | head -n 6 || true; fi
@@ -2076,10 +2099,11 @@ internal class TvConnection private constructor(
         return parseThermalAndFpsSnapshot(raw)
     }
 
-    fun setRefreshRateOverlay(enabled: Boolean) {
+    fun setRefreshRateOverlay(enabled: Boolean): Boolean {
         val v = if (enabled) 1 else 0
         command("settings put system show_refresh_rate $v 2>/dev/null || true")
-        command("service call SurfaceFlinger 1034 i32 $v 2>/dev/null || true")
+        val sf = command("service call SurfaceFlinger 1034 i32 $v 2>&1")
+        return sf.status == 0 && !sf.text.contains("Permission Denial", ignoreCase = true) && !sf.text.contains("Error", ignoreCase = true)
     }
 
     fun setGpuProfileBarsOverlay(enabled: Boolean) {
@@ -2304,7 +2328,8 @@ internal class TvConnection private constructor(
                 val marker = "a4-link-${UUID.randomUUID()}"
                 val reply = adb.shell(
                     "echo $marker; getprop ro.product.model; getprop ro.build.version.release; getprop ro.serialno; " +
-                        "getprop ro.product.manufacturer; getprop ro.product.brand; getprop ro.product.device; getprop ro.product.board"
+                        "getprop ro.product.manufacturer; getprop ro.product.brand; getprop ro.product.device; getprop ro.product.board; " +
+                        TV_CAPABILITY_PROBE_COMMAND
                 )
                 val rows = reply.allOutput.lineSequence().map(String::trim).toList()
                 val markerIndex = rows.indexOf(marker)
@@ -2316,9 +2341,11 @@ internal class TvConnection private constructor(
                 val brand = rows.getOrNull(markerIndex + 5).orEmpty()
                 val device = rows.getOrNull(markerIndex + 6).orEmpty()
                 val board = rows.getOrNull(markerIndex + 7).orEmpty()
+                val caps = parseTvCapabilities(reply.allOutput, version)
                 return TvConnection(
                     adb, address, model, version, hardware.ifBlank { address.host },
-                    manufacturer, brand, device, board
+                    manufacturer, brand, device, board,
+                    initialCapabilities = caps
                 )
             } catch (error: Exception) {
                 adb.close()

@@ -25,11 +25,13 @@ internal fun parseAppNetworkTraffic(raw: String, userPackages: Set<String>): TvN
     val uidToPkg = LinkedHashMap<Int, String>()
     val rxByUid = HashMap<Int, Long>()
     val txByUid = HashMap<Int, Long>()
+    val qtaguidUids = HashSet<Int>()
     val restrictedUids = HashSet<Int>()
     var dataSaver = false
 
     val pkgUidRegex = Regex("""package:([A-Za-z0-9._]+)\s+uid:(\d+)""")
-    val netstatsUidRegex = Regex("""uid=(\d+)\s+set=\S+.*?rb=(\d+)\s+rp=\d+\s+tb=(\d+)""")
+    val netstatsRbRegex = Regex("""uid=(\d+).*?\brb=(\d+).*?\btb=(\d+)""")
+    val netstatsRxRegex = Regex("""uid=(\d+).*?\brxBytes=(\d+).*?\btxBytes=(\d+)""")
 
     for (line in raw.lineSequence()) {
         val t = line.trim()
@@ -58,6 +60,7 @@ internal fun parseAppNetworkTraffic(raw: String, userPackages: Set<String>): TvN
                     val rx = parts[5].toLongOrNull() ?: 0L
                     val tx = parts[7].toLongOrNull() ?: 0L
                     if (uid >= 10000 && (rx > 0L || tx > 0L)) {
+                        qtaguidUids += uid
                         rxByUid[uid] = (rxByUid[uid] ?: 0L) + rx
                         txByUid[uid] = (txByUid[uid] ?: 0L) + tx
                     }
@@ -65,9 +68,10 @@ internal fun parseAppNetworkTraffic(raw: String, userPackages: Set<String>): TvN
             }
             "netstats" -> {
                 // Only use if qtaguid was empty for this uid
-                val m = netstatsUidRegex.find(t)
+                val m = netstatsRbRegex.find(t) ?: netstatsRxRegex.find(t)
                 if (m != null) {
                     val uid = m.groupValues[1].toIntOrNull() ?: continue
+                    if (uid in qtaguidUids) continue
                     val rb = m.groupValues[2].toLongOrNull() ?: 0L
                     val tb = m.groupValues[3].toLongOrNull() ?: 0L
                     if (uid >= 10000) {
@@ -118,7 +122,7 @@ internal fun TvConnection.readAppNetworkTraffic(): TvNetTrafficSnapshot {
         echo __qtaguid
         cat /proc/net/xt_qtaguid/stats 2>/dev/null | head -n 500 || true
         echo __netstats
-        dumpsys netstats 2>/dev/null | grep -E 'uid=[0-9]+.*rb=[0-9]+' | head -n 300 || true
+        dumpsys netstats 2>/dev/null | grep -E 'uid=[0-9]+.*(rb=[0-9]+|rxBytes=[0-9]+)' | head -n 400 || true
         echo __blacklist
         cmd netpolicy list restrict-background-blacklist 2>/dev/null || true
         echo __datasaver

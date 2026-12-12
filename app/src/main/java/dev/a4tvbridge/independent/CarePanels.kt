@@ -122,6 +122,25 @@ internal fun BridgeActivity.rememberEnabled(tv: TvConnection, id: String) {
 internal fun BridgeActivity.care() {
     val tv = connection ?: return
     val changes = savedChanges(tv).size
+    fun featureTile(
+        title: String,
+        icon: Mark,
+        detail: String,
+        feature: TvFeature,
+        selected: Boolean = false,
+        click: () -> Unit
+    ): Tile {
+        val compat = tv.compatFor(feature)
+        return Tile(
+            title = title,
+            icon = icon,
+            detail = detail,
+            selected = selected,
+            badge = compat.badge,
+            badgeTone = compat.tone,
+            click = click
+        )
+    }
     if (isLiteMode()) {
         val sleepSnap = SleepTimerSession.snapshot
         val sleepDetail = if (sleepSnap.active) {
@@ -133,14 +152,14 @@ internal fun BridgeActivity.care() {
         content.addView(sectionLabel("Essential TV tools"),
             LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(2); bottomMargin = px(8) })
         tiles(content, 1,
-            Tile("Clean Up TV", Mark.CLEAN, if (changes > 0) "$changes off · CleanYourTV ($CLEAN_YOUR_TV_LIST_COUNT lists)" else "CleanYourTV auto-scan & safety guards") { show(Panel.CLEAN) },
-            Tile("Free up space", Mark.STORAGE, "Clear app caches & check storage") { show(Panel.SPACE) },
-            Tile("Block Ads", Mark.SHIELD, "Private DNS ad blocking") { showDnsOptions() },
-            Tile("Restore", Mark.RESTORE, if (changes > 0) "$changes recorded" else "Undo cleanup & animation changes") { show(Panel.RESTORE) },
-            Tile("Home & Themes", Mark.HOME, "Launchers & 4 clean-room 1080p themes") { show(Panel.HOME) },
-            Tile("Screensaver & Display", Mark.DISPLAY, "Aerial Views switcher, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },
-            Tile("TV Sleep Timer", Mark.TIMER, sleepDetail, selected = sleepSnap.active) { showSleepTimerSheet() },
-            Tile("Power Menu", Mark.POWER, "Sleep, Wake, Restart & Power Off") { showPowerMenuSheet() }
+            featureTile("Clean Up TV", Mark.CLEAN, if (changes > 0) "$changes off · CleanYourTV ($CLEAN_YOUR_TV_LIST_COUNT lists)" else "CleanYourTV auto-scan & safety guards", TvFeature.CLEAN_UP) { show(Panel.CLEAN) },
+            featureTile("Free up space", Mark.STORAGE, "Clear app caches & check storage", TvFeature.FREE_SPACE) { show(Panel.SPACE) },
+            featureTile("Block Ads", Mark.SHIELD, "Private DNS ad blocking", TvFeature.BLOCK_ADS) { showDnsOptions() },
+            featureTile("Restore", Mark.RESTORE, if (changes > 0) "$changes recorded" else "Undo cleanup & animation changes", TvFeature.RESTORE) { show(Panel.RESTORE) },
+            featureTile("Home & Themes", Mark.HOME, "Launchers & 4 clean-room 1080p themes", TvFeature.HOME_THEMES) { show(Panel.HOME) },
+            featureTile("Screensaver & Display", Mark.DISPLAY, "Aerial Views switcher, timeout, Stay Awake & HDMI-CEC", TvFeature.DISPLAY_SCREENSAVER) { show(Panel.DISPLAY) },
+            featureTile("TV Sleep Timer", Mark.TIMER, sleepDetail, TvFeature.SLEEP_TIMER, selected = sleepSnap.active) { showSleepTimerSheet() },
+            featureTile("Power Menu", Mark.POWER, "Sleep, Wake, Restart & Power Off", TvFeature.POWER_MENU) { showPowerMenuSheet() }
         )
 
         val switchCard = outlinedCard(field, radius = 18, stroke = 1)
@@ -174,14 +193,14 @@ internal fun BridgeActivity.care() {
     content.addView(sectionLabel("Cleanup, storage and backups"),
         LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(2); bottomMargin = px(8) })
     tiles(content, 1,
-        Tile("Clean Up TV", Mark.CLEAN, if (changes > 0) "$changes off · CleanYourTV ($CLEAN_YOUR_TV_LIST_COUNT lists)" else "CleanYourTV auto-scan & safety guards") { show(Panel.CLEAN) },
-        Tile("Check my TV", Mark.CHECK, "Detect drift, re-enabled apps & safety") { show(Panel.CHECK) },
-        Tile("Free up space", Mark.STORAGE, "Clear app caches & check storage") { show(Panel.SPACE) },
-        Tile("Orphaned .APK, Temp & Thumbnail Junk Sweeper", Mark.CLEAN, "Scan & delete leftover APK installers, thumbnails & crash dumps on TV") { show(Panel.JUNK_SWEEPER) },
-        Tile("Kodi / SmartTube / Jellyfin Cache Optimizer", Mark.CLEAN, "Prune replaceable poster thumbnails & artwork caches without touching logins") { show(Panel.MEDIA_CACHE_OPT) },
-        Tile("Restore", Mark.RESTORE, if (changes > 0) "$changes recorded" else "Undo cleanup & animation changes") { show(Panel.RESTORE) },
-        Tile("Backup & Restore", Mark.DOCUMENT, "Export apps & settings to JSON or restore after reset") { show(Panel.BACKUP) },
-        Tile("App Config & Profile Migrator", Mark.DOCUMENT, "Backup & clone SmartTube, Kodi, VLC & Nova settings between TVs") { show(Panel.APP_MIGRATOR) }
+        featureTile("Clean Up TV", Mark.CLEAN, if (changes > 0) "$changes off · CleanYourTV ($CLEAN_YOUR_TV_LIST_COUNT lists)" else "CleanYourTV auto-scan & safety guards", TvFeature.CLEAN_UP) { show(Panel.CLEAN) },
+        featureTile("Check my TV", Mark.CHECK, "Detect drift, re-enabled apps & safety", TvFeature.CHECK_TV) { show(Panel.CHECK) },
+        featureTile("Free up space", Mark.STORAGE, "Clear app caches & check storage", TvFeature.FREE_SPACE) { show(Panel.SPACE) },
+        featureTile("Orphaned .APK, Temp & Thumbnail Junk Sweeper", Mark.CLEAN, "Scan & delete leftover APK installers, thumbnails & crash dumps on TV", TvFeature.JUNK_SWEEPER) { show(Panel.JUNK_SWEEPER) },
+        featureTile("Kodi / SmartTube / Jellyfin Cache Optimizer", Mark.CLEAN, "Prune replaceable poster thumbnails & artwork caches without touching logins", TvFeature.MEDIA_CACHE_OPT) { show(Panel.MEDIA_CACHE_OPT) },
+        featureTile("Restore", Mark.RESTORE, if (changes > 0) "$changes recorded" else "Undo cleanup & animation changes", TvFeature.RESTORE) { show(Panel.RESTORE) },
+        featureTile("Backup & Restore", Mark.DOCUMENT, "Export apps & settings to JSON or restore after reset", TvFeature.BACKUP_RESTORE) { show(Panel.BACKUP) },
+        featureTile("App Config & Profile Migrator", Mark.DOCUMENT, "Backup & clone SmartTube, Kodi, VLC & Nova settings between TVs", TvFeature.APP_MIGRATOR) { show(Panel.APP_MIGRATOR) }
     )
 
     val sleepSnap = SleepTimerSession.snapshot
@@ -262,104 +281,104 @@ internal fun BridgeActivity.care() {
         "Performance, RAM & Thermal",
         "RAM/ZRAM optimizer, task manager, FPS/thermal & boot control",
         Mark.SPEED,
-        Tile("Performance & Display Tweaks", Mark.TUNE, "Trim RAM/caches, process limit, font scale, DPI & frame rate") { show(Panel.TWEAKS) },
-        Tile("RAM ZRAM & Low-Memory Optimizer", Mark.SPEED, "Inspect ZRAM swap pressure & optimize background limits for 1–2 GB RAM TVs") { show(Panel.ZRAM_OPTIMIZER) },
-        Tile("Live CPU & RAM Task Manager", Mark.SPEED, "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear") { show(Panel.TASK_MANAGER) },
-        Tile("FPS, Frame-Drop & Thermal Monitor", Mark.TEMP, "Live SoC temp chart, frame jank & on-TV refresh/GPU overlays") { show(Panel.THERMAL_FPS) },
-        Tile("Auto-Start & Boot Manager", Mark.POWER, "Restrict apps from auto-starting at boot without uninstalling") { show(Panel.BOOT_MANAGER) },
-        Tile("Per-App Doze & Standby Keep-Alive Whitelist", Mark.POWER, "Stop Android TV from killing VPNs, Tailscale, Plex or Syncthing during sleep") { show(Panel.DOZE_WHITELIST) },
-        Tile("Internal & USB Storage Speed Benchmark", Mark.SPEED, "Measure real sequential Read/Write MB/s on internal flash & attached USB drives") { show(Panel.STORAGE_BENCHMARK) },
-        Tile("HDMI-CEC & WakeLock Inspector", Mark.HDMI, "See why your TV turned on by itself, tune CEC wake flags & block WakeLocks") { show(Panel.CEC_WAKE) }
+        featureTile("Performance & Display Tweaks", Mark.TUNE, "Trim RAM/caches, font scale, DPI & frame rate", TvFeature.PERFORMANCE_TWEAKS) { show(Panel.TWEAKS) },
+        featureTile("RAM ZRAM & Low-Memory Optimizer", Mark.SPEED, "Inspect ZRAM swap pressure & optimize RAM for 1–2 GB RAM TVs", TvFeature.ZRAM_OPTIMIZER) { show(Panel.ZRAM_OPTIMIZER) },
+        featureTile("Live CPU & RAM Task Manager", Mark.SPEED, "Per-app live CPU % & RAM inspector with 1-tap Force Stop & Cache Clear", TvFeature.TASK_MANAGER) { show(Panel.TASK_MANAGER) },
+        featureTile("FPS, Frame-Drop & Thermal Monitor", Mark.TEMP, "Live SoC temp chart, frame jank & on-TV refresh/GPU overlays", TvFeature.THERMAL_FPS) { show(Panel.THERMAL_FPS) },
+        featureTile("Auto-Start & Boot Manager", Mark.POWER, "Restrict apps from auto-starting at boot without uninstalling", TvFeature.BOOT_MANAGER) { show(Panel.BOOT_MANAGER) },
+        featureTile("Per-App Doze & Standby Keep-Alive Whitelist", Mark.POWER, "Stop Android TV from killing VPNs, Tailscale, Plex or Syncthing during sleep", TvFeature.DOZE_WHITELIST) { show(Panel.DOZE_WHITELIST) },
+        featureTile("Internal & USB Storage Speed Benchmark", Mark.SPEED, "Measure real sequential Write & cached Read MB/s on internal flash & USB drives", TvFeature.STORAGE_BENCHMARK) { show(Panel.STORAGE_BENCHMARK) },
+        featureTile("HDMI-CEC & WakeLock Inspector", Mark.HDMI, "See why your TV turned on by itself, tune CEC wake flags & block WakeLocks", TvFeature.CEC_WAKE) { show(Panel.CEC_WAKE) }
     )
 
     addCareCollapsibleCategory(
         "Security, Privacy, Updates & Profiles",
         "Permission audit, mic/camera kill-switch, OTA blocker & Kids Mode",
         Mark.SHIELD,
-        Tile("TV Security & Privacy Audit", Mark.SHIELD, "Audit ADB security, SELinux & revoke risky app permissions") { show(Panel.SECURITY_AUDIT) },
-        Tile("Installed App Permission Matrix", Mark.SHIELD, "See which apps hold Mic, Camera, Location & Storage grants with 1-tap revoke") { show(Panel.PERMISSION_MATRIX) },
-        Tile("TV Mic, Camera & Assistant Privacy Kill-Switch", Mark.SHIELD, "Mute TV microphone/camera hardware sensors & opt out of TV ad telemetry") { showPrivacyKillSwitchSheet() },
-        Tile("System OTA Firmware Blocker & Guard", Mark.SHIELD, "Freeze forced OEM/Google/Fire TV OS firmware updaters before they break launchers") { show(Panel.OTA_BLOCKER) },
-        Tile("Play Store Auto-Update Blocker & Version Freeze", Mark.LOCK, "Stop Google Play from overwriting sideloaded Kodi, SmartTube or custom APKs") { show(Panel.AUTO_UPDATE_GUARD) },
-        Tile("App Freeze / Kids Mode", Mark.LOCK, kidsDetail, selected = kidsLocked) { show(Panel.KIDS_MODE) },
-        Tile("Multi-User & Restricted Guest Profiles", Mark.LOCK, "Create restricted Kids/Guest TV profiles & switch users over ADB") { show(Panel.MULTI_USER) },
-        Tile("Accessibility Service Manager & Auto-Repair", Mark.SHIELD, "Fix Projectivy / Button Mapper turning off & snapshot active accessibility services") { show(Panel.ACCESSIBILITY_MGR) },
-        Tile("App Crash Loop Rescue & Safe-Mode Doctor", Mark.BUG, "Detect apps stuck in crash/ANR loops, fix black-screen flickers & rollback updates") { show(Panel.CRASH_DOCTOR) },
-        Tile("TV Notifications & Toast Suppressor", Mark.SHIELD, "Cinema Do Not Disturb mode, inspect TV banners & block pop-up toasts") { show(Panel.NOTIF_DND) }
+        featureTile("TV Security & Privacy Audit", Mark.SHIELD, "Audit ADB security, SELinux & revoke risky app permissions", TvFeature.SECURITY_AUDIT) { show(Panel.SECURITY_AUDIT) },
+        featureTile("Installed App Permission Matrix", Mark.SHIELD, "See which apps hold Mic, Camera, Location & Storage grants with 1-tap revoke", TvFeature.PERMISSION_MATRIX) { show(Panel.PERMISSION_MATRIX) },
+        featureTile("TV Mic, Camera & Assistant Privacy Kill-Switch", Mark.SHIELD, "Mute TV microphone/camera hardware sensors & opt out of TV ad telemetry", TvFeature.PRIVACY_KILL_SWITCH) { showPrivacyKillSwitchSheet() },
+        featureTile("System OTA Firmware Blocker & Guard", Mark.SHIELD, "Freeze forced OEM/Google/Fire TV OS firmware updaters before they break launchers", TvFeature.OTA_BLOCKER) { show(Panel.OTA_BLOCKER) },
+        featureTile("Play Store Auto-Update Blocker & Version Freeze", Mark.LOCK, "Stop Google Play from overwriting sideloaded Kodi, SmartTube or custom APKs", TvFeature.AUTO_UPDATE_GUARD) { show(Panel.AUTO_UPDATE_GUARD) },
+        featureTile("App Freeze / Kids Mode", Mark.LOCK, kidsDetail, TvFeature.KIDS_MODE, selected = kidsLocked) { show(Panel.KIDS_MODE) },
+        featureTile("Multi-User & Restricted Guest Profiles", Mark.LOCK, "Create restricted Kids/Guest TV profiles & switch users over ADB", TvFeature.MULTI_USER) { show(Panel.MULTI_USER) },
+        featureTile("Accessibility Service Manager & Auto-Repair", Mark.SHIELD, "Fix Projectivy / Button Mapper turning off & snapshot active accessibility services", TvFeature.ACCESSIBILITY_MGR) { show(Panel.ACCESSIBILITY_MGR) },
+        featureTile("App Crash Loop Rescue & Safe-Mode Doctor", Mark.BUG, "Detect apps stuck in crash/ANR loops, fix black-screen flickers & rollback updates", TvFeature.CRASH_DOCTOR) { show(Panel.CRASH_DOCTOR) },
+        featureTile("TV Notifications & Toast Suppressor", Mark.SHIELD, "Cinema Do Not Disturb mode, inspect TV banners & block pop-up toasts", TvFeature.NOTIF_DND) { show(Panel.NOTIF_DND) }
     )
 
     addCareCollapsibleCategory(
         "Network, Ad-Blocking & VPN",
         "Private DNS, DNS benchmark, Wi-Fi manager, VPN & traffic monitor",
         Mark.WIFI,
-        Tile("Block Ads", Mark.SHIELD, "Private DNS ad blocking") { showDnsOptions() },
-        Tile("Live DNS Speed Benchmark & Ad-Block Verifier", Mark.SHIELD, "Benchmark DNS latency on TV, verify ad blocking & apply fastest server") { show(Panel.DNS_BENCHMARK) },
-        Tile("Hosts File Inspector & Custom Private DNS", Mark.SHIELD, "Inspect /system/etc/hosts & configure NextDNS or ControlD DNS-over-TLS") { show(Panel.HOSTS_DOH) },
-        Tile("TV VPN Tunnel Monitor & Kill-Switch Guard", Mark.LOCK, "Verify tun0/wg0 VPN tunnel, live exit IP & enforce Always-On VPN kill-switch") { show(Panel.VPN_MONITOR) },
-        Tile("TV Wi-Fi Network Manager", Mark.WIFI, "Switch saved Wi-Fi networks or join a new SSID/hotspot from phone") { show(Panel.WIFI_MANAGER) },
-        Tile("Ethernet & Wi-Fi IP, Gateway & DNS Config", Mark.WIFI, "Inspect live IPv4/subnet/gateway/DNS config and flush TV DNS resolver cache") { show(Panel.NET_IFACE_CONFIG) },
-        Tile("Hotel / Travel Wi-Fi Captive Portal Helper", Mark.WIFI, "Open hotel captive portal web sign-in on TV & toggle portal checks") { showCaptivePortalHelperSheet() },
-        Tile("Network & Streaming Test", Mark.SPEED, "Router ping, internet latency, packet loss & 4K readiness") { show(Panel.NET_DIAG) },
-        Tile("Per-App Network & Bandwidth Monitor", Mark.SPEED, "Per-app RX/TX bandwidth & 1-tap background data blocker") { show(Panel.NET_TRAFFIC) },
-        Tile("Wireless ADB Auto-Heal & Port 5555 Lock", Mark.WIFI, "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555") { showAdbAutoHealSheet() }
+        featureTile("Block Ads", Mark.SHIELD, "Private DNS ad blocking", TvFeature.BLOCK_ADS) { showDnsOptions() },
+        featureTile("Live DNS Speed Benchmark & Ad-Block Verifier", Mark.SHIELD, "Benchmark DNS server ping on TV, verify ad blocking & apply fastest server", TvFeature.DNS_BENCHMARK) { show(Panel.DNS_BENCHMARK) },
+        featureTile("Hosts File Inspector & Custom Private DNS", Mark.SHIELD, "Inspect /system/etc/hosts & configure NextDNS or ControlD DNS-over-TLS", TvFeature.HOSTS_DOH) { show(Panel.HOSTS_DOH) },
+        featureTile("TV VPN Tunnel Monitor & Kill-Switch Guard", Mark.LOCK, "Verify tun0/wg0 VPN tunnel, exit IP & open Always-On VPN settings", TvFeature.VPN_MONITOR) { show(Panel.VPN_MONITOR) },
+        featureTile("TV Wi-Fi Network Manager", Mark.WIFI, "Switch saved Wi-Fi networks or join a new SSID/hotspot from phone", TvFeature.WIFI_MANAGER) { show(Panel.WIFI_MANAGER) },
+        featureTile("Ethernet & Wi-Fi IP, Gateway & DNS Config", Mark.WIFI, "Inspect live IPv4/subnet/gateway/DNS config and flush TV DNS resolver cache", TvFeature.NET_IFACE_CONFIG) { show(Panel.NET_IFACE_CONFIG) },
+        featureTile("Hotel / Travel Wi-Fi Captive Portal Helper", Mark.WIFI, "Open hotel captive portal web sign-in on TV & toggle portal checks", TvFeature.CAPTIVE_PORTAL) { showCaptivePortalHelperSheet() },
+        featureTile("Network & Streaming Test", Mark.SPEED, "Router ping, internet latency, packet loss & 4K readiness", TvFeature.NET_DIAG) { show(Panel.NET_DIAG) },
+        featureTile("Per-App Network & Bandwidth Monitor", Mark.SPEED, "Per-app RX/TX bandwidth & 1-tap background data blocker", TvFeature.NET_TRAFFIC) { show(Panel.NET_TRAFFIC) },
+        featureTile("Wireless ADB Auto-Heal & Port 5555 Lock", Mark.WIFI, "Auto-recover rotated Android 11–14+ ports & persist fixed port 5555", TvFeature.ADB_AUTO_HEAL) { showAdbAutoHealSheet() }
     )
 
     addCareCollapsibleCategory(
         "Display, Audio & Calibration",
         "Screensaver, HDMI, 4K HDR/Widevine, Bluetooth audio & lip-sync",
         Mark.DISPLAY,
-        Tile("Screensaver & Display", Mark.DISPLAY, "Aerial Views switcher, timeout, Stay Awake & HDMI-CEC") { show(Panel.DISPLAY) },
-        Tile("HDMI Input Switcher", Mark.HDMI, "Jump straight to HDMI 1 / 2 / 3 / eARC ports") { showHdmiInputSwitcherSheet() },
-        Tile("HDMI Resolution & Refresh Rate Switcher", Mark.DISPLAY, "Switch 23.976Hz / 24Hz / 50Hz / 60Hz / 120Hz & 4K/1080p hardware display modes") { show(Panel.DISPLAY_MODES) },
-        Tile("TV Screen Calibration, Overscan & OLED Suite", Mark.DISPLAY, "Adjust wm overscan margins & project lossless OLED uniformity / dead-pixel slides") { show(Panel.SCREEN_CALIBRATION) },
-        Tile("4K HDR & Audio Codec Inspector", Mark.DISPLAY, "Dolby Vision, HDR10+, AV1, HEVC 10-bit, Atmos & HDMI passthrough") { show(Panel.CODEC_HDR) },
-        Tile("Widevine DRM (L1 / L3) & HDCP 2.2 Inspector", Mark.CHECK, "Verify Widevine L1 & HDCP 2.2 streaming certification for 4K Netflix, Prime & Disney+") { showWidevineDrmInspectorSheet() },
-        Tile("Night Comfort & Accessibility", Mark.DISPLAY, "Night Light warm filter, Mono Audio, balance & high-contrast") { showComfortAccessibilitySheet() },
-        Tile("TV Subtitle & Closed Caption Style Customizer", Mark.DISPLAY, "Customize TV caption font size, Yellow-on-Black, drop-shadow & background") { show(Panel.CAPTION_STYLE) },
-        Tile("Bluetooth & Audio Switcher", Mark.HEADPHONES, "Headphones/soundbar connect, Closed Captions & Late-Night Mode") { showBluetoothAudioSheet() },
-        Tile("Private Listening & BT Latency Tuner", Mark.HEADPHONES, "Tune Bluetooth A2DP offload, independent earbud volume & AudioFlinger buffer delay") { showBluetoothLowLatencySheet() },
-        Tile("TV Bluetooth Audio A2DP Codec Inspector", Mark.HEADPHONES, "Inspect negotiated Bluetooth audio codec (LDAC, aptX HD, AAC, SBC), kHz & bit depth") { showBluetoothCodecInspectorSheet() },
-        Tile("Audio Lip-Sync Delay & Dialog Enhancer EQ", Mark.HEADPHONES, "Fix HDMI/Bluetooth audio delay (-200ms to +500ms) & boost voice clarity") { show(Panel.AUDIO_SYNC_EQ) },
-        Tile("Bluetooth Remote, Gamepad & Headphone Battery", Mark.BLUETOOTH, "Inspect live battery % for paired TV remotes, controllers & headphones") { showBluetoothBatterySheet() },
-        Tile("TV Photo Frame Album Sync", Mark.PHOTO, "Sync favorite phone photos to your TV screensaver folder") { show(Panel.PHOTO_FRAME) }
+        featureTile("Screensaver & Display", Mark.DISPLAY, "Aerial Views switcher, timeout, Stay Awake & HDMI-CEC", TvFeature.DISPLAY_SCREENSAVER) { show(Panel.DISPLAY) },
+        featureTile("HDMI Input Switcher", Mark.HDMI, "Jump straight to HDMI 1 / 2 / 3 / eARC ports", TvFeature.HDMI_SWITCHER) { showHdmiInputSwitcherSheet() },
+        featureTile("HDMI Resolution & Refresh Rate Switcher", Mark.DISPLAY, "Switch 23.976Hz / 24Hz / 50Hz / 60Hz / 120Hz & 4K/1080p hardware display modes", TvFeature.DISPLAY_MODES) { show(Panel.DISPLAY_MODES) },
+        featureTile("TV Screen Calibration, Overscan & OLED Suite", Mark.DISPLAY, "Adjust wm overscan margins & project lossless OLED uniformity / dead-pixel slides", TvFeature.SCREEN_CALIBRATION) { show(Panel.SCREEN_CALIBRATION) },
+        featureTile("4K HDR & Audio Codec Inspector", Mark.DISPLAY, "Dolby Vision, HDR10+, AV1, HEVC 10-bit, Atmos & HDMI passthrough", TvFeature.CODEC_HDR) { show(Panel.CODEC_HDR) },
+        featureTile("Widevine DRM (L1 / L3) & HDCP 2.2 Inspector", Mark.CHECK, "Verify Widevine L1 & HDCP 2.2 streaming certification for 4K Netflix, Prime & Disney+", TvFeature.WIDEVINE_DRM) { showWidevineDrmInspectorSheet() },
+        featureTile("Night Comfort & Accessibility", Mark.DISPLAY, "Night Light warm filter, Mono Audio, balance & high-contrast", TvFeature.COMFORT_ACCESSIBILITY) { showComfortAccessibilitySheet() },
+        featureTile("TV Subtitle & Closed Caption Style Customizer", Mark.DISPLAY, "Customize TV caption font size, Yellow-on-Black, drop-shadow & background", TvFeature.CAPTION_STYLE) { show(Panel.CAPTION_STYLE) },
+        featureTile("Bluetooth & Audio Switcher", Mark.HEADPHONES, "Headphones/soundbar connect, Closed Captions & Late-Night Mode", TvFeature.BT_AUDIO) { showBluetoothAudioSheet() },
+        featureTile("Private Listening & BT Latency Tuner", Mark.HEADPHONES, "Tune Bluetooth A2DP offload, independent earbud volume & AudioFlinger buffer delay", TvFeature.BT_LATENCY) { showBluetoothLowLatencySheet() },
+        featureTile("TV Bluetooth Audio A2DP Codec Inspector", Mark.HEADPHONES, "Inspect negotiated Bluetooth audio codec (LDAC, aptX HD, AAC, SBC), kHz & bit depth", TvFeature.BT_CODEC) { showBluetoothCodecInspectorSheet() },
+        featureTile("Audio Surround & Lip-Sync Settings", Mark.HEADPHONES, "Configure digital surround output & jump to TV native lip-sync / EQ settings", TvFeature.AUDIO_SYNC_EQ) { show(Panel.AUDIO_SYNC_EQ) },
+        featureTile("Bluetooth Remote, Gamepad & Headphone Battery", Mark.BLUETOOTH, "Inspect live battery % for paired TV remotes, controllers & headphones", TvFeature.BT_BATTERY) { showBluetoothBatterySheet() },
+        featureTile("TV Photo Frame Album Sync", Mark.PHOTO, "Sync favorite phone photos to your TV screensaver folder", TvFeature.PHOTO_FRAME) { show(Panel.PHOTO_FRAME) }
     )
 
     addCareCollapsibleCategory(
         "Apps, Remote, Media & System Utilities",
         "Sideloading, USB storage, remote modes, routines, clock & diagnostics",
         Mark.SETTINGS,
-        Tile("Direct TV-Side URL & APK Downloader", Mark.DOWNLOAD, "Download APKs & media directly onto TV from URLs without double Wi-Fi hop") { show(Panel.TV_DOWNLOADER) },
-        Tile("TV APK Extractor & Backup", Mark.DOWNLOAD, "Pull & share installed TV APKs or batch-zip backups") { show(Panel.APK_EXTRACTOR) },
-        Tile("Sideloaded App Force-Landscape Rotator", Mark.DISPLAY, "Force portrait phone APKs into 16:9 widescreen landscape on TV") { showForceLandscapeRotatorSheet() },
-        Tile("Picture-in-Picture (PiP) Enabler", Mark.VIDEO, "Dock video into a floating corner window & enable PiP for media apps") { show(Panel.PIP_ENABLER) },
-        Tile("Split-Screen & Freeform Multi-Window Mode", Mark.TV, "Unlock freeform multi-window & launch 2 TV apps side-by-side (e.g. Sports + Stats)") { show(Panel.MULTI_WINDOW) },
-        Tile("USB Drive & External Storage Manager", Mark.STORAGE, "Inspect USB flash drives/SSDs, browse files & safely eject/mount") { show(Panel.USB_STORAGE) },
-        Tile("Adoptable Storage & Move Apps to USB", Mark.STORAGE, "Enable Force Allow on External & migrate heavy TV apps to a USB drive") { show(Panel.ADOPTABLE_STORAGE) },
-        Tile("1-Tap Kodi / VLC Subtitle & M3U Playlist Pusher", Mark.UPLOAD, "Push .SRT / .ASS / .VTT subtitles or .M3U playlists straight to TV media folders") { show(Panel.SUBTITLE_PLAYLIST_PUSHER) },
-        Tile("Instant Local Media Caster", Mark.CAST, "Stream phone videos, music & photos directly to TV over LAN") { show(Panel.MEDIA_CAST) },
-        Tile("LAN Media Server (SMB / NAS / Jellyfin / Plex)", Mark.CAST, "Discover home SMB/NAS/Jellyfin/Plex shares, test speed & open in VLC/Kodi") { show(Panel.LAN_SERVERS) },
-        Tile("Simple Family / Guest Remote Mode", Mark.REMOTE, "Clutter-free XL remote with Power, Volume, D-Pad & 4 favorite app tiles") { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } },
-        Tile("Touchpad · Virtual Mouse & 2-Finger Scroll", Mark.REMOTE, "On-screen cursor click, long-press & 2-finger scroll for sideloaded apps") { showVirtualMouseSheet() },
-        Tile("Virtual Gamepad Controller", Mark.GAMEPAD, "Tactile D-Pad, A/B/X/Y & L1/R1/L2/R2 controller for Moonlight & games") { showVirtualGamepadSheet() },
-        Tile("TV Channels, Tuner & IPTV Keypad", Mark.TV, "0–9 number pad, CH+/CH−, Guide/EPG, Last CH & Red/Green/Yellow/Blue") { showChannelZapperSheet() },
-        Tile("Physical Remote Button Remapper", Mark.KEY, "Intercept Netflix/Prime/Disney+ buttons & remap to apps or macros") { show(Panel.KEY_INSPECTOR) },
-        Tile("TV Virtual Keyboard (IME) & Auto-Hide", Mark.KEY, "Auto-hide giant on-screen TV keyboard & switch active TV input methods") { showImeKeyboardManagerSheet() },
-        Tile("Quick Snippets & 15s Auto-Wipe Login Vault", Mark.KEY, "Beam saved emails, IPTV URLs & masked passwords with 15s clipboard wipe") { showQuickSnippetsSheet() },
-        Tile("Scan TV Screen (QR, URL & Activation Code Reader)", Mark.CAMERA, "Decode TV on-screen QR codes, URLs & 6–8 char login codes directly on phone") { showTvScreenActivationSheet() },
-        Tile("TV Ambient Clock HUD & Family Intercom Banner", Mark.TV, "Flash time/status HUD or beam household notes ('Dinner is ready!') to TV screen") { showTvHudAndIntercomSheet() },
-        Tile("Startup / Boot Auto-Launch Target", Mark.POWER, "Automatically launch SmartTube, Jellyfin, Kodi or HDMI 1–4 when waking TV") { showStartupAutoLaunchSheet() },
-        Tile("TV Routines, Macros & Schedules", Mark.SCHEDULE, "1-tap multi-step shortcuts, live recorder & time automations") { show(Panel.ROUTINES) },
-        Tile("Smart Home & LAN Webhook Triggers", Mark.SPARK, "1-tap Home Assistant, WLED & Philips Hue Movie Mode HTTP webhooks over LAN") { show(Panel.SMART_HOME_WEBHOOKS) },
-        Tile("Multi-TV Switcher", Mark.TV, "Live online status, 1-tap switch, WoL & Sleep All TVs") { showMultiTvSwitcherSheet() },
-        Tile("Power Menu", Mark.POWER, "Sleep, Wake, Restart, Power Off, Recovery & Wake-on-LAN") { showPowerMenuSheet() },
-        Tile("TV Sleep Timer", Mark.TIMER, sleepDetail, selected = sleepSnap.active) { showSleepTimerSheet() },
-        Tile("TV Clock, NTP & Timezone Fixer", Mark.TIMER, "Fix HTTPS certificate errors after power loss with 1-tap NTP & timezone sync") { show(Panel.CLOCK_NTP) },
-        Tile("Hidden TV System Menus & Native Settings", Mark.SETTINGS, "Jump straight to hidden Android TV settings blocked by stock launchers") { showHiddenTvMenusSheet() },
-        Tile("App Usage Dashboard", Mark.CHART, "Interactive screen time & launch frequency charts") { show(Panel.USAGE) },
-        Tile("TV Diagnostic Health Report Exporter", Mark.DOCUMENT, "Export a privacy-scrubbed single-page Markdown/Text TV health dossier") { showDiagnosticReportExporterSheet() },
-        Tile("Logcat Inspector", Mark.BUG, "Filtered TV crash, warning & app logs") { show(Panel.LOGCAT) },
-        Tile("Device Info", Mark.INFO, "Live CPU, memory & network telemetry") { show(Panel.INFO) },
-        Tile("Home & Themes", Mark.HOME, "Launchers & 4 clean-room 1080p themes") { show(Panel.HOME) }
+        featureTile("Direct TV-Side URL & APK Downloader", Mark.DOWNLOAD, "Download APKs & media directly onto TV from URLs without double Wi-Fi hop", TvFeature.TV_DOWNLOADER) { show(Panel.TV_DOWNLOADER) },
+        featureTile("TV APK Extractor & Backup", Mark.DOWNLOAD, "Pull & share installed TV APKs or batch-zip backups", TvFeature.APK_EXTRACTOR) { show(Panel.APK_EXTRACTOR) },
+        featureTile("Sideloaded App Force-Landscape Rotator", Mark.DISPLAY, "Force portrait phone APKs into 16:9 widescreen landscape on TV", TvFeature.FORCE_LANDSCAPE) { showForceLandscapeRotatorSheet() },
+        featureTile("Picture-in-Picture (PiP) Enabler", Mark.VIDEO, "Dock video into a floating corner window & enable PiP for media apps", TvFeature.PIP_ENABLER) { show(Panel.PIP_ENABLER) },
+        featureTile("Split-Screen & Freeform Multi-Window Mode", Mark.TV, "Unlock freeform multi-window & launch 2 TV apps side-by-side (e.g. Sports + Stats)", TvFeature.MULTI_WINDOW) { show(Panel.MULTI_WINDOW) },
+        featureTile("USB Drive & External Storage Manager", Mark.STORAGE, "Inspect USB flash drives/SSDs, browse files & safely eject/mount", TvFeature.USB_STORAGE) { show(Panel.USB_STORAGE) },
+        featureTile("Adoptable Storage & Move Apps to USB", Mark.STORAGE, "Enable Force Allow on External & migrate heavy TV apps to a USB drive", TvFeature.ADOPTABLE_STORAGE) { show(Panel.ADOPTABLE_STORAGE) },
+        featureTile("1-Tap Kodi / VLC Subtitle & M3U Playlist Pusher", Mark.UPLOAD, "Push .SRT / .ASS / .VTT subtitles or .M3U playlists straight to TV media folders", TvFeature.SUBTITLE_PUSHER) { show(Panel.SUBTITLE_PLAYLIST_PUSHER) },
+        featureTile("Instant Local Media Caster", Mark.CAST, "Stream phone videos, music & photos directly to TV over LAN", TvFeature.MEDIA_CAST) { show(Panel.MEDIA_CAST) },
+        featureTile("LAN Media Server (SMB / NAS / Jellyfin / Plex)", Mark.CAST, "Discover home SMB/NAS/Jellyfin/Plex shares, test ping & open in VLC/Kodi", TvFeature.LAN_SERVERS) { show(Panel.LAN_SERVERS) },
+        featureTile("Simple Family / Guest Remote Mode", Mark.REMOTE, "Clutter-free XL remote with Power, Volume, D-Pad & 4 favorite app tiles", TvFeature.SIMPLE_REMOTE) { showSimpleFamilyRemoteSheet { code -> sendInput { key(code) } } },
+        featureTile("Touchpad · Virtual Mouse & 2-Finger Scroll", Mark.REMOTE, "On-screen cursor click, long-press & 2-finger scroll for sideloaded apps", TvFeature.VIRTUAL_MOUSE) { showVirtualMouseSheet() },
+        featureTile("Virtual Gamepad Controller", Mark.GAMEPAD, "Tactile D-Pad, A/B/X/Y & L1/R1/L2/R2 controller for Moonlight & games", TvFeature.VIRTUAL_GAMEPAD) { showVirtualGamepadSheet() },
+        featureTile("TV Channels, Tuner & IPTV Keypad", Mark.TV, "0–9 number pad, CH+/CH−, Guide/EPG, Last CH & Red/Green/Yellow/Blue", TvFeature.CHANNEL_ZAPPER) { showChannelZapperSheet() },
+        featureTile("Physical Remote Button Remapper", Mark.KEY, "Sniff & remap physical remote keys to apps or macros over Wi-Fi ADB", TvFeature.KEY_REMAPPER) { show(Panel.KEY_INSPECTOR) },
+        featureTile("TV Virtual Keyboard (IME) & Auto-Hide", Mark.KEY, "Auto-hide giant on-screen TV keyboard & switch active TV input methods", TvFeature.IME_KEYBOARD) { showImeKeyboardManagerSheet() },
+        featureTile("Quick Snippets & 15s Auto-Wipe Login Vault", Mark.KEY, "Beam saved emails, IPTV URLs & masked passwords with 15s clipboard wipe", TvFeature.QUICK_SNIPPETS) { showQuickSnippetsSheet() },
+        featureTile("Scan TV Screen (QR, URL & Activation Code Reader)", Mark.CAMERA, "Decode TV on-screen QR codes, URLs & 6–8 char login codes directly on phone", TvFeature.TV_SCREEN_SCAN) { showTvScreenActivationSheet() },
+        featureTile("TV Ambient Clock HUD & Family Intercom Banner", Mark.TV, "Flash time/status HUD or beam household notes ('Dinner is ready!') to TV screen", TvFeature.TV_HUD_INTERCOM) { showTvHudAndIntercomSheet() },
+        featureTile("On-Connect Auto-Launch Target", Mark.POWER, "Automatically launch SmartTube, Jellyfin, Kodi or a TV HDMI port when Bridge connects", TvFeature.STARTUP_AUTO_LAUNCH) { showStartupAutoLaunchSheet() },
+        featureTile("TV Routines, Macros & Schedules", Mark.SCHEDULE, "1-tap multi-step shortcuts, live recorder & time automations", TvFeature.ROUTINES) { show(Panel.ROUTINES) },
+        featureTile("Smart Home & LAN Webhook Triggers", Mark.SPARK, "1-tap Home Assistant, WLED & Philips Hue Movie Mode HTTP webhooks over LAN", TvFeature.SMART_HOME_WEBHOOKS) { show(Panel.SMART_HOME_WEBHOOKS) },
+        featureTile("Multi-TV Switcher", Mark.TV, "Live online status, 1-tap switch, WoL & Sleep All TVs", TvFeature.MULTI_TV) { showMultiTvSwitcherSheet() },
+        featureTile("Power Menu", Mark.POWER, "Sleep, Wake, Restart, Power Off, Recovery & Wake-on-LAN", TvFeature.POWER_MENU) { showPowerMenuSheet() },
+        featureTile("TV Sleep Timer", Mark.TIMER, sleepDetail, TvFeature.SLEEP_TIMER, selected = sleepSnap.active) { showSleepTimerSheet() },
+        featureTile("TV Clock, NTP & Timezone Fixer", Mark.TIMER, "Fix HTTPS certificate errors after power loss with 1-tap NTP & timezone sync", TvFeature.CLOCK_NTP) { show(Panel.CLOCK_NTP) },
+        featureTile("Hidden TV System Menus & Native Settings", Mark.SETTINGS, "Jump straight to hidden Android TV settings blocked by stock launchers", TvFeature.HIDDEN_MENUS) { showHiddenTvMenusSheet() },
+        featureTile("App Usage Dashboard", Mark.CHART, "Interactive screen time & launch frequency charts", TvFeature.APP_USAGE) { show(Panel.USAGE) },
+        featureTile("TV Diagnostic Health Report Exporter", Mark.DOCUMENT, "Export a privacy-scrubbed single-page Markdown/Text TV health dossier", TvFeature.DIAGNOSTIC_REPORT) { showDiagnosticReportExporterSheet() },
+        featureTile("Logcat Inspector", Mark.BUG, "Filtered TV crash, warning & app logs", TvFeature.LOGCAT) { show(Panel.LOGCAT) },
+        featureTile("Device Info", Mark.INFO, "Live CPU, memory & network telemetry", TvFeature.DEVICE_INFO) { show(Panel.INFO) },
+        featureTile("Home & Themes", Mark.HOME, "Launchers & 4 clean-room 1080p themes", TvFeature.HOME_THEMES) { show(Panel.HOME) }
     )
 }
 

@@ -79,12 +79,11 @@ internal fun TvConnection.launchTwoAppsSideBySide(
     rightPackage: String,
     screenWidth: Int,
     screenHeight: Int
-) {
+): Pair<Boolean, String> {
     val leftPkg = packageId(leftPackage)
     val rightPkg = packageId(rightPackage)
     val bounds = computeSideBySideWindowBounds(screenWidth, screenHeight)
-    command("""
-        set -e
+    val out = command("""
         settings put global enable_freeform_support 1 2>/dev/null || true
         settings put global force_resizable_activities 1 2>/dev/null || true
         L_COMP=${'$'}(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER ${shellText(leftPkg)} 2>/dev/null | tail -n 1)
@@ -95,14 +94,27 @@ internal fun TvConnection.launchTwoAppsSideBySide(
         if ! echo "${'$'}R_COMP" | grep -q '/'; then
             R_COMP=${'$'}(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${shellText(rightPkg)} 2>/dev/null | tail -n 1)
         fi
+        echo "L=${'$'}L_COMP"
+        echo "R=${'$'}R_COMP"
         if echo "${'$'}L_COMP" | grep -q '/'; then
-            am start --windowingMode 5 --bounds ${bounds.leftBoundsArg} -n "${'$'}L_COMP" >/dev/null 2>&1 || am start --windowingMode 5 -n "${'$'}L_COMP" >/dev/null 2>&1 || true
+            am start --windowingMode 5 --bounds ${bounds.leftBoundsArg} -n "${'$'}L_COMP" 2>&1 || am start --windowingMode 5 -n "${'$'}L_COMP" 2>&1
         fi
         sleep 1
         if echo "${'$'}R_COMP" | grep -q '/'; then
-            am start --windowingMode 5 --bounds ${bounds.rightBoundsArg} -n "${'$'}R_COMP" >/dev/null 2>&1 || am start --windowingMode 5 -n "${'$'}R_COMP" >/dev/null 2>&1 || true
+            am start --windowingMode 5 --bounds ${bounds.rightBoundsArg} -n "${'$'}R_COMP" 2>&1 || am start --windowingMode 5 -n "${'$'}R_COMP" 2>&1
         fi
-    """.trimIndent())
+    """.trimIndent()).text
+    val lOk = out.lineSequence().firstOrNull { it.startsWith("L=") }?.contains('/') == true
+    val rOk = out.lineSequence().firstOrNull { it.startsWith("R=") }?.contains('/') == true
+    if (!lOk || !rOk) {
+        return false to "Could not resolve a launchable activity for one of the selected apps."
+    }
+    val hasErr = out.contains("Error:", ignoreCase = true) || out.contains("Exception", ignoreCase = true)
+    return if (hasErr) {
+        false to "This TV firmware rejected Freeform windowing flags (most stock Android TV ROMs force fullscreen)."
+    } else {
+        true to "Sent Freeform side-by-side launch for ${displayName(leftPkg)} + ${displayName(rightPkg)} (requires TV firmware with Freeform support)."
+    }
 }
 
 internal fun BridgeActivity.multiWindowPage() {
@@ -112,6 +124,9 @@ internal fun BridgeActivity.multiWindowPage() {
         "Split-Screen & Freeform Multi-Window Mode",
         "Unlock Android's hidden Freeform multi-window flags and launch 2 TV apps side-by-side (e.g., Live Sports + Browser / Stats)"
     )
+    capabilityBanner(TvFeature.MULTI_WINDOW)?.let { banner ->
+        content.addView(banner, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(12) })
+    }
 
     val host = column()
     host.addView(text("Reading TV Freeform & Multi-Window flags…", 13, muted).apply {
@@ -218,8 +233,8 @@ internal fun BridgeActivity.multiWindowPage() {
             pairCard.addView(slotsRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) })
 
             pairCard.addView(button("Launch Side-by-Side on TV", emphasis = true) {
-                tvTask({ launchTwoAppsSideBySide(leftPkg, rightPkg, state.screenWidth, state.screenHeight) }) {
-                    report("Launched ${displayName(leftPkg)} + ${displayName(rightPkg)} side-by-side.", NoticeTone.SUCCESS)
+                tvTask({ launchTwoAppsSideBySide(leftPkg, rightPkg, state.screenWidth, state.screenHeight) }) { (ok, msg) ->
+                    report(msg, if (ok) NoticeTone.INFO else NoticeTone.ERROR)
                 }
             }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
 

@@ -64,11 +64,11 @@ internal fun buildLanServerScanHosts(tvIp: String, gatewayIp: String? = null): L
         val candidate = "$prefix.$hostNum"
         if (candidate != tvIp) priority.add(candidate)
     }
-    return priority.take(64)
+    return priority.toList()
 }
 
 internal suspend fun scanLanMediaServers(tvIp: String): List<DiscoveredLanServer> = withContext(Dispatchers.IO) {
-    val hosts = buildLanServerScanHosts(tvIp).take(36)
+    val hosts = buildLanServerScanHosts(tvIp)
     val protocols = listOf(
         LanMediaProtocol.SMB,
         LanMediaProtocol.JELLYFIN,
@@ -76,28 +76,32 @@ internal suspend fun scanLanMediaServers(tvIp: String): List<DiscoveredLanServer
         LanMediaProtocol.DLNA_MINIDLNA,
         LanMediaProtocol.SYNOLOGY_DSM
     )
-    coroutineScope {
-        val tasks = hosts.flatMap { h ->
-            protocols.map { proto ->
-                async {
-                    val start = System.currentTimeMillis()
-                    val open = runCatching {
-                        Socket().use { s ->
-                            s.connect(InetSocketAddress(h, proto.port), 220)
-                            true
-                        }
-                    }.getOrDefault(false)
-                    if (open) {
-                        val rtt = (System.currentTimeMillis() - start).toInt().coerceAtLeast(1)
-                        DiscoveredLanServer(h, proto, rtt)
-                    } else null
+    val found = mutableListOf<DiscoveredLanServer>()
+    for (batch in hosts.chunked(48)) {
+        val batchResults = coroutineScope {
+            batch.flatMap { h ->
+                protocols.map { proto ->
+                    async {
+                        val start = System.currentTimeMillis()
+                        val open = runCatching {
+                            Socket().use { s ->
+                                s.connect(InetSocketAddress(h, proto.port), 180)
+                                true
+                            }
+                        }.getOrDefault(false)
+                        if (open) {
+                            val rtt = (System.currentTimeMillis() - start).toInt().coerceAtLeast(1)
+                            DiscoveredLanServer(h, proto, rtt)
+                        } else null
+                    }
                 }
-            }
+            }.awaitAll().filterNotNull()
         }
-        tasks.awaitAll().filterNotNull().sortedWith(
-            compareBy<DiscoveredLanServer> { it.rttMs }.thenBy { it.host }
-        )
+        found += batchResults
     }
+    found.sortedWith(
+        compareBy<DiscoveredLanServer> { it.rttMs }.thenBy { it.host }
+    )
 }
 
 internal fun TvConnection.measureTvToServerThroughputMbps(serverHost: String, port: Int): Pair<Double?, String> {
@@ -108,10 +112,10 @@ internal fun TvConnection.measureTvToServerThroughputMbps(serverHost: String, po
         ?: Regex("""time[=<]([\d.]+)\s*ms""", RegexOption.IGNORE_CASE).find(raw)
     val avgRtt = avgMatch?.groupValues?.get(1)?.toDoubleOrNull()
     val verdict = when {
-        avgRtt == null -> "Reachable over TCP :$port"
-        avgRtt <= 4.0 -> String.format(java.util.Locale.US, "%.1f ms LAN RTT · 4K Remux Ready (100+ Mbps)", avgRtt)
-        avgRtt <= 15.0 -> String.format(java.util.Locale.US, "%.1f ms LAN RTT · 4K HDR Ready", avgRtt)
-        else -> String.format(java.util.Locale.US, "%.1f ms LAN RTT · High Wi-Fi Jitter", avgRtt)
+        avgRtt == null -> "Reachable over TCP :$port (ICMP ping blocked by host)"
+        avgRtt <= 4.0 -> String.format(java.util.Locale.US, "%.1f ms avg LAN ping · Low Latency", avgRtt)
+        avgRtt <= 15.0 -> String.format(java.util.Locale.US, "%.1f ms avg LAN ping · Good Wi-Fi Link", avgRtt)
+        else -> String.format(java.util.Locale.US, "%.1f ms avg LAN ping · High Wi-Fi Latency/Jitter", avgRtt)
     }
     return avgRtt to verdict
 }
@@ -245,7 +249,7 @@ internal fun BridgeActivity.lanMediaServerPage() {
                     val openBtn = button("Open on TV", emphasis = true) {
                         openShareOnTv(srv)
                     }
-                    val speedBtn = button("Test TV Speed") {
+                    val speedBtn = button("Test LAN Ping") {
                         tvTask({ measureTvToServerThroughputMbps(srv.host, srv.protocol.port) }) { (_, verdict) ->
                             report("${srv.host}: $verdict", NoticeTone.SUCCESS)
                         }

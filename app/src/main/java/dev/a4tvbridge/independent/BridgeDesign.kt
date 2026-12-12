@@ -20,6 +20,8 @@ internal data class Tile(
     val detail: String = "",
     val selected: Boolean = false,
     val longClick: (() -> Unit)? = null,
+    val badge: String? = null,
+    val badgeTone: CompatTone = CompatTone.READY,
     val click: () -> Unit
 )
 
@@ -111,12 +113,17 @@ internal fun BridgeActivity.tile(tile: Tile): View = row().apply {
                 ellipsize = android.text.TextUtils.TruncateAt.END
             })
         }
+        if (!tile.badge.isNullOrBlank()) {
+            addView(compatPill(tile.badge, tile.badgeTone), LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+                topMargin = px(5)
+            })
+        }
     }
     addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(if (compactWidth) 9 else 12) })
     addView(text("›", 19, dim, bold = true).apply { setPadding(px(4), 0, 0, 0) })
     isFocusable = true
     isClickable = true
-    contentDescription = tile.title
+    contentDescription = if (!tile.badge.isNullOrBlank()) "${tile.title} (${tile.badge})" else tile.title
     setOnClickListener { tile.click() }
     tile.longClick?.let { onHold ->
         isLongClickable = true

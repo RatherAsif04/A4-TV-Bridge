@@ -86,8 +86,15 @@ internal fun TvConnection.toggleOtaPackageBlocked(packageName: String, block: Bo
     val id = packageId(packageName)
     if (id !in KNOWN_TV_OTA_PACKAGES.map { it.first }) return false
     val op = if (block) "pm disable-user --user 0" else "pm enable"
-    val out = command("$op $id 2>&1 || true").text
-    return !out.contains("Exception", ignoreCase = true) && !out.contains("SecurityException", ignoreCase = true)
+    val res = command("$op $id 2>&1")
+    val out = res.text
+    val ok = res.status == 0 &&
+        !out.contains("Exception", ignoreCase = true) &&
+        !out.contains("SecurityException", ignoreCase = true) &&
+        !out.contains("Error", ignoreCase = true) &&
+        !out.contains("Failure", ignoreCase = true)
+    if (ok) invalidatePackageCache()
+    return ok
 }
 
 internal fun TvConnection.setGlobalOtaAutoUpdateDisabled(disable: Boolean) {
