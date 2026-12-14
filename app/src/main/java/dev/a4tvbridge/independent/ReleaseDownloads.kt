@@ -11,9 +11,10 @@ internal enum class ReleaseApp(
     val title: String,
     val repository: String,
     val packageName: String,
-    val summary: String
+    val summary: String,
+    val playStoreAllowed: Boolean = true
 ) {
-    SMART_TUBE("SmartTube", "yuliskov/SmartTube", "org.smarttube.stable", "Ad-free YouTube client built for TVs"),
+    SMART_TUBE("SmartTube", "yuliskov/SmartTube", "org.smarttube.stable", "Ad-free YouTube client built for TVs", playStoreAllowed = false),
     JELLYFIN("Jellyfin for Android TV", "jellyfin/jellyfin-androidtv", "org.jellyfin.androidtv", "Open-source self-hosted media player"),
     AERIAL("Aerial Views", "theothernt/AerialViews", "com.neilturner.aerialviews", "4K HDR Apple TV & nature screensaver"),
     PROJECTIVY("Projectivy Launcher", "spocky/miproja1", "com.spocky.projengmenu", "Clean, customizable ad-free TV launcher"),
@@ -23,9 +24,12 @@ internal enum class ReleaseApp(
     VLC("VLC Player", "videolan/vlc-android", "org.videolan.vlc", "Open-source all-format 4K video, audio, SMB & UPnP player"),
     KODI("Kodi", "xbmc/xbmc", "org.xbmc.kodi", "Open-source home theater, local/NAS media center & PVR"),
     FLAUNCHER("FLauncher", "flauncher/flauncher", "me.efesser.flauncher", "Lightweight open-source ad-free Android TV launcher"),
-    TUBULAR("Tubular", "polymorphicshade/Tubular", "org.polymorphicshade.tubular", "Ad-free YouTube client with SponsorBlock & ReturnYouTubeDislike"),
+    TUBULAR("Tubular", "polymorphicshade/Tubular", "org.polymorphicshade.tubular", "Ad-free YouTube client with SponsorBlock & ReturnYouTubeDislike", playStoreAllowed = false),
     LOCALSEND("LocalSend", "localsend/localsend", "org.localsend.localsend_app", "Private LAN file sharing between phone, PC & TV"),
 }
+
+internal fun visibleReleaseApps(isPlayBuild: Boolean = BuildConfig.IS_PLAY_BUILD): List<ReleaseApp> =
+    if (isPlayBuild) ReleaseApp.entries.filter { it.playStoreAllowed } else ReleaseApp.entries.toList()
 
 internal data class OfficialReleaseAsset(
     val name: String,
@@ -324,6 +328,9 @@ private fun downloadVerifiedMirrorApk(
 }
 
 internal fun downloadOfficialRelease(context: Context, app: ReleaseApp, abis: List<String>): File {
+    check(!BuildConfig.IS_PLAY_BUILD || app.playStoreAllowed) {
+        "${app.title} is not included in the Google Play build."
+    }
     if (app == ReleaseApp.VLC) {
         return downloadOfficialVlcRelease(context, abis)
     }

@@ -476,7 +476,7 @@ class BridgeActivity : Activity() {
         }
         startConnectionHeartbeat()
         val stagedApk = pendingUpdateApk
-        if (stagedApk != null && stagedApk.isFile &&
+        if (!BuildConfig.IS_PLAY_BUILD && stagedApk != null && stagedApk.isFile &&
             (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())
         ) {
             launchApkInstaller(stagedApk)

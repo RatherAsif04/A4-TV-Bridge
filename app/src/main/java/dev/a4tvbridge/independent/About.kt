@@ -42,25 +42,35 @@ internal fun BridgeActivity.openAbout() {
         details.addView(aboutLink("@ratherasif04 on X") { openLink("https://x.com/ratherasif04") })
         details.addView(rule(), LinearLayout.LayoutParams(BridgeActivity.MATCH, px(1)).apply { topMargin = px(4); bottomMargin = px(4) })
         details.addView(aboutLink("Project on GitHub") { openLink(releaseRoot) })
-        val pending = availableUpdate
-        val updateLabel = if (pending != null && isNewerVersion(pending.version, BuildConfig.VERSION_NAME)) {
-            "Install update (${pending.tagName})"
+        if (BuildConfig.IS_PLAY_BUILD) {
+            details.addView(aboutLink("Check for updates on Google Play") {
+                popup.dismiss()
+                openLink(playStoreListingUrl(packageName))
+            })
         } else {
-            "Check for updates"
-        }
-        details.addView(aboutLink(updateLabel, external = false) {
-            popup.dismiss()
-            if (pending != null && isNewerVersion(pending.version, BuildConfig.VERSION_NAME)) {
-                showUpdateSheet(pending)
+            val pending = availableUpdate
+            val updateLabel = if (pending != null && isNewerVersion(pending.version, BuildConfig.VERSION_NAME)) {
+                "Install update (${pending.tagName})"
             } else {
-                checkForUpdatesManually()
+                "Check for updates"
             }
-        })
+            details.addView(aboutLink(updateLabel, external = false) {
+                popup.dismiss()
+                if (pending != null && isNewerVersion(pending.version, BuildConfig.VERSION_NAME)) {
+                    showUpdateSheet(pending)
+                } else {
+                    checkForUpdatesManually()
+                }
+            })
+        }
         details.addView(aboutLink("What’s new in v${BuildConfig.VERSION_NAME}", external = false) {
             popup.dismiss()
             openReleaseHighlights()
         })
-        details.addView(aboutLink("Releases and downloads") { openLink("$releaseRoot/releases") })
+        if (!BuildConfig.IS_PLAY_BUILD) {
+            details.addView(aboutLink("Releases and downloads") { openLink("$releaseRoot/releases") })
+        }
+        details.addView(aboutLink("Privacy Policy") { openLink(PRIVACY_POLICY_URL) })
         details.addView(aboutLink("Report an issue") { openLink("$releaseRoot/issues") })
         details.addView(aboutLink("App source license", external = false) {
             popup.dismiss()
@@ -152,7 +162,7 @@ internal fun BridgeActivity.openReleaseHighlights() {
         "Inline Air Mouse & Fullscreen Screen Mirror Studio" to
             "Air Mouse opens directly inline inside Remote Control beside D-Pad and Touchpad to drive a real hardware TV cursor (Bluetooth HID or Kernel UHID), while Fullscreen Screen Mirror adds Edge-to-Edge Overlay, Landscape Side-Bars, Portrait Fit, PiP, dark backdrop, and touch-lock.",
         "Default Home Launcher Switching, Backups & Aura TV" to
-            "Upgraded Home & Themes launcher switching using Android 10–15 RoleManager with live verification and 1-tap competing stock launcher override/restore, pre-install Launcher Layout Backups, Live TV Home Preview, and Aura TV in the 12-app 1-Click Installer.",
+            "Upgraded Home & Themes launcher switching using Android 10–15 RoleManager with live verification and 1-tap competing stock launcher override/restore, pre-install Launcher Layout Backups, Live TV Home Preview, and Aura TV in the ${visibleReleaseApps().size}-app 1-Click Installer.",
         "4 Resizable Home Screen Widgets (Vector & Auto-Sizing)" to
             "Added resizable A4 TV Full Remote (4×4), Quick Bar (4×2), Mini D-Pad (3×3), and Media & Tools (4×2) widgets with crisp vector icons, uniform auto-sizing text across launcher grid sizes, and Bluetooth Fast + Wi-Fi ADB + WoL routing.",
         "548 CleanYourTV Profiles, ACR Privacy Audit & WoL Upgrades" to

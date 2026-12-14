@@ -1230,9 +1230,11 @@ internal fun BridgeActivity.installPage() {
         contentDescription = "Install Selected"
     }
 
+    val catalogApps = visibleReleaseApps()
+
     fun updateSelectionUi() {
         val count = selectedReleases.size
-        val allSelected = count == ReleaseApp.entries.size
+        val allSelected = catalogApps.isNotEmpty() && count == catalogApps.size
         sectionTitle.text = if (count > 0) {
             "1-CLICK VERIFIED TV APPS ($count SELECTED)"
         } else {
@@ -1249,7 +1251,7 @@ internal fun BridgeActivity.installPage() {
         installSelectedBtn.isEnabled = count > 0
         installSelectedBtn.alpha = if (count > 0) 1f else 0.55f
 
-        for (release in ReleaseApp.entries) {
+        for (release in catalogApps) {
             val checked = release in selectedReleases
             val rowCard = rowCards[release]
             if (rowCard != null) {
@@ -1278,16 +1280,16 @@ internal fun BridgeActivity.installPage() {
     }
 
     selectAllBtn.setOnClickListener {
-        if (selectedReleases.size == ReleaseApp.entries.size) {
+        if (selectedReleases.size == catalogApps.size) {
             selectedReleases.clear()
         } else {
-            selectedReleases.addAll(ReleaseApp.entries)
+            selectedReleases.addAll(catalogApps)
         }
         updateSelectionUi()
     }
 
     installSelectedBtn.setOnClickListener {
-        val chosen = ReleaseApp.entries.filter { it in selectedReleases }
+        val chosen = catalogApps.filter { it in selectedReleases }
         if (chosen.isEmpty()) return@setOnClickListener
         installOfficialReleasesBatch(chosen) {
             selectedReleases.clear()
@@ -1340,7 +1342,7 @@ internal fun BridgeActivity.installPage() {
         }
     }
 
-    for (release in ReleaseApp.entries) {
+    for (release in catalogApps) {
         appStatusMap[release] = AppInstallStatus.NOT_INSTALLED
         val rowCard = row().apply {
             background = interactiveBackground(card(field, 18, outlined = true), radius = 18)
@@ -1439,6 +1441,11 @@ internal fun BridgeActivity.installPage() {
         bottomMargin = px(12)
     })
 
+    val autoUpdateGuardSubtitle = if (BuildConfig.IS_PLAY_BUILD) {
+        "Stop Google Play from overwriting sideloaded Kodi, custom launchers or APKs"
+    } else {
+        "Stop Google Play from overwriting sideloaded Kodi, SmartTube or custom APKs"
+    }
     addCollapsibleToolbox(
         content,
         "Advanced sideloading & APK tools",
@@ -1446,7 +1453,7 @@ internal fun BridgeActivity.installPage() {
         Mark.DOWNLOAD,
         columns = 1,
         Tile("Direct TV-Side URL & APK Downloader", Mark.DOWNLOAD, "Download APKs & media directly onto TV from URLs without double Wi-Fi hop") { show(Panel.TV_DOWNLOADER) },
-        Tile("Play Store Auto-Update Blocker & Version Freeze", Mark.LOCK, "Stop Google Play from overwriting sideloaded Kodi, SmartTube or custom APKs") { show(Panel.AUTO_UPDATE_GUARD) },
+        Tile("Play Store Auto-Update Blocker & Version Freeze", Mark.LOCK, autoUpdateGuardSubtitle) { show(Panel.AUTO_UPDATE_GUARD) },
         Tile("TV APK Extractor & Backup", Mark.DOWNLOAD, "Pull & share installed TV APKs or batch-zip backups") { show(Panel.APK_EXTRACTOR) },
         Tile("Sideloaded App Force-Landscape Rotator", Mark.DISPLAY, "Force portrait phone APKs into 16:9 widescreen landscape on TV") { showForceLandscapeRotatorSheet() }
     )
@@ -1455,7 +1462,7 @@ internal fun BridgeActivity.installPage() {
     tvTask<Pair<Map<ReleaseApp, String>, Map<String, String>>>({
         val installedPkgs = installed().mapTo(HashSet()) { it.id.lowercase() }
         val resolvedMap = mutableMapOf<ReleaseApp, String>()
-        for (release in ReleaseApp.entries) {
+        for (release in catalogApps) {
             resolveInstalledReleasePackage(this@installPage, release, installedPkgs)?.let {
                 resolvedMap[release] = it
             }
@@ -1466,7 +1473,7 @@ internal fun BridgeActivity.installPage() {
         if (content !== owner) return@tvTask
         val resolvedMap: Map<ReleaseApp, String> = pair.first
         val versions: Map<String, String> = pair.second
-        for (release in ReleaseApp.entries) {
+        for (release in catalogApps) {
             val pkg = resolvedMap[release]
             if (pkg != null) {
                 val installedVer: String? = versions[pkg]
@@ -1478,7 +1485,7 @@ internal fun BridgeActivity.installPage() {
 
         // Asynchronously check if newer releases are available on GitHub
         launchSheetTask {
-            for (release in ReleaseApp.entries) {
+            for (release in catalogApps) {
                 if (content !== owner) break
                 val pkg = resolvedMap[release] ?: continue
                 val installedVer: String? = versions[pkg]

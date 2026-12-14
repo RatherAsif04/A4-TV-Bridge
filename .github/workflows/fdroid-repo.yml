@@ -344,6 +344,7 @@ jobs:
               </div>
               <p class="foot">
                 MIT Licensed &bull; Zero tracking &bull;
+                <a href="privacy.html">Privacy Policy</a> &bull;
                 <a href="https://github.com/{html.escape(repo)}">Source Code on GitHub</a>
               </p>
             </main>
@@ -351,6 +352,83 @@ jobs:
           </html>
           """
           pathlib.Path("pages-dist/index.html").write_text(page, encoding="utf-8")
+
+          privacy_html = f"""<!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>Privacy Policy — A4 TV Bridge</title>
+            <style>
+              :root {{ color-scheme: dark; }}
+              body {{
+                margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+                background: #070b14; color: #e5eefb; display: flex; justify-content: center;
+                padding: 32px 16px; line-height: 1.65;
+              }}
+              .doc {{
+                max-width: 760px; width: 100%; background: #0f172a;
+                border: 1px solid #1e293b; border-radius: 20px; padding: 32px;
+                box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+              }}
+              .hdr {{ display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }}
+              .logo {{ width: 52px; height: auto; }}
+              h1 {{ margin: 0; font-size: 1.7rem; }}
+              .meta {{ color: #94a3b8; font-size: 0.9rem; margin: 2px 0 0; }}
+              h2 {{ margin: 26px 0 8px; font-size: 1.15rem; color: #7dd3fc; }}
+              p, li {{ color: #cbd5e1; font-size: 0.96rem; }}
+              ul {{ padding-left: 20px; }}
+              code {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88rem; color: #bae6fd; background: #090f1d; padding: 2px 6px; border-radius: 6px; }}
+              a {{ color: #38bdf8; text-decoration: none; }}
+              a:hover {{ text-decoration: underline; }}
+              .summary {{ background: #090f1d; border: 1px solid #1e293b; border-radius: 14px; padding: 14px 18px; margin: 16px 0; }}
+              .foot {{ margin-top: 28px; padding-top: 16px; border-top: 1px solid #1e293b; font-size: 0.86rem; color: #64748b; }}
+            </style>
+          </head>
+          <body>
+            <main class="doc">
+              <div class="hdr">
+                <img class="logo" src="logo.png" alt="A4 TV Bridge Logo" />
+                <div>
+                  <h1>Privacy Policy — A4 TV Bridge</h1>
+                  <p class="meta">Developer: RatherAsif04 &bull; Package: <code>dev.a4tvbridge.app</code> &bull; Effective Date: December 14, 2026</p>
+                </div>
+              </div>
+              <div class="summary">
+                <strong>Zero data collection:</strong> A4 TV Bridge does not collect, store on external servers, sell, or share any personal data, analytics, telemetry, crash logs, or location data. There are no accounts, no ads, and no tracking SDKs.
+              </div>
+              <h2>1. Local-Only Device Communication</h2>
+              <p>A4 TV Bridge communicates directly between your Android phone or tablet and your Android TV, Google TV, or compatible Fire TV over your local Wi-Fi/Ethernet network (ADB, mDNS/SSDP discovery, Wake-on-LAN, H.264 screen mirror, file transfer, and local HTTP media casting) or Bluetooth (Bluetooth HID remote, keyboard, and pointer). No cloud relay is used.</p>
+              <h2>2. Data Stored Locally on Your Device</h2>
+              <p>Saved TV names, local IP addresses, ports, optional MAC addresses, a locally generated ADB RSA keypair, routines, and app preferences are stored solely in private storage on your device (<code>android:allowBackup="false"</code>). You can delete any saved TV inside the app or clear all data via Android Settings or by uninstalling the app.</p>
+              <h2>3. Optional Outbound Internet Connections</h2>
+              <ul>
+                <li><strong>1-Click Verified TV App Installer:</strong> When initiated by you, the app fetches release metadata and verified TV APKs over HTTPS directly from official project hosts (such as <code>api.github.com</code>, <code>github.com</code>, <code>download.videolan.org</code>, and <code>mirrors.kodi.tv</code>) to install onto your connected TV over local ADB.</li>
+                <li><strong>App Updates:</strong> Direct GitHub/F-Droid builds check GitHub Releases over HTTPS for newer versions. Google Play Store builds disable external APK self-updates and receive updates exclusively via Google Play.</li>
+              </ul>
+              <h2>4. Permissions Explained</h2>
+              <ul>
+                <li><strong>Network &amp; Wi-Fi Multicast:</strong> Discover and connect to TVs on your local network, cast local media, and perform user-initiated HTTPS downloads.</li>
+                <li><strong>Bluetooth (<code>BLUETOOTH_SCAN</code> with <code>neverForLocation</code>, <code>BLUETOOTH_CONNECT</code>, <code>BLUETOOTH_ADVERTISE</code>):</strong> Pair and control TVs or PCs via Bluetooth HID remote/keyboard/mouse without accessing physical location.</li>
+                <li><strong>Android 8&ndash;11 Location (<code>maxSdkVersion="30"</code>):</strong> Required by Android 11 and earlier for nearby Bluetooth discovery only. GPS/location coordinates are never read, stored, or transmitted.</li>
+                <li><strong>Notifications &amp; Foreground Services (<code>dataSync</code>):</strong> Keep active TV connections, screen recordings, and sleep timers visible while running.</li>
+                <li><strong>Vibration, Wake Lock &amp; Boot Completed:</strong> Optional remote haptics, keeping active sessions awake, and restoring scheduled TV routines after reboot.</li>
+                <li><strong>Install Unknown Apps (<code>REQUEST_INSTALL_PACKAGES</code>):</strong> Included only in direct GitHub/F-Droid builds for self-updates and completely removed from Google Play Store builds.</li>
+              </ul>
+              <p>A4 TV Bridge does not request broad storage permissions (<code>READ_EXTERNAL_STORAGE</code>, <code>READ_MEDIA_IMAGES</code>, <code>READ_MEDIA_VIDEO</code>), contacts, SMS, call logs, or camera access.</p>
+              <h2>5. Children's Privacy</h2>
+              <p>A4 TV Bridge does not knowingly collect personal information from anyone, including children under 13.</p>
+              <h2>6. Contact</h2>
+              <p>Questions or privacy requests can be submitted via <a href="https://github.com/{html.escape(repo)}/issues">GitHub Issues</a>.</p>
+              <p class="foot">
+                <a href="./">&larr; Back to A4 TV Bridge Repository</a> &bull;
+                <a href="https://github.com/{html.escape(repo)}/blob/main/docs/PRIVACY_POLICY.md">Markdown Source</a>
+              </p>
+            </main>
+          </body>
+          </html>
+          """
+          pathlib.Path("pages-dist/privacy.html").write_text(privacy_html, encoding="utf-8")
           PY
 
       - name: Setup GitHub Pages

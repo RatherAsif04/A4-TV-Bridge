@@ -314,7 +314,7 @@ internal fun buildBackupRestorePlan(
         if (current != null) {
             installedUserApps += RestorableInstalledUserApp(app, current.enabled)
         } else {
-            val release = ReleaseApp.entries.firstOrNull {
+            val release = visibleReleaseApps().firstOrNull {
                 it.packageName.equals(app.packageName, ignoreCase = true)
             }
             val kind = when {

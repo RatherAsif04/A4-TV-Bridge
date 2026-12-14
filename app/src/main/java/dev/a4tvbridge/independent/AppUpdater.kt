@@ -316,7 +316,13 @@ private fun cleanReleaseNotes(raw: String): String {
         .joinToString("\n")
 }
 
+internal const val PRIVACY_POLICY_URL = "https://ratherasif04.github.io/A4-TV-Bridge/privacy.html"
+
+internal fun playStoreListingUrl(packageId: String = BuildConfig.APPLICATION_ID): String =
+    "https://play.google.com/store/apps/details?id=$packageId"
+
 internal fun BridgeActivity.checkAppUpdateOnStartup() {
+    if (BuildConfig.IS_PLAY_BUILD) return
     if (isFinishing || isDestroyed) return
     if (activeUpdateDialog?.isShowing == true) return
     if (updateCheckJob?.isActive == true) return
@@ -346,6 +352,10 @@ internal fun BridgeActivity.checkAppUpdateOnStartup() {
 }
 
 internal fun BridgeActivity.checkForUpdatesManually() {
+    if (BuildConfig.IS_PLAY_BUILD) {
+        openLink(playStoreListingUrl(packageName))
+        return
+    }
     report("Checking GitHub Releases for updates…")
     launchSheetTask {
         val result = try {
@@ -376,6 +386,7 @@ internal fun BridgeActivity.checkForUpdatesManually() {
 }
 
 internal fun BridgeActivity.launchApkInstaller(apkFile: File) {
+    if (BuildConfig.IS_PLAY_BUILD) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
         pendingUpdateApk = apkFile
         confirm(

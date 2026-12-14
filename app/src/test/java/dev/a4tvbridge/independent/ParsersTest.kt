@@ -1057,4 +1057,28 @@ class ParsersTest {
         // Spanish device selects localized Spanish string
         assertEquals("TiviMate ES", resolveStringFromArsc(arscBytes, 0x7f0e0000, preferredLang = "es", preferredCountry = "ES"))
     }
+
+    @Test fun playStoreCatalogFiltersOnlyDisallowedYouTubeClients() {
+        val fullCatalog = visibleReleaseApps(isPlayBuild = false)
+        assertEquals(12, fullCatalog.size)
+        assertTrue(ReleaseApp.SMART_TUBE in fullCatalog)
+        assertTrue(ReleaseApp.TUBULAR in fullCatalog)
+
+        val playCatalog = visibleReleaseApps(isPlayBuild = true)
+        assertEquals(10, playCatalog.size)
+        assertFalse(ReleaseApp.SMART_TUBE in playCatalog)
+        assertFalse(ReleaseApp.TUBULAR in playCatalog)
+        assertTrue(ReleaseApp.JELLYFIN in playCatalog)
+        assertTrue(ReleaseApp.PROJECTIVY in playCatalog)
+        assertTrue(ReleaseApp.AURA_TV in playCatalog)
+        assertTrue(ReleaseApp.KODI in playCatalog)
+        assertTrue(ReleaseApp.VLC in playCatalog)
+        assertTrue(ReleaseApp.LOCALSEND in playCatalog)
+
+        assertEquals(
+            "https://play.google.com/store/apps/details?id=dev.a4tvbridge.app",
+            playStoreListingUrl("dev.a4tvbridge.app")
+        )
+        assertEquals("https://ratherasif04.github.io/A4-TV-Bridge/privacy.html", PRIVACY_POLICY_URL)
+    }
 }

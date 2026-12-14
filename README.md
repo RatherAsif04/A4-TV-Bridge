@@ -41,6 +41,7 @@
     <a href="#licenses--attribution">Licenses &amp; Attribution</a> &bull;
     <a href="docs/FEATURES.md">Full Feature Guide</a> &bull;
     <a href="docs/USAGE.md">Usage Guide</a> &bull;
+    <a href="docs/PRIVACY_POLICY.md">Privacy Policy</a> &bull;
     <a href="SECURITY.md">Security</a>
   </p>
 </div>
@@ -258,7 +259,7 @@
 
 ## Licenses &amp; Attribution
 
-- **A4 TV Bridge**: Copyright © RatherAsif04 and A4 TV Bridge contributors — licensed under the **[MIT License](LICENSE)**.
+- **A4 TV Bridge**: Copyright © RatherAsif04 and A4 TV Bridge contributors — licensed under the **[MIT License](LICENSE)**. See our **[Privacy Policy](docs/PRIVACY_POLICY.md)** ([live web page](https://ratherasif04.github.io/A4-TV-Bridge/privacy.html)).
 - **CleanYourTV Device Profiles**: Bundled debloat lists (`app/src/main/assets/profiles.json` and `profiles_meta.json`, 548 profiles), privacy audit catalog, and safety rules from [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv) — licensed under the **MIT License**.
 - **Bundled Typography**: **Plus Jakarta Sans** and **JetBrains Mono** (`app/src/main/res/font/`) — licensed under the **SIL Open Font License 1.1**.
 - **Third-Party Libraries**: See **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)** and **About → Open-source notices** in-app for complete license texts:
