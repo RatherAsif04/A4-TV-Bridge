@@ -40,7 +40,7 @@ Open **A4 TV Bridge** and tap **Connect your TV** (or tap a **Saved TV** card to
 ## 4. Clean Up TV, Check my TV, Restore & Backup
 
 - **Clean Up TV** (`TV Care → Clean Up TV`):
-  - Automatically matches your TV against **537 CleanYourTV device profiles** with **Safety Guards** protecting Home launchers, HDMI/AV inputs, `setupwraith`, keyboards, and core Android packages.
+  - Automatically matches your TV against **548 CleanYourTV device profiles** (with a built-in **ACR & Telemetry Privacy Audit**) and **Safety Guards** protecting Home launchers, HDMI/AV inputs, `setupwraith`, keyboards, and core Android packages.
   - Optionally pick a **UI Animation Speedup** (`0.5x Snappy` or `0x Instant`), review recommended bloatware, and tap **Turn off selected apps & verify**.
 - **Check my TV** (`TV Care → Check my TV`):
   - Detects OTA drift, verifies your preferred Home launcher stayed active, checks `ro.adb.secure`, and runs **Restart TV & verify** across a full reboot.

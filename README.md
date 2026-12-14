@@ -177,8 +177,9 @@
 - **Instant Local Media Caster &amp; LAN Server Scanner**: Stream phone videos, music, and photos to your TV via an embedded HTTP/1.1 `Range` server (smooth 4K seeking), discover local **SMB**, **NAS**, **Jellyfin**, **Plex**, and **DLNA** shares, test LAN RTT, and push `.srt/.ass/.vtt` subtitles or `.m3u/.m3u8` IPTV playlists straight to VLC, Kodi, or Nova.
 - **USB Drives, Adoptable Storage &amp; Speed Benchmark**: Inspect USB flash drives/SSDs, safely mount/eject, toggle **Force Allow Apps on External**, partition drives as Adoptable/Mixed storage, move heavy TV apps (`pm move-package`), and benchmark internal/USB sequential Write &amp; Read MB/s (automatically dropping Linux page cache on rooted TVs for uncached reads).
 
-### 7. Clean Up TV (537 Lists), Check my TV, Sweepers, Restore &amp; Backup
-- **Clean Up TV (CleanYourTV Engine)**: Auto-matches your TV (`manufacturer`, `brand`, `model`, `device`, `board`) against **537 community device profiles** with Safety Guards protecting Home launchers, HDMI/AV inputs, Settings, keyboards, `setupwraith`, and Android core packages (`CORE_RE`/`CORE_OK`), plus `1.0x / 0.5x / 0x` UI animation speedup.
+### 7. Clean Up TV (548 Lists), ACR Privacy Audit, Check my TV, Sweepers &amp; Backup
+- **Clean Up TV (CleanYourTV Engine)**: Auto-matches your TV (`manufacturer`, `brand`, `model`, `device`, `board`) against **548 community device profiles** with Safety Guards protecting Home launchers (including `setupwraith` RecoveryActivity hijack protection), HDMI/AV inputs, Settings, keyboards, Wi-Fi ownership, and Android core packages (`CORE_RE`/`CORE_OK`), plus `1.0x / 0.5x / 0x` UI animation speedup.
+- **Built-In ACR &amp; Telemetry Privacy Audit**: Scans the connected TV against CleanYourTV’s curated ACR, telemetry, and voice catalog (Samba TV, Inscape, Alphonso, Skyworth AiSense, TCL TTVS, Philips/Google loggers) with one-tap safe disable and full **Restore** undo support.
 - **Check my TV &amp; Restore**: Detects OTA-re-enabled bloatware drift, verifies your preferred launcher lock and `ro.adb.secure` safety, runs **Restart TV &amp; verify** across reboots, and provides 1-tap undo in **Restore**.
 - **Junk Sweeper, Media Cache Optimizer, APK Extractor &amp; JSON Backup/Migrator**: Sweep orphaned `.apk` installers, temp files, and bloated thumbnails, prune Kodi/SmartTube/Jellyfin/Plex artwork caches without touching logins, batch-extract TV APKs as `.zip`, archive/clone app setups across TVs, and export/restore full TV setups (apps, permissions, launcher, DNS, scales, disabled bloatware) via portable JSON.
 
@@ -211,7 +212,7 @@
 | **Google TV / Chromecast / Streamer** | Android TV 11–14+ | ✅ TLS &amp; 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | Supports 6-digit Wireless Debugging pairing &amp; dynamic port auto-heal |
 | **Sony BRAVIA (Android TV / Google TV)** | Android TV 9–14 | ✅ TLS / 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | HDMI/AV `TvInputService` auto-protected |
 | **Xiaomi Mi TV / Mi Box / Mi Stick** | Android TV 9–14 | ✅ 5555 / TLS | ✅ Exact profiles | ✅ | ✅ | ✅ | PatchWall &amp; `setupwraith` guards built in |
-| **TCL / Hisense / Thomson / Vu** | Android TV 9–14 | ✅ 5555 / TLS | ✅ Exact profiles | ✅ | ✅ | ✅ | Includes 537 CleanYourTV vendor lists |
+| **TCL / Hisense / Thomson / Vu** | Android TV 9–14 | ✅ 5555 / TLS | ✅ Exact profiles | ✅ | ✅ | ✅ | Includes 548 CleanYourTV vendor lists |
 | **NVIDIA SHIELD TV (2015–Pro)** | Android TV 9–11 | ✅ 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | Full `dumpsys`, Ethernet &amp; hardware codec metrics |
 | **Onn 4K / Streaming Boxes** | Android TV 10–14 | ✅ TLS / 5555 | ✅ Exact profiles | ✅ | ✅ | ✅ | Fast setup with 1-Click Projectivy &amp; OTA guard |
 | **Operator STBs (Jio / Airtel Xstream)** | Android TV 9–12 | ✅ 5555 | ⚠️ Auto-detect | ⚠️ Varies | ⚠️ OEM lock | ✅ | Some operator ROMs lock stock launcher or Private DNS |
@@ -247,7 +248,7 @@
 4. **Control, Inline Air Mouse, Screen Mirror &amp; Record**:
    - Tap the center **Control** button to open the adaptive **Remote Control**, switch to **Touchpad** or **Air Mouse**, launch **Screen Mirror** (with H.264 live streaming, fullscreen landscape/portrait overlays, rotation, and customizable **Mirroring Settings**), grab a **Screenshot**, or configure **Screen Record**.
 5. **Clean Up, Block Ads &amp; Customize Launchers**:
-   - Open **TV Care → Clean Up TV** to auto-match your TV against the 537 CleanYourTV profiles with Safety Guards active, and use **Check my TV** anytime (or **Restart TV &amp; verify**) to confirm cleaned apps stayed disabled.
+   - Open **TV Care → Clean Up TV** to auto-match your TV against the 548 CleanYourTV profiles (and run the built-in ACR &amp; Telemetry Privacy Audit) with Safety Guards active, and use **Check my TV** anytime (or **Restart TV &amp; verify**) to confirm cleaned apps stayed disabled.
    - Open **TV Care → Block Ads** (or run the **Live DNS Speed Benchmark**) to enable Private DNS ad-blocking, and switch to **Advanced Mode** in Settings to explore all 5 specialized toolboxes (**Performance**, **Security &amp; Privacy**, **Network &amp; VPN**, **Display &amp; Audio**, and **Apps, Remote, Media &amp; System Utilities**).
 6. **Manage Apps, Files, Media &amp; Personalization**:
    - Open **Apps** from the bottom dock to view real app names &amp; icons, filter by category, batch-uninstall with 6s undo, launch **1-Click Install** (all 12 verified open-source TV apps), browse `/sdcard` in **File Manager**, or cast phone videos via **Local Media Caster**.
@@ -258,7 +259,7 @@
 ## Licenses &amp; Attribution
 
 - **A4 TV Bridge**: Copyright © RatherAsif04 and A4 TV Bridge contributors — licensed under the **[MIT License](LICENSE)**.
-- **CleanYourTV Device Profiles**: Bundled debloat lists (`app/src/main/assets/profiles.json` and `profiles_meta.json`, 537 profiles) and safety rules from [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv) — licensed under the **MIT License**.
+- **CleanYourTV Device Profiles**: Bundled debloat lists (`app/src/main/assets/profiles.json` and `profiles_meta.json`, 548 profiles), privacy audit catalog, and safety rules from [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv) — licensed under the **MIT License**.
 - **Bundled Typography**: **Plus Jakarta Sans** and **JetBrains Mono** (`app/src/main/res/font/`) — licensed under the **SIL Open Font License 1.1**.
 - **Third-Party Libraries**: See **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)** and **About → Open-source notices** in-app for complete license texts:
   - **Kadb** (ADB client &amp; transport) — Apache License 2.0

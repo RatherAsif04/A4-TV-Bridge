@@ -914,10 +914,12 @@ internal class TvConnection private constructor(
 
         val homeComponent = sections["__home"].orEmpty().lastOrNull { componentRegex.matches(it) }
         val homePkg = homeComponent?.substringBefore('/')?.takeIf { it != "android" }
-        val realLaunchers = sections["__claims"].orEmpty()
+        val homeClaims = sections["__claims"].orEmpty()
+        val realLaunchers = homeClaims
             .filter { componentRegex.matches(it) && isRealLauncherComponent(it) }
             .map { it.substringBefore('/') }
             .toSet()
+        val setupwraithAnswersHome = homeClaims.any { it.startsWith("$SETUPWRAITH_PACKAGE/") }
 
         val imePkg = sections["__ime"].orEmpty().firstOrNull()?.takeIf { '/' in it }?.substringBefore('/')
 
@@ -936,6 +938,7 @@ internal class TvConnection private constructor(
             activeKeyboardPackage = imePkg,
             setupwraithOwnsWifi = setupwraithOwnsWifi,
             wifiOwnersChecked = wifiChecked,
+            setupwraithAnswersHome = setupwraithAnswersHome,
             inputHardwarePackages = tvInputPkgs,
             channelHandlerPackages = channelPkgs,
             settingsHandlerPackages = settingsPkgs,

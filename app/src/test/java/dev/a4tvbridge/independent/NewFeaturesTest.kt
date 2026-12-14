@@ -2210,6 +2210,91 @@ class NewFeaturesTest {
         assertEquals(TvFeature.PRIVACY_KILL_SWITCH, featureForSearchId("tool_privacy_killswitch"))
     }
 
+    @Test
+    fun verifiesCleanYourTv548ProfilesSetupwraithGuardAndPrivacyAudit() {
+        assertEquals(548, CLEAN_YOUR_TV_LIST_COUNT)
+
+        // 1. Bundled CleanYourTV assets load 548 profiles including new upstream additions
+        val context = RuntimeEnvironment.getApplication()
+        val profilesJson = org.json.JSONObject(context.assets.open("profiles.json").bufferedReader().use { it.readText() })
+        val metaJson = org.json.JSONObject(context.assets.open("profiles_meta.json").bufferedReader().use { it.readText() })
+        assertEquals(548, profilesJson.length())
+        assertEquals(548, metaJson.length())
+        assertTrue(profilesJson.has("homatics-box-r-4k-plus"))
+        assertTrue(profilesJson.has("tcl-85qm7k-google-tv"))
+        assertTrue(profilesJson.has("haier-h75s5ug"))
+
+        val parsedHomatics = parseProfileList(profilesJson.getString("homatics-box-r-4k-plus"))
+        assertTrue(parsedHomatics.disabled.isNotEmpty())
+
+        // 2. CleanYourTV #1573 setupwraith RecoveryActivity Home-hijack guard
+        val baseProtection = CleanupProtection(
+            activeHomePackage = "com.google.android.apps.tv.launcherx",
+            realHomeLaunchers = setOf(
+                "com.google.android.apps.tv.launcherx",
+                "com.spocky.projengmenu"
+            ),
+            setupwraithOwnsWifi = false,
+            wifiOwnersChecked = true,
+            setupwraithAnswersHome = true
+        )
+        // Blocked when setupwraith stays enabled (not in plannedDisables)
+        val hijackReason = baseProtection.blockReason("com.google.android.apps.tv.launcherx")
+        assertNotNull(hijackReason)
+        assertTrue(hijackReason!!.contains("RecoveryActivity"))
+
+        // Still blocked if setupwraith is in plannedDisables but kept on because it owns Wi-Fi
+        val wifiHeldProtection = baseProtection.copy(setupwraithOwnsWifi = true)
+        assertNotNull(
+            wifiHeldProtection.blockReason(
+                "com.google.android.apps.tv.launcherx",
+                plannedDisables = setOf(SETUPWRAITH_PACKAGE)
+            )
+        )
+
+        // Allowed when setupwraith is safely disabled in the same batch and Wi-Fi is safe
+        assertNull(
+            baseProtection.blockReason(
+                "com.google.android.apps.tv.launcherx",
+                plannedDisables = setOf(SETUPWRAITH_PACKAGE)
+            )
+        )
+
+        // Allowed when setupwraith does not answer Home
+        assertNull(
+            baseProtection.copy(setupwraithAnswersHome = false)
+                .blockReason("com.google.android.apps.tv.launcherx")
+        )
+
+        // 3. No-default-Home guard blocks disabling the last remaining launcher
+        val noDefaultHome = CleanupProtection(
+            activeHomePackage = null,
+            realHomeLaunchers = setOf("com.google.android.tvlauncher")
+        )
+        val lastLauncherReason = noDefaultHome.blockReason("com.google.android.tvlauncher")
+        assertNotNull(lastLauncherReason)
+        assertTrue(lastLauncherReason!!.contains("Last remaining TV Home launcher"))
+
+        // 4. CleanYourTV ACR, Telemetry & Voice Privacy Audit
+        val installedById = mapOf(
+            "tv.samba.ssm" to InstalledPackage("tv.samba.ssm", system = true, enabled = true),
+            "com.google.android.feedback" to InstalledPackage("com.google.android.feedback", system = true, enabled = false),
+            "com.google.android.katniss" to InstalledPackage("com.google.android.katniss", system = true, enabled = true),
+            "org.videolan.vlc" to InstalledPackage("org.videolan.vlc", system = false, enabled = true)
+        )
+        val findings = auditCleanYourTvPrivacy(installedById)
+        assertEquals(3, findings.size)
+        val samba = findings.first { it.entry.packageId == "tv.samba.ssm" }
+        assertEquals(CleanYourTvPrivacyCategory.ACR, samba.entry.category)
+        assertTrue(samba.enabled)
+        val feedback = findings.first { it.entry.packageId == "com.google.android.feedback" }
+        assertEquals(CleanYourTvPrivacyCategory.TELEMETRY, feedback.entry.category)
+        assertFalse(feedback.enabled)
+        val katniss = findings.first { it.entry.packageId == "com.google.android.katniss" }
+        assertEquals(CleanYourTvPrivacyCategory.VOICE, katniss.entry.category)
+        assertTrue(katniss.enabled)
+    }
+
     private fun flatten(node: View): Sequence<View> = sequence {
         yield(node)
         if (node is ViewGroup) {

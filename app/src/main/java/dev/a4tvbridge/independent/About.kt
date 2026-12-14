@@ -153,8 +153,8 @@ internal fun BridgeActivity.openReleaseHighlights() {
             "Added resizable A4 TV Full Remote (4×4), Quick Bar (4×2), Mini D-Pad (3×3), and Media & Tools (4×2) widgets with crisp native vector icons that dynamically adapt as you resize them and route over Bluetooth Fast first.",
         "Upgraded Wake-on-LAN MAC Detection & Persistent TV Rename" to
             "Multi-source TV MAC detection across Android 7–15 with a dedicated Wake MAC editor (long-press Wake or Power Menu), plus custom TV names that persist cleanly across disconnects, reconnects, and dynamic Wireless Debugging ports.",
-        "Lite Mode Default, Live Metrics Toggle & 537 CleanYourTV Lists" to
-            "Lite Mode is now the clean default with a Live TV Metrics On/Off toggle to cut polling latency, phone-mic TV Voice Assistant on both D-Pad mic buttons, and 537 updated CleanYourTV device profiles."
+        "Lite Mode Default, Live Metrics Toggle & 548 CleanYourTV Lists" to
+            "Lite Mode is now the clean default with a Live TV Metrics On/Off toggle to cut polling latency, phone-mic TV Voice Assistant on both D-Pad mic buttons, and 548 updated CleanYourTV device profiles with ACR & telemetry privacy audit."
     )
     showSheet("What’s new in v${BuildConfig.VERSION_NAME}", closeIcon = false) { popup, frame ->
         val body = column()

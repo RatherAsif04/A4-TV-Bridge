@@ -24,10 +24,10 @@ This document describes every screen, safety mechanism, and technical capability
 
 ## 3. Clean Up TV (CleanYourTV Engine)
 
-Powered by an independent clean-room Kotlin engine (`CleanupEngine.kt`) bundled with **537 community device profiles** (`profiles.json` + `profiles_meta.json`) synced from `Gathin23/cleanyourtv`.
+Powered by an independent clean-room Kotlin engine (`CleanupEngine.kt`) bundled with **548 community device profiles** (`profiles.json` + `profiles_meta.json`) and ACR/telemetry privacy audit rules synced from `Gathin23/cleanyourtv`.
 
 ### Auto-Matching Pipeline & Safety Guards
-1. Exact or normalized slug match against `brand + model + device` and `tv.json` metadata (`title`, `brand`, `codename`), scored fallback across vendor tokens, universal consensus fallback, and a searchable 537-list picker.
+1. Exact or normalized slug match against `brand + model + device` and `tv.json` metadata (`title`, `brand`, `codename`), scored fallback across vendor tokens, universal consensus fallback, and a searchable 548-list picker.
 2. Live probe locks out critical packages before cleanup: `CORE_RE` / `CORE_OK` boot-critical components (`android`, `com.android.systemui`, `com.android.settings`, `com.android.providers.*`, `com.google.android.gms`), active Home launchers (filtering out `FallbackHome`, `setupwraith`, `factorytest`), `TvInputService` HDMI/AV switchers, `setupwraith` Wi-Fi owners, and active keyboards/IMEs.
 3. Batch `pm disable-user --user 0` with live `pm list packages -e --user 0` verification and undoable `1.0x / 0.5x / 0x` UI animation speedup.
 

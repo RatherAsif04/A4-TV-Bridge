@@ -1260,7 +1260,8 @@ private data class CleanupScanResult(
     val enabledItems: List<CleanupItem>,
     val alreadyOffItems: List<CleanupItem>,
     val protectedItems: List<ProtectedCandidate>,
-    val animationScales: List<String>
+    val animationScales: List<String>,
+    val privacyFindings: List<CleanYourTvPrivacyFinding> = emptyList()
 )
 
 internal fun BridgeActivity.cleanup() {
@@ -1364,6 +1365,7 @@ internal fun BridgeActivity.cleanup() {
                     alreadyOff += item
                 }
             }
+            val privacyFindings = auditCleanYourTvPrivacy(byId)
             CleanupScanResult(
                 match = match,
                 catalog = catalog,
@@ -1371,7 +1373,8 @@ internal fun BridgeActivity.cleanup() {
                 enabledItems = enabled,
                 alreadyOffItems = alreadyOff,
                 protectedItems = guarded,
-                animationScales = animScales
+                animationScales = animScales,
+                privacyFindings = privacyFindings
             )
         }) { scanResult ->
             if (content !== owner || connection !== activeTv) return@tvTask
@@ -1625,6 +1628,83 @@ internal fun BridgeActivity.cleanup() {
                 renderSelectableRows()
                 body.addView(listContainer)
                 body.addView(primaryBtn, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { topMargin = px(6); bottomMargin = px(12) })
+            }
+
+            if (scanResult.privacyFindings.isNotEmpty()) {
+                val activeTrackers = scanResult.privacyFindings.filter {
+                    it.enabled && it.entry.category != CleanYourTvPrivacyCategory.VOICE
+                }
+                val activeAll = scanResult.privacyFindings.count { it.enabled }
+                val privacyCard = outlinedCard(field, radius = 18, stroke = 1)
+                val pHeader = row().apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(text("ACR & Telemetry Privacy Audit", 15, bold = true), LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+                    val pillTone = if (activeTrackers.isEmpty()) CompatTone.READY else CompatTone.PARTIAL
+                    val pillText = if (activeTrackers.isEmpty()) "Clean" else "${activeTrackers.size} Active"
+                    addView(compatPill(pillText, pillTone))
+                }
+                privacyCard.addView(pHeader)
+                privacyCard.addView(
+                    text(
+                        "CleanYourTV privacy scan found ${scanResult.privacyFindings.size} known ACR/telemetry/voice component(s) ($activeAll currently on). Tap any entry to toggle; all changes are undoable in Restore.",
+                        12,
+                        muted
+                    ).apply {
+                        setPadding(0, px(4), 0, px(10))
+                        setLineSpacing(px(2).toFloat(), 1f)
+                    }
+                )
+                if (activeTrackers.isNotEmpty()) {
+                    privacyCard.addView(
+                        button("Turn off ${activeTrackers.size} active ACR & telemetry tracker(s)", emphasis = true) {
+                            val trackerItems = activeTrackers.map { CleanupItem(it.entry.packageId, it.entry.note) }
+                            confirm(
+                                "Turn off ${trackerItems.size} ACR/telemetry package(s)?",
+                                "Voice assistants are left untouched. CleanYourTV safety guards apply and you can undo anytime in Restore."
+                            ) {
+                                runBatchToggle(activeTv, trackerItems, enable = false, host = body) { turnedOff, skipped, _ ->
+                                    report(
+                                        "Turned off ${turnedOff.size} tracker(s)" + if (skipped.isNotEmpty()) " (${skipped.size} kept on)." else ".",
+                                        NoticeTone.SUCCESS
+                                    )
+                                    scan()
+                                }
+                            }
+                        },
+                        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(10) }
+                    )
+                }
+                for (finding in scanResult.privacyFindings) {
+                    val entry = finding.entry
+                    val subtitle = "${entry.category.label} · ${entry.note}"
+                    privacyCard.addView(
+                        appActionRow(entry.packageId, subtitle, if (finding.enabled) "On" else "Off", selected = finding.enabled) {
+                            if (finding.enabled) {
+                                val extraNote = if (entry.category == CleanYourTvPrivacyCategory.VOICE) {
+                                    "\n\nNote: Disabling a voice assistant will stop the remote's microphone button from working until turned back on."
+                                } else ""
+                                confirm("Turn off ${displayName(entry.packageId)}?", "${entry.packageId}\n\n${entry.note}$extraNote") {
+                                    tvTask({ rememberDisabled(this, entry.packageId) }) {
+                                        report("${displayName(entry.packageId)} turned off.", NoticeTone.SUCCESS)
+                                        scan()
+                                    }
+                                }
+                            } else {
+                                confirm("Turn back on?", "${entry.packageId}\n\nRestore this package for the current TV user.") {
+                                    tvTask({ rememberEnabled(this, entry.packageId) }) {
+                                        report("${displayName(entry.packageId)} restored.", NoticeTone.SUCCESS)
+                                        scan()
+                                    }
+                                }
+                            }
+                        },
+                        LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) }
+                    )
+                }
+                body.addView(privacyCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                    topMargin = px(4)
+                    bottomMargin = px(14)
+                })
             }
 
             if (scanResult.alreadyOffItems.isNotEmpty()) {

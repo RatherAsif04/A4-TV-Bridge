@@ -1,6 +1,6 @@
 package dev.a4tvbridge.independent
 
-internal const val CLEAN_YOUR_TV_LIST_COUNT = 537
+internal const val CLEAN_YOUR_TV_LIST_COUNT = 548
 
 internal data class CleanupItem(
     val id: String,
@@ -121,6 +121,7 @@ internal data class CleanupProtection(
     val activeKeyboardPackage: String? = null,
     val setupwraithOwnsWifi: Boolean = false,
     val wifiOwnersChecked: Boolean = true,
+    val setupwraithAnswersHome: Boolean = false,
     val inputHardwarePackages: Set<String> = emptySet(),
     val channelHandlerPackages: Set<String> = emptySet(),
     val settingsHandlerPackages: Set<String> = emptySet(),
@@ -146,6 +147,16 @@ internal data class CleanupProtection(
             val remainingLaunchers = realHomeLaunchers - plannedDisables - id
             if (remainingLaunchers.isEmpty()) {
                 return "Active TV Home launcher — install and set another launcher first."
+            }
+            val setupwraithStaysOn = setupwraithAnswersHome &&
+                (SETUPWRAITH_PACKAGE !in plannedDisables || setupwraithOwnsWifi || !wifiOwnersChecked)
+            if (setupwraithStaysOn) {
+                return "Active TV Home launcher — setupwraith stays enabled and would hijack Home into RecoveryActivity (black-screen loop). Set your new launcher as Home first."
+            }
+        } else if (activeHomePackage == null && realHomeLaunchers.isNotEmpty() && id in realHomeLaunchers) {
+            val remainingLaunchers = realHomeLaunchers - plannedDisables - id
+            if (remainingLaunchers.isEmpty()) {
+                return "Last remaining TV Home launcher — install and set another launcher first."
             }
         } else if (realHomeLaunchers.isEmpty() && id in KNOWN_STOCK_LAUNCHERS) {
             return "Stock TV launcher — kept on because installed Home apps could not be verified."
@@ -424,3 +435,128 @@ internal fun autoMatchCleanup(
     }
     return ProfileMatch(null, null, null, ProfileMatchKind.AUTO_DETECTED, emptyList(), profiles.size)
 }
+
+internal enum class CleanYourTvPrivacyCategory(val label: String) {
+    ACR("ACR Screen Tracking"),
+    TELEMETRY("Telemetry & Logging"),
+    VOICE("Voice Assistant")
+}
+
+internal data class CleanYourTvPrivacyEntry(
+    val packageId: String,
+    val category: CleanYourTvPrivacyCategory,
+    val note: String
+)
+
+internal data class CleanYourTvPrivacyFinding(
+    val entry: CleanYourTvPrivacyEntry,
+    val enabled: Boolean
+)
+
+/**
+ * Known TV ACR, telemetry, and voice packages curated by CleanYourTV (tools/privacy.py).
+ */
+internal val CLEAN_YOUR_TV_PRIVACY_CATALOG: List<CleanYourTvPrivacyEntry> = listOf(
+    CleanYourTvPrivacyEntry(
+        "tv.inscape.tvclient.inscapeacr",
+        CleanYourTvPrivacyCategory.ACR,
+        "Inscape ACR: identifies what is on screen (including HDMI inputs) to target ads"
+    ),
+    CleanYourTvPrivacyEntry(
+        "com.skyworth.aisense",
+        CleanYourTvPrivacyCategory.ACR,
+        "Coocaa/Skyworth ACR used to target ads pushed to the TV"
+    ),
+    CleanYourTvPrivacyEntry(
+        "tv.samba.ssm.ui",
+        CleanYourTvPrivacyCategory.ACR,
+        "Samba TV ACR UI on TCL sets: identifies on-screen content for ad targeting"
+    ),
+    CleanYourTvPrivacyEntry(
+        "tv.samba.ssm",
+        CleanYourTvPrivacyCategory.ACR,
+        "Samba TV ACR (Samba Services Manager): identifies on-screen content including HDMI"
+    ),
+    CleanYourTvPrivacyEntry(
+        "com.tcl.ttvs",
+        CleanYourTvPrivacyCategory.ACR,
+        "TCL TTVS core: hosts Samba TV frame server and BI tracking (note: may handle OTA updates on some TCL sets)"
+    ),
+    CleanYourTvPrivacyEntry(
+        "tv.alphonso.alphonso_eula",
+        CleanYourTvPrivacyCategory.ACR,
+        "Alphonso ACR: identifies what is on screen to target ads"
+    ),
+    CleanYourTvPrivacyEntry(
+        "org.droidtv.candeebug",
+        CleanYourTvPrivacyCategory.TELEMETRY,
+        "Philips DAC analytics logger"
+    ),
+    CleanYourTvPrivacyEntry(
+        "org.droidtv.gel",
+        CleanYourTvPrivacyCategory.TELEMETRY,
+        "Philips GEL analytics (runs inside candeebug)"
+    ),
+    CleanYourTvPrivacyEntry(
+        "org.droidtv.usagelogger",
+        CleanYourTvPrivacyCategory.TELEMETRY,
+        "Boot stats, remote keypress counts, and panel telemetry"
+    ),
+    CleanYourTvPrivacyEntry(
+        "org.droidtv.tv.frameworklogger",
+        CleanYourTvPrivacyCategory.TELEMETRY,
+        "Framework and reboot logging telemetry"
+    ),
+    CleanYourTvPrivacyEntry(
+        "com.tcl.logkit",
+        CleanYourTvPrivacyCategory.TELEMETRY,
+        "TCL diagnostic log capture and upload"
+    ),
+    CleanYourTvPrivacyEntry(
+        "com.google.android.feedback",
+        CleanYourTvPrivacyCategory.TELEMETRY,
+        "Feedback reports sent to Google"
+    ),
+    CleanYourTvPrivacyEntry(
+        "com.android.tv.feedbackconsent",
+        CleanYourTvPrivacyCategory.TELEMETRY,
+        "Android TV feedback consent screen and system log collector"
+    ),
+    CleanYourTvPrivacyEntry(
+        "com.google.android.tv.remotecontrol.logging",
+        CleanYourTvPrivacyCategory.TELEMETRY,
+        "Remote control usage telemetry logger"
+    ),
+    CleanYourTvPrivacyEntry(
+        "com.google.android.apps.tv.netoscope",
+        CleanYourTvPrivacyCategory.TELEMETRY,
+        "Google TV network diagnostics uploader"
+    ),
+    CleanYourTvPrivacyEntry(
+        "com.google.android.partnersetup",
+        CleanYourTvPrivacyCategory.TELEMETRY,
+        "Google Partner Setup: RLZ partner-attribution boot pings"
+    ),
+    CleanYourTvPrivacyEntry(
+        "com.google.android.katniss",
+        CleanYourTvPrivacyCategory.VOICE,
+        "Google Assistant & voice search (disabling turns off remote mic button)"
+    ),
+    CleanYourTvPrivacyEntry(
+        "com.google.android.speech.pumpkin",
+        CleanYourTvPrivacyCategory.VOICE,
+        "Offline voice hotword model (unused if Google Assistant is disabled)"
+    ),
+    CleanYourTvPrivacyEntry(
+        "org.droidtv.amazonalexa",
+        CleanYourTvPrivacyCategory.VOICE,
+        "Amazon Alexa voice service on Philips TVs"
+    )
+)
+
+internal fun auditCleanYourTvPrivacy(installedById: Map<String, InstalledPackage>): List<CleanYourTvPrivacyFinding> =
+    CLEAN_YOUR_TV_PRIVACY_CATALOG.mapNotNull { entry ->
+        val state = installedById[entry.packageId] ?: return@mapNotNull null
+        CleanYourTvPrivacyFinding(entry = entry, enabled = state.enabled)
+    }
+
