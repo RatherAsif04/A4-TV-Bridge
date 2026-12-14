@@ -212,9 +212,9 @@ class RoutineScheduleReceiver : BroadcastReceiver() {
                     }
 
                     TvConnection.configureIdentity(context.filesDir)
-                    val existing = ActiveTvConnectionHolder.current()
-                    val ownConnection = existing == null || existing.address != addr
-                    val tv = if (!ownConnection) existing!! else TvConnection.connect(addr)
+                    val existing = ActiveTvConnectionHolder.current()?.takeIf { it.address == addr }
+                    val ownConnection = existing == null
+                    val tv = existing ?: TvConnection.connect(addr)
                     try {
                         for (step in routine.steps) {
                             when (step.type) {

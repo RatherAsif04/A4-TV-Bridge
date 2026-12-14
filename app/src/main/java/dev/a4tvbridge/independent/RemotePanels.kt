@@ -1311,7 +1311,7 @@ internal fun BridgeActivity.remote() {
                         setOnClickListener {
                             if (macroRecorder.isRecording) {
                                 macroRecorder.recordLaunchApp(pkg)
-                                syncMacroUi?.invoke()
+                                syncMacroUi()
                             }
                             tvTask({ openApp(pkg) }) { report("Opened ${displayName(pkg)} on TV.", NoticeTone.SUCCESS) }
                         }

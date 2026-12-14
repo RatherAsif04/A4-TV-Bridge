@@ -73,7 +73,7 @@ internal fun parseAmbientHudSnapshot(
     return TvAmbientHudSnapshot(
         clockTime = clock.ifBlank { "Live TV" },
         nowPlayingTitle = media.title.orEmpty(),
-        nowPlayingApp = media.packageName?.let(::displayName).orEmpty(),
+        nowPlayingApp = media.packageName.takeIf { it.isNotBlank() }?.let(::displayName).orEmpty(),
         volumePercent = media.volumePercent,
         isMuted = media.isMuted,
         socTempC = temp,

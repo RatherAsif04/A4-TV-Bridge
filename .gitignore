@@ -18,5 +18,8 @@ release-apks/
 signing*.properties
 .aistudio/
 .build-outputs/
+.kotlin/
+fdroid-work/
+pages-dist/
 public/assets/aistudio/
 

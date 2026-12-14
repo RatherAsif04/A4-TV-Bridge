@@ -155,7 +155,7 @@ internal fun Context.inspectPhoneAppBackupJson(rawJson: String): PhoneAppBackupS
             val key = item.optString("key", "")
             when (key) {
                 AppMode.PREF_KEY -> appMode = AppMode.read(item.optString("value", "")).label
-                "theme" -> themeMode = Appearance.read(item.optString("value", null)).label
+                "theme" -> themeMode = Appearance.read(item.optString("value", "")).label
                 "dynamic_color" -> dynamicColor = item.optBoolean("value", false)
                 "saved_tvs" -> {
                     val lines = item.optString("value", "").lines().filter { it.isNotBlank() }

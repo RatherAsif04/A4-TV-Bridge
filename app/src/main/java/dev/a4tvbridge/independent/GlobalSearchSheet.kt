@@ -827,8 +827,9 @@ internal fun BridgeActivity.showGlobalSearchSheet(initialQuery: String = "") {
                     val compat = if (tv != null && item.kind == SearchResultKind.TOOL) {
                         featureForSearchId(item.id)?.let(tv::compatFor)
                     } else null
-                    if (!compat?.badge.isNullOrBlank()) {
-                        addView(compatPill(compat!!.badge!!, compat.tone), LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+                    val badgeText = compat?.badge?.takeIf { it.isNotBlank() }
+                    if (badgeText != null) {
+                        addView(compatPill(badgeText, compat.tone), LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
                             topMargin = px(4)
                         })
                     }
@@ -1358,8 +1359,9 @@ internal fun BridgeActivity.showManageQuickActionsSheet(onUpdated: () -> Unit = 
                     val compat = connection?.let { activeTv ->
                         if (item.kind == SearchResultKind.TOOL) featureForSearchId(item.id)?.let(activeTv::compatFor) else null
                     }
-                    if (!compat?.badge.isNullOrBlank()) {
-                        addView(compatPill(compat!!.badge!!, compat.tone), LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
+                    val badgeText = compat?.badge?.takeIf { it.isNotBlank() }
+                    if (badgeText != null) {
+                        addView(compatPill(badgeText, compat.tone), LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
                             topMargin = px(4)
                         })
                     }

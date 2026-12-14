@@ -54,11 +54,11 @@ Powered by an independent clean-room Kotlin engine (`CleanupEngine.kt`) bundled 
 
 ---
 
-## 6. Apps Manager, Batch Uninstall with Undo & 11-App 1-Click Installer
+## 6. Apps Manager, Batch Uninstall with Undo & 12-App 1-Click Installer
 
 - **Smart Categorisation, Search & Pull-to-Refresh**: Segmented `Installed`, `Built-in`, and `Running` tabs (`ps` fallback for Toybox), horizontal **Category Filter Pills** (`All`, `Media & Video`, `Launchers`, `Tools & Files`, `Games`, `System & OEM`), extracted APK icons, **Quick App Launch Pad** pins, and **App Usage Dashboard** (`24h / 7d / 30d` Donut, Bar, and Scatter charts).
 - **Batch Uninstall with 6-Second Undo Toast**: Select mode (or long-press row selection) with **Select All / Deselect All** and **Uninstall Selected (`N`)** backed by a 6-second floating countdown toast to undo accidental removals before `pm uninstall --user 0` runs.
-- **1-Click Verified App Installer (11 Apps + Batch Install)** & **APK Extractor**: Live **Install / Installed / Update** badges, `Select All` batch install, ABI matching, and **SHA-256 + package ID verification** for **SmartTube**, **Jellyfin for Android TV**, **Aerial Views**, **Projectivy Launcher**, **Moonlight**, **Nova Video Player**, **VLC Player**, **Kodi**, **FLauncher**, **Tubular**, and **LocalSend**, plus local `.apk`/split-APK sideloading and batch-ZIP **TV APK Extractor**.
+- **1-Click Verified App Installer (12 Apps + Batch Install)** & **APK Extractor**: Live **Install / Installed / Update** badges, `Select All` batch install, ABI matching, and **SHA-256 + package ID verification** for **SmartTube**, **Jellyfin for Android TV**, **Aerial Views**, **Projectivy Launcher**, **Aura TV**, **Moonlight**, **Nova Video Player**, **VLC Player**, **Kodi**, **FLauncher**, **Tubular**, and **LocalSend**, plus local `.apk`/split-APK sideloading and batch-ZIP **TV APK Extractor**.
 
 ---
 

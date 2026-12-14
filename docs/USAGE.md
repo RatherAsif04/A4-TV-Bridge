@@ -67,7 +67,7 @@ Tap the raised center **Control** button in the bottom dock:
 Open **Apps** in the bottom dock:
 
 - **Apps Manager**: Switch between **Installed**, **Built-in**, and **Running** tabs, filter by smart categories (`Media & Video`, `Launchers`, `Tools & Files`, `Games`, `System & OEM`), tap **Select** (or long-press) to batch-uninstall with a 6-second **Undo** toast, or inspect **App Usage Dashboard**.
-- **1-Click Verified App Install**: Install or update **SmartTube**, **Jellyfin**, **Aerial Views**, **Projectivy Launcher**, **Moonlight**, **Nova Video Player**, **VLC Player**, **Kodi**, **FLauncher**, **Tubular**, and **LocalSend** individually or via **Select All → Install Selected** (with ABI matching, SHA-256 checksum, and package ID checks), or sideload local `.apk` / split-APK bundles.
+- **1-Click Verified App Install**: Install or update **SmartTube**, **Jellyfin**, **Aerial Views**, **Projectivy Launcher**, **Aura TV**, **Moonlight**, **Nova Video Player**, **VLC Player**, **Kodi**, **FLauncher**, **Tubular**, and **LocalSend** individually or via **Select All → Install Selected** (with ABI matching, SHA-256 checksum, and package ID checks), or sideload local `.apk` / split-APK bundles.
 - **File Manager, Direct URL Downloader, LAN Caster & USB Storage**: Browse `/sdcard`, push files into `A4TVBridge/` folders, download URLs/APKs directly on the TV, stream phone videos over HTTP `Range` LAN casting, discover local SMB/NAS/Jellyfin/Plex servers, push `.srt`/`.m3u` files, and move apps to Adoptable USB storage.
 
 ---

@@ -320,7 +320,7 @@ internal object TvAppIconLoader {
     private fun loadLocalPhoneLabel(context: Context, packageName: String): String? = runCatching {
         val pm = context.packageManager
         val info = pm.getApplicationInfo(packageName, 0)
-        val raw = pm.getApplicationLabel(info)?.toString()
+        val raw = pm.getApplicationLabel(info).toString()
         sanitizeResolvedAppLabel(raw, packageName)
     }.getOrNull()
 

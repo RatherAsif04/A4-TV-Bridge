@@ -11,79 +11,26 @@
 -keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod,*Annotation*
 
 # ------------------------------------------------------------------------------
-# 2. Android Manifest & Android TV / System Entrypoints
+# 2. Android Manifest & System Entrypoints
 # ------------------------------------------------------------------------------
-# Main Activity & Leanback Android TV Launcher entrypoint
--keep class dev.a4tvbridge.independent.BridgeActivity { *; }
-
-# Foreground Services (Screen Recording & Sleep Timer countdown)
--keep class dev.a4tvbridge.independent.ScreenRecordService { *; }
--keep class dev.a4tvbridge.independent.SleepTimerService { *; }
-
-# Quick Settings TileService & Home Screen AppWidgetProvider
--keep class dev.a4tvbridge.independent.TvQuickTileService { *; }
--keep class dev.a4tvbridge.independent.TvRemoteWidgetProvider { *; }
-
-# Scheduled TV Routines & Macro Alarm BroadcastReceiver
--keep class dev.a4tvbridge.independent.RoutineScheduleReceiver { *; }
-
-# Keep any additional Activity, Service, BroadcastReceiver, ContentProvider,
-# Application, or BackupAgent subclasses registered via reflection
--keep public class * extends android.app.Activity
--keep public class * extends android.app.Service
--keep public class * extends android.content.BroadcastReceiver
--keep public class * extends android.content.ContentProvider
--keep public class * extends android.service.quicksettings.TileService
--keep public class * extends android.appwidget.AppWidgetProvider
+# Keep manifest-registered Android component class names and constructors only,
+# allowing R8 to shrink, inline, and optimize internal methods and fields.
+-keep public class * extends android.app.Activity { public <init>(); }
+-keep public class * extends android.app.Service { public <init>(); }
+-keep public class * extends android.content.BroadcastReceiver { public <init>(); }
+-keep public class * extends android.content.ContentProvider { public <init>(); }
+-keep public class * extends android.service.quicksettings.TileService { public <init>(); }
+-keep public class * extends android.appwidget.AppWidgetProvider { public <init>(); }
 
 # ------------------------------------------------------------------------------
-# 3. Reflection-Based Android TV Views, Canvas Components, Animators & Enums
+# 3. Parcelable & Enum Reflection Safety
 # ------------------------------------------------------------------------------
-# Keep custom View and ViewGroup subclasses in A4 TV Bridge (Glyph, RemotePad,
-# TouchPreview, VirtualTrackpadView, BottomSheetLayout, ConnectionPulseDot,
-# ThermalSparklineView, UsageDonutChartView, UsageRankedBarChartView,
-# UsageScatterChartView, Gauge, MonitorTrend, etc.) and their setter/getter
-# properties invoked via ObjectAnimator or layout/reflection hooks
--keep class dev.a4tvbridge.independent.Glyph { *; }
--keep class dev.a4tvbridge.independent.BottomSheetLayout { *; }
--keep class dev.a4tvbridge.independent.ConnectionPulseDot { *; }
--keep class dev.a4tvbridge.independent.VirtualTrackpadView { *; }
--keep class dev.a4tvbridge.independent.ThermalSparklineView { *; }
--keep class dev.a4tvbridge.independent.UsageDonutChartView { *; }
--keep class dev.a4tvbridge.independent.UsageRankedBarChartView { *; }
--keep class dev.a4tvbridge.independent.UsageScatterChartView { *; }
-
--keepclassmembers class * extends android.view.View {
-    public <init>(android.content.Context);
-    public <init>(android.content.Context, android.util.AttributeSet);
-    public <init>(android.content.Context, android.util.AttributeSet, int);
-    public <init>(android.content.Context, android.util.AttributeSet, int, int);
-    void set*(***);
-    *** get*();
-}
-
-# Keep Kotlin & Java Enum reflection methods (Panel, Mark, ReleaseApp,
-# AppCategory, RoutineStepType, TvRotationPreset, etc.)
--keepclassmembers enum * {
-    public static **[] values();
-    public static ** valueOf(java.lang.String);
-    public static ** getEntries();
-}
-
-# Keep Parcelable CREATORs & Serializable fields
 -keepclassmembers class * implements android.os.Parcelable {
     public static final ** CREATOR;
 }
 
-# Keep TvConnection & core ADB data models used across coroutines and UI sheets
--keep class dev.a4tvbridge.independent.TvConnection { *; }
--keep class dev.a4tvbridge.independent.TvAddress { *; }
--keep class dev.a4tvbridge.independent.TvAddress$Companion { *; }
--keep class dev.a4tvbridge.independent.TvIdentity { *; }
--keep class dev.a4tvbridge.independent.ActiveTvConnectionHolder { *; }
-
 # ------------------------------------------------------------------------------
-# 4. KADB (com.flyfishxu.kadb), SPAKE2 Wireless Pairing & Okio KeyStore
+# 4. KADB (com.flyfishxu.kadb) & SPAKE2 Wireless Pairing
 # ------------------------------------------------------------------------------
 # KADB uses reflection and dynamic protocol/certificate loading for ADB streams,
 # sync services, shell channels, OkioFilePrivateKeyStore, and Android 11+
@@ -97,8 +44,7 @@
 -keep interface cafe.cryptography.** { *; }
 -dontwarn cafe.cryptography.**
 
-# Okio FileSystem & Path classes used by OkioFilePrivateKeyStore
--keep class okio.** { *; }
+# Okio is called directly without reflection; allow R8 to shrink unused Okio classes
 -dontwarn okio.**
 
 # ------------------------------------------------------------------------------

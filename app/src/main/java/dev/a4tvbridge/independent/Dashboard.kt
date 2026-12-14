@@ -612,8 +612,9 @@ internal fun BridgeActivity.dashboard() {
         }
         val baseDefault = defaultCardById[featureId]
         if (baseDefault != null) {
-            if (!compat?.badge.isNullOrBlank() && compatColor != null) {
-                baseDefault.copy(status = compat!!.badge!!, accentColor = compatColor)
+            val badgeText = compat?.badge?.takeIf { it.isNotBlank() }
+            if (badgeText != null && compatColor != null) {
+                baseDefault.copy(status = badgeText, accentColor = compatColor)
             } else {
                 baseDefault
             }

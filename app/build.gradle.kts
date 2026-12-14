@@ -30,6 +30,9 @@ android {
         }
     }
 
+    androidResources {
+        localeFilters += listOf("en")
+    }
     buildFeatures { buildConfig = true }
     dependenciesInfo {
         includeInApk = false
@@ -44,12 +47,18 @@ android {
         resources {
             excludes += setOf(
                 "org/bouncycastle/pqc/**",
+                "org/bouncycastle/util/test/**",
                 "org/bouncycastle/x509/CertPathReviewerMessages*.properties",
                 "org/bouncycastle/pkix/CertPathReviewerMessages*.properties",
                 "META-INF/androidx/**",
                 "META-INF/*.kotlin_module",
                 "META-INF/*.version",
                 "META-INF/com.android.tools/**",
+                "META-INF/proguard/**",
+                "META-INF/CHANGES",
+                "META-INF/README.md",
+                "META-INF/INDEX.LIST",
+                "kotlin-tooling-metadata.json",
                 "kotlin/**/*.kotlin_builtins",
                 "kotlin/**/*.kotlin_metadata",
                 "DebugProbesKt.bin"
