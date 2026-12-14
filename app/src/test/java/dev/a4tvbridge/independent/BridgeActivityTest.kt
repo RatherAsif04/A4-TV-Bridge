@@ -107,9 +107,9 @@ class BridgeActivityTest {
         }
     }
 
-    @Test fun supportsDarkLightSystemAppearanceAndVersion1473() {
-        assertEquals("1.4.7.1-dev1", BuildConfig.VERSION_NAME)
-        assertEquals(22, BuildConfig.VERSION_CODE)
+    @Test fun supportsDarkLightSystemAppearanceAndVersion1474() {
+        assertEquals("1.4.7.4", BuildConfig.VERSION_NAME)
+        assertEquals(23, BuildConfig.VERSION_CODE)
         assertEquals(Appearance.DARK, Appearance.read("AMOLED"))
         val controller = Robolectric.buildActivity(BridgeActivity::class.java).setup()
         controller.use {
@@ -908,8 +908,16 @@ class BridgeActivityTest {
                 val airBtn = inlineAirViews.first { it.contentDescription == "Open Air Mouse & Virtual Touchpad" }
                 assertTrue(airBtn.isSelected)
 
-                // In-app Release Highlights sheet opens cleanly for Stable 1.4.7.3
+                // In-app Release Highlights sheet opens cleanly for Stable 1.4.7.4 and never mentions 1.4.7.1
                 app.openReleaseHighlights()
+                val highlightsDialog = ShadowDialog.getLatestDialog()
+                assertNotNull(highlightsDialog)
+                val highlightTexts = flatten(highlightsDialog.window!!.decorView)
+                    .filterIsInstance<TextView>()
+                    .map { it.text.toString() }
+                    .toList()
+                assertTrue(highlightTexts.any { it.contains("1.4.7.4") })
+                assertTrue(highlightTexts.none { it.contains("1.4.7.1") })
             } finally {
                 app.replaceConnection(null)
                 fakeTv.close()

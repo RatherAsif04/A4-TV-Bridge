@@ -143,18 +143,22 @@ private fun BridgeActivity.openNotices() {
 
 internal fun BridgeActivity.openReleaseHighlights() {
     val highlights = listOf(
-        "Home Bluetooth Connect, Thumb Connect & Swipe Delete" to
-            "Connect via Wi-Fi / ADB or Bluetooth right from Home, use standalone Bluetooth Remote Only mode without Wi-Fi, tap the new bottom-center circular Connect button for 1-handed reconnect, and swipe left on saved TVs to delete them.",
-        "Hybrid Dual Connectivity & Faster Nearby BT Scanning" to
-            "Pair your phone as a native Bluetooth HID Remote, Keyboard & Mouse (~8–15ms latency) alongside Wi-Fi ADB, with reliable Classic-first nearby device scanning, in-app PIN/passkey pairing, and universal TV Bluetooth Settings shortcuts.",
-        "Inline Air Mouse & Hardware TV Cursor" to
-            "Air Mouse opens directly inline inside Remote Control beside D-Pad and Touchpad (no pop-up), driving a real OS mouse pointer on your TV via Bluetooth HID or Kernel UHID — in both Lite and Advanced modes.",
-        "4 Resizable Home Screen Widgets (Vector Icons)" to
-            "Added resizable A4 TV Full Remote (4×4), Quick Bar (4×2), Mini D-Pad (3×3), and Media & Tools (4×2) widgets with crisp native vector icons that dynamically adapt as you resize them and route over Bluetooth Fast first.",
-        "Upgraded Wake-on-LAN MAC Detection & Persistent TV Rename" to
-            "Multi-source TV MAC detection across Android 7–15 with a dedicated Wake MAC editor (long-press Wake or Power Menu), plus custom TV names that persist cleanly across disconnects, reconnects, and dynamic Wireless Debugging ports.",
-        "Lite Mode Default, Live Metrics Toggle & 548 CleanYourTV Lists" to
-            "Lite Mode is now the clean default with a Live TV Metrics On/Off toggle to cut polling latency, phone-mic TV Voice Assistant on both D-Pad mic buttons, and 548 updated CleanYourTV device profiles with ACR & telemetry privacy audit."
+        "Home Bluetooth Connect, Floating Connect Orb & Swipe Delete" to
+            "Connect via Wi-Fi / ADB or Bluetooth right from Home, use standalone Bluetooth Remote Only mode without Wi-Fi, tap the floating bottom-center circular Connect button for 1-handed reconnect, and swipe left on saved TVs to delete them.",
+        "Hybrid Dual Connectivity & Universal Bluetooth HID" to
+            "Pair your phone as a native Bluetooth HID Remote, Keyboard & Mouse (~8–15ms latency) alongside Wi-Fi ADB — stabilized for Android TV, Google TV, Windows 11, macOS, and phones with Classic-first nearby scanning, in-app PIN/passkey pairing, and universal TV Bluetooth Settings shortcuts.",
+        "Real-Time Live Sync Keyboard & Combined Send ↵" to
+            "Letters, Backspace, autocorrect edits, paste, and clear stay synchronized in real time between your phone and connected TV or PC — with an inline Live Sync / Draft Mode pill, embedded ✕ clear button, and unified Send ↵ action.",
+        "Inline Air Mouse & Fullscreen Screen Mirror Studio" to
+            "Air Mouse opens directly inline inside Remote Control beside D-Pad and Touchpad to drive a real hardware TV cursor (Bluetooth HID or Kernel UHID), while Fullscreen Screen Mirror adds Edge-to-Edge Overlay, Landscape Side-Bars, Portrait Fit, PiP, dark backdrop, and touch-lock.",
+        "Default Home Launcher Switching, Backups & Aura TV" to
+            "Upgraded Home & Themes launcher switching using Android 10–15 RoleManager with live verification and 1-tap competing stock launcher override/restore, pre-install Launcher Layout Backups, Live TV Home Preview, and Aura TV in the 12-app 1-Click Installer.",
+        "4 Resizable Home Screen Widgets (Vector & Auto-Sizing)" to
+            "Added resizable A4 TV Full Remote (4×4), Quick Bar (4×2), Mini D-Pad (3×3), and Media & Tools (4×2) widgets with crisp vector icons, uniform auto-sizing text across launcher grid sizes, and Bluetooth Fast + Wi-Fi ADB + WoL routing.",
+        "548 CleanYourTV Profiles, ACR Privacy Audit & WoL Upgrades" to
+            "Synced 548 CleanYourTV community profiles with a built-in ACR & Telemetry Privacy Audit and setupwraith recovery guard, upgraded Android 7–15 Wake-on-LAN MAC detection & editor, persistent custom TV renaming, Lite Mode default, Live Metrics On/Off toggle, and phone-mic TV Assistant.",
+        "Multi-Aspect-Ratio Dynamic Layout & Overflow Polish" to
+            "Hardened responsive scaling across compact phones, short landscape screens, large font scales, foldables, and tablets — including viewport-aware Fullscreen Mirror controls, adaptive Remote/Dashboard strips, clean header/dock truncation, and automatic bottom-sheet scrolling."
     )
     showSheet("What’s new in v${BuildConfig.VERSION_NAME}", closeIcon = false) { popup, frame ->
         val body = column()

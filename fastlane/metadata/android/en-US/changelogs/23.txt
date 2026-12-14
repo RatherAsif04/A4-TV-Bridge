@@ -1,0 +1,4 @@
+* Hybrid Bluetooth HID (~10ms Remote, Keyboard & Mouse) + Wi-Fi ADB, standalone BT Remote, floating Connect orb & swipe-left delete.
+* Real-time Live Sync Keyboard, inline hardware-cursor Air Mouse & Fullscreen Screen Mirror with PiP.
+* RoleManager Default Home Launcher switching, Launcher Backups, Aura TV & 4 resizable vector Home Widgets.
+* 548 CleanYourTV profiles, ACR & Telemetry Privacy Audit, upgraded WoL MAC & responsive multi-aspect-ratio layouts.
