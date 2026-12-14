@@ -16,3 +16,7 @@ release-apks/
 *.jks
 *.keystore
 signing*.properties
+.aistudio/
+.build-outputs/
+public/assets/aistudio/
+
