@@ -167,8 +167,7 @@ internal fun BridgeActivity.appProfileMigratorPage() {
                         setPadding(0, px(3), 0, px(8))
                     })
 
-                    val btns = row()
-                    btns.addView(button("Restore to This TV", emphasis = true) {
+                    val restoreBtn = button("Restore to This TV", emphasis = true) {
                         confirm(
                             "Restore ${displayName(pkg)} Profile?",
                             "Overwrites /sdcard/Android/data/$pkg on ${tvTitle() ?: "this TV"} with your saved snapshot."
@@ -177,9 +176,8 @@ internal fun BridgeActivity.appProfileMigratorPage() {
                                 report("Restored ${displayName(pkg)} profile to TV.", NoticeTone.SUCCESS)
                             }
                         }
-                    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.25f).apply { marginEnd = px(6) })
-
-                    btns.addView(button("Share") {
+                    }
+                    val shareBtn = button("Share") {
                         runCatching {
                             val uri = FileProvider.getUriForFile(
                                 this@appProfileMigratorPage,
@@ -195,12 +193,21 @@ internal fun BridgeActivity.appProfileMigratorPage() {
                         }.onFailure { err ->
                             report(err.message?.take(120) ?: "Could not share profile archive.", NoticeTone.ERROR)
                         }
-                    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.75f).apply { marginEnd = px(6) })
-
-                    btns.addView(button("Delete") {
+                    }
+                    val deleteBtn = button("Delete") {
                         archive.delete()
                         loadProfiles()
-                    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.75f))
+                    }
+                    val btns = column()
+                    adaptiveGrid(
+                        parent = btns,
+                        views = listOf(restoreBtn, shareBtn, deleteBtn),
+                        compactCols = 1,
+                        wideCols = 3,
+                        gapDp = 6,
+                        rowGapDp = 6,
+                        compactThresholdDp = 400
+                    )
                     card.addView(btns)
                     host.addView(card, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
                         bottomMargin = px(8)

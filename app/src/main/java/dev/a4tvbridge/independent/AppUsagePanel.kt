@@ -434,6 +434,8 @@ internal fun BridgeActivity.appUsagePage() {
                         val pct = formatUsageShare(slice.value, totalForMetric)
                         addView(text("${slice.label} · $pct", 11, if (isSel) ink else muted, bold = isSel).apply {
                             isSingleLine = true
+                            maxLines = 1
+                            ellipsize = android.text.TextUtils.TruncateAt.END
                         })
                         setOnClickListener {
                             val next = if (selectedPkg == slice.key) null else slice.key

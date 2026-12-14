@@ -16,18 +16,22 @@ internal data class ConnectionPulseState(
     val health: LinkHealth = LinkHealth.HEALTHY,
     val latencyMs: Long? = null
 ) {
-    fun pillLabel(compact: Boolean): String = when (health) {
-        LinkHealth.CONNECTING -> "Syncing…"
+    fun pillLabel(compact: Boolean, ultraCompact: Boolean = false): String = when (health) {
+        LinkHealth.CONNECTING -> if (ultraCompact) "Sync…" else "Syncing…"
         LinkHealth.HEALTHY -> when {
+            ultraCompact && latencyMs != null -> "${latencyMs}ms"
+            ultraCompact -> "Live"
             latencyMs == null -> "Connected"
             compact -> "Live · ${latencyMs}ms"
             else -> "Connected · ${latencyMs}ms"
         }
         LinkHealth.SLOW -> when {
+            ultraCompact && latencyMs != null -> "${latencyMs}ms"
+            ultraCompact -> "Slow"
             latencyMs == null -> "Slow link"
             else -> "Slow · ${latencyMs}ms"
         }
-        LinkHealth.STALE -> if (compact) "Offline" else "Reconnecting"
+        LinkHealth.STALE -> if (compact || ultraCompact) "Offline" else "Reconnecting"
     }
 }
 
@@ -118,18 +122,22 @@ internal data class ConnectionPulseChipHolder(
 internal fun BridgeActivity.createConnectionPulseChip(
     narrowHeader: Boolean,
     initial: ConnectionPulseState,
+    ultraCompact: Boolean = false,
     onClick: () -> Unit
 ): ConnectionPulseChipHolder {
     val dot = ConnectionPulseDot(this)
-    val label = text(initial.pillLabel(narrowHeader), if (narrowHeader) 11 else 12, successInk, bold = true).apply {
+    val label = text(initial.pillLabel(narrowHeader, ultraCompact), if (ultraCompact) 10 else if (narrowHeader) 11 else 12, successInk, bold = true).apply {
         isSingleLine = true
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        maxWidth = px(if (ultraCompact) 66 else if (narrowHeader) 102 else 156)
     }
     val chip = row().apply {
         minimumHeight = px(36)
-        val padH = px(if (narrowHeader) 7 else 10)
-        val dotSize = px(if (narrowHeader) 13 else 16)
-        setPadding(padH, px(5), padH + px(2), px(5))
-        addView(dot, LinearLayout.LayoutParams(dotSize, dotSize).apply { marginEnd = px(if (narrowHeader) 4 else 5) })
+        val padH = px(if (ultraCompact) 6 else if (narrowHeader) 7 else 10)
+        val dotSize = px(if (ultraCompact) 12 else if (narrowHeader) 13 else 16)
+        setPadding(padH, px(5), padH + px(1), px(5))
+        addView(dot, LinearLayout.LayoutParams(dotSize, dotSize).apply { marginEnd = px(if (narrowHeader || ultraCompact) 4 else 5) })
         addView(label)
         isClickable = true
         isFocusable = true
@@ -151,7 +159,7 @@ internal fun BridgeActivity.createConnectionPulseChip(
         )
         dot.pulseColor = strokeColor
         dot.pulseDurationMs = durationMs
-        label.text = state.pillLabel(narrowHeader)
+        label.text = state.pillLabel(narrowHeader, ultraCompact)
         label.setTextColor(textColor)
     }
 

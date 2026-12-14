@@ -317,7 +317,7 @@ internal fun BridgeActivity.networkDiagnosticsPage() {
                 )
             )
             for (pair in tilesData.chunked(2)) {
-                val r = row()
+                val r = equalHeightRow()
                 pair.forEachIndexed { idx, item ->
                     val box = outlinedCard(field, radius = 16, stroke = 1).apply {
                         setPadding(px(14), px(12), px(12), px(12))
@@ -326,6 +326,8 @@ internal fun BridgeActivity.networkDiagnosticsPage() {
                             typeface = monoTypeface
                             setPadding(0, px(6), 0, 0)
                             isSingleLine = true
+                            maxLines = 1
+                            ellipsize = android.text.TextUtils.TruncateAt.END
                         })
                         addView(text(item.sub, 11, dim).apply {
                             setPadding(0, px(4), 0, 0)

@@ -264,12 +264,21 @@ internal fun BridgeActivity.createRemoteMacroBar(
 
     val headerRow = row()
     headerRow.addView(
-        text("REMOTE MACRO ENGINE", 11, dim, bold = true).apply { letterSpacing = 0.08f },
-        LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f)
+        text("REMOTE MACRO ENGINE", 11, dim, bold = true).apply {
+            letterSpacing = 0.08f
+            isSingleLine = true
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        },
+        LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(6) }
     )
 
     val recDot = View(this).apply { background = rounded(rose, 8) }
-    val recLabel = text("Rec Macro", 11, rose, bold = true)
+    val recLabel = text("Rec Macro", 11, rose, bold = true).apply {
+        isSingleLine = true
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
     val recBtn = row().apply {
         gravity = Gravity.CENTER
         minimumHeight = px(44)

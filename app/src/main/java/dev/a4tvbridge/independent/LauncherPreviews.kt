@@ -180,7 +180,8 @@ internal fun BridgeActivity.showLauncherVisualPreviewSheet(
     onInstallOrUpdate: () -> Unit,
     onSetDefault: (() -> Unit)? = null
 ) {
-    showSheet(preview.app.title, icon = Mark.HOME) { popup, body ->
+    showSheet(preview.app.title, icon = Mark.HOME) { popup, frame ->
+        val body = column()
         body.addView(
             launcherPreviewBanner(preview, showTapHint = false),
             LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
@@ -192,6 +193,9 @@ internal fun BridgeActivity.showLauncherVisualPreviewSheet(
             addView(text(preview.styleBadge, 11, accentBright, bold = true).apply {
                 background = rounded(tint, 8)
                 setPadding(px(9), px(4), px(9), px(4))
+                isSingleLine = true
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
             })
             addView(text(preview.app.repository, 11, muted).apply {
                 typeface = monoTypeface
@@ -261,12 +265,14 @@ internal fun BridgeActivity.showLauncherVisualPreviewSheet(
             },
             LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP)
         )
+        attachSheetBody(frame, body)
     }
 }
 
 internal fun BridgeActivity.showLiveTvHomePreviewSheet() {
     var currentBitmap: Bitmap? = null
-    showSheet("Live TV Home Preview", icon = Mark.DISPLAY) { popup, body ->
+    showSheet("Live TV Home Preview", icon = Mark.DISPLAY) { popup, frame ->
+        val body = column()
         popup.setOnDismissListener {
             currentBitmap?.recycle()
             currentBitmap = null
@@ -361,6 +367,7 @@ internal fun BridgeActivity.showLiveTvHomePreviewSheet() {
             },
             LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP)
         )
+        attachSheetBody(frame, body)
 
         capture(pressHomeFirst = false)
     }

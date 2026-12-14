@@ -137,8 +137,9 @@ internal fun BridgeActivity.showMultiTvSwitcherSheet() {
                         statusRow.addView(text("$statusLabel · ${entry.tv.address.host}", 11, if (entry.status == TvProbeStatus.ONLINE) successInk else muted).apply {
                             typeface = monoTypeface
                             isSingleLine = true
+                            maxLines = 1
                             ellipsize = android.text.TextUtils.TruncateAt.END
-                        })
+                        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
                         addView(statusRow)
                     }
                     rowCard.addView(infoCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })

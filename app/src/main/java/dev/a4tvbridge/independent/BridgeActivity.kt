@@ -938,7 +938,11 @@ class BridgeActivity : Activity() {
                     setPadding(px(10), px(6), px(11), px(6))
                     addView(View(this@BridgeActivity).apply { background = rounded(pillStroke, 8) },
                         LinearLayout.LayoutParams(px(7), px(7)).apply { marginEnd = px(6) })
-                    addView(text(pillText, 12, pillInk, bold = true))
+                    addView(text(pillText, 12, pillInk, bold = true).apply {
+                        isSingleLine = true
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
                 }
                 header.addView(lanChip)
             }
@@ -956,10 +960,12 @@ class BridgeActivity : Activity() {
             }
             page in activePrimaryPanels() -> {
                 val screenW = resources.configuration.screenWidthDp
+                val fontScale = resources.configuration.fontScale
+                val tinyHeader = screenW < 355 || (screenW < 385 && fontScale > 1.15f)
                 val ultraCompactHeader = screenW < 385
                 val narrowHeader = screenW < 435
                 val compactPulse = screenW < 450
-                val markSize = px(if (ultraCompactHeader) 28 else if (narrowHeader) 30 else 36)
+                val markSize = px(if (tinyHeader) 26 else if (ultraCompactHeader) 28 else if (narrowHeader) 30 else 36)
                 header.addView(ImageView(this).apply {
                     setImageResource(appLogoRes())
                     contentDescription = getString(R.string.app_name)
@@ -967,6 +973,7 @@ class BridgeActivity : Activity() {
                 val brandCol = column().apply {
                     addView(text(getString(R.string.app_name), if (ultraCompactHeader) 14 else if (narrowHeader) 15 else 18, bold = true).apply {
                         isSingleLine = true
+                        maxLines = 1
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                     val subLabel = if (isLiteMode()) "v${BuildConfig.VERSION_NAME} · Lite" else "v${BuildConfig.VERSION_NAME}"
@@ -974,18 +981,21 @@ class BridgeActivity : Activity() {
                         typeface = monoTypeface
                         setPadding(0, px(1), 0, 0)
                         isSingleLine = true
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                 }
                 header.addView(brandCol, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = px(4) })
                 if (connection != null) {
                     val pulseHolder = createConnectionPulseChip(
                         narrowHeader = compactPulse,
-                        initial = connectionPulseState
+                        initial = connectionPulseState,
+                        ultraCompact = tinyHeader
                     ) { showMultiTvSwitcherSheet() }
                     pulseChipUpdater = pulseHolder.update
                     header.addView(pulseHolder.root, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = px(2) })
                 }
-                val actionW = px(if (narrowHeader) 36 else 44)
+                val actionW = px(if (tinyHeader) 34 else if (narrowHeader) 36 else 44)
                 fun addPrimaryHeaderAction(icon: Mark, label: String, action: () -> Unit) {
                     header.addView(Glyph(this, icon, accent, if (narrowHeader) 20 else 24).apply {
                         contentDescription = label
@@ -2393,6 +2403,9 @@ class BridgeActivity : Activity() {
         }
     private fun backButton(label: String) = textButton(label, getString(R.string.action_back)) { handleBackNavigation() }.apply {
         labelIcon(this, Mark.BACK)
+        isSingleLine = true
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
     }
 
     internal fun textButton(label: String, description: String = label, action: () -> Unit) =
@@ -2404,17 +2417,20 @@ class BridgeActivity : Activity() {
         }
 
     internal fun button(label: String, description: String = label, emphasis: Boolean = false, action: () -> Unit) = Button(this).apply {
+        val narrowScreen = resources.configuration.screenWidthDp < 360
         text = label
         contentDescription = description
         isAllCaps = false
-        textSize = if (resources.configuration.screenWidthDp < 360) 13.5f else 14.5f
+        textSize = if (narrowScreen) 13.5f else 14.5f
         gravity = Gravity.CENTER
         maxLines = 3
+        ellipsize = android.text.TextUtils.TruncateAt.END
         setLineSpacing(px(2).toFloat(), 1f)
         typeface = uiBoldTypeface
         stateListAnimator = null
         minHeight = px(48)
         minimumHeight = px(48)
+        minWidth = 0
         minimumWidth = 0
         setTextColor(if (emphasis) onAccent else ink)
         val surfaceBg = if (emphasis) {
@@ -2425,7 +2441,8 @@ class BridgeActivity : Activity() {
             card(if (dark) surfaceElevated else field, 15, outlined = true)
         }
         background = interactiveBackground(surfaceBg, focusFill = if (emphasis) accentStrong else tint, radius = 15)
-        setPadding(px(10), px(10), px(10), px(10))
+        val hPad = px(if (narrowScreen) 8 else 10)
+        setPadding(hPad, px(10), hPad, px(10))
         setOnClickListener { action() }
     }
     internal fun addButton(label: String, emphasis: Boolean = false, action: () -> Unit) {

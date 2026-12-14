@@ -79,31 +79,30 @@ internal fun BridgeActivity.dashboard() {
             val savedHeader = row().apply {
                 addView(text("SAVED TVS · 1-TAP RECONNECT", 11, dim, bold = true).apply {
                     letterSpacing = 0.08f
-                }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-                addView(text("Swipe left to delete", 11, dim))
+                    isSingleLine = true
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(6) })
+                addView(text("Swipe left to delete", 11, dim).apply {
+                    isSingleLine = true
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
             }
             content.addView(savedHeader,
                 LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
             var activeSwipeRow: SwipeDeleteRevealRow? = null
+            val compactSavedRow = resources.configuration.screenWidthDp < 365 || resources.configuration.fontScale > 1.15f
             savedTvs.forEachIndexed { idx, saved ->
-                val savedRow = row().apply {
-                    background = interactiveBackground(card(field, 18, outlined = true), radius = 18)
-                    minimumHeight = px(62)
-                    setPadding(px(14), px(11), px(12), px(11))
-                    isClickable = true
-                    isFocusable = true
-                    contentDescription = "Reconnect to ${saved.model}"
-                    setOnClickListener { connect(saved.address) }
-                }
                 val iconBox = FrameLayout(this).apply {
                     background = card(tint, 11, outlined = false).apply { setStroke(px(1), accent) }
                     addView(Glyph(this@dashboard, Mark.TV, accent, 18),
                         FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
                 }
-                savedRow.addView(iconBox, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(12) })
                 val copy = column().apply {
                     addView(text(saved.model, 15, bold = true).apply {
                         isSingleLine = true
+                        maxLines = 1
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                     val savedMeta = if (saved.mac != null) "${saved.address} · WoL" else "${saved.address} · Saved"
@@ -111,10 +110,10 @@ internal fun BridgeActivity.dashboard() {
                         typeface = monoTypeface
                         setPadding(0, px(2), 0, 0)
                         isSingleLine = true
+                        maxLines = 1
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                 }
-                savedRow.addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
                 val wakeBtn = text("Wake", 12, green, bold = true).apply {
                     background = interactiveBackground(
                         card(greenBg, 12, outlined = false).apply { setStroke(px(1), greenStroke) },
@@ -124,6 +123,9 @@ internal fun BridgeActivity.dashboard() {
                     minHeight = px(40)
                     minimumHeight = px(40)
                     gravity = Gravity.CENTER
+                    isSingleLine = true
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(px(11), px(6), px(11), px(6))
                     isClickable = true
                     isFocusable = true
@@ -135,16 +137,53 @@ internal fun BridgeActivity.dashboard() {
                         true
                     }
                 }
-                savedRow.addView(wakeBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
-                savedRow.addView(text("Connect", 12, onAccent, bold = true).apply {
+                val connectPill = text("Connect", 12, onAccent, bold = true).apply {
                     background = card(accentStrong, 12, outlined = false).apply {
                         if (dark) setStroke(px(1), accent)
                     }
                     minHeight = px(40)
                     minimumHeight = px(40)
                     gravity = Gravity.CENTER
+                    isSingleLine = true
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(px(12), px(6), px(12), px(6))
-                })
+                }
+                val savedRow = if (compactSavedRow) {
+                    column().apply {
+                        background = interactiveBackground(card(field, 18, outlined = true), radius = 18)
+                        setPadding(px(14), px(11), px(12), px(11))
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = "Reconnect to ${saved.model}"
+                        setOnClickListener { connect(saved.address) }
+                        val infoStrip = row().apply {
+                            gravity = Gravity.CENTER_VERTICAL
+                            addView(iconBox, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(12) })
+                            addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+                        }
+                        addView(infoStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
+                        val actionStrip = row().apply {
+                            addView(wakeBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(6) })
+                            addView(connectPill, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+                        }
+                        addView(actionStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+                    }
+                } else {
+                    row().apply {
+                        background = interactiveBackground(card(field, 18, outlined = true), radius = 18)
+                        minimumHeight = px(62)
+                        setPadding(px(14), px(11), px(12), px(11))
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = "Reconnect to ${saved.model}"
+                        setOnClickListener { connect(saved.address) }
+                        addView(iconBox, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(12) })
+                        addView(copy, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+                        addView(wakeBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
+                        addView(connectPill, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+                    }
+                }
                 val swipeWrapper = swipeToDeleteCard(
                     foreground = savedRow,
                     cornerRadiusDp = 18,
@@ -257,18 +296,22 @@ internal fun BridgeActivity.dashboard() {
     topRow.addView(renameBtn, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
     tvCard.addView(topRow)
 
-    val linkRow = row().apply {
-        gravity = Gravity.CENTER_VERTICAL
+    val stackLinkRow = resources.configuration.screenWidthDp < 350 || resources.configuration.fontScale > 1.15f
+    val linkRow = (if (stackLinkRow) column() else row()).apply {
+        if (!stackLinkRow) gravity = Gravity.CENTER_VERTICAL
         setPadding(0, px(8), 0, px(2))
     }
-    linkRow.addView(text("${tv.address} · ADB", 12, accent).apply {
+    val addrView = text("${tv.address} · ADB", 12, accent).apply {
         typeface = monoTypeface
         isSingleLine = true
+        maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
-    }, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+    }
     val btHeroBadge = text("", 11, accent, bold = true).apply {
         gravity = Gravity.CENTER
         isSingleLine = true
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
         minHeight = px(28)
         setPadding(px(10), px(4), px(10), px(4))
         isClickable = true
@@ -302,9 +345,13 @@ internal fun BridgeActivity.dashboard() {
             BluetoothHidController.removeListener(btDashListener)
         }
     })
-    linkRow.addView(btHeroBadge, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply {
-        marginStart = px(10)
-    })
+    if (stackLinkRow) {
+        linkRow.addView(addrView, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(6) })
+        linkRow.addView(btHeroBadge, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+    } else {
+        linkRow.addView(addrView, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(8) })
+        linkRow.addView(btHeroBadge, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+    }
     tvCard.addView(linkRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
     val storageContainer = column().apply {
@@ -348,10 +395,17 @@ internal fun BridgeActivity.dashboard() {
     }
     metricsHeaderRow.addView(text("LIVE TV METRICS", 11, dim, bold = true).apply {
         letterSpacing = 0.08f
-    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        isSingleLine = true
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(6) })
 
     val metricsToggleDot = View(this)
-    val metricsToggleLabel = text("", 11, green, bold = true)
+    val metricsToggleLabel = text("", 11, green, bold = true).apply {
+        isSingleLine = true
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
     val metricsTogglePill = row().apply {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = px(32)
@@ -367,6 +421,9 @@ internal fun BridgeActivity.dashboard() {
     metricsHeaderRow.addView(text("Device Info ›", 12, accent, bold = true).apply {
         background = RippleDrawable(ColorStateList.valueOf(ripple), null, card(radius = 8))
         setPadding(px(6), px(4), px(6), px(4))
+        isSingleLine = true
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
         isClickable = true
         isFocusable = true
         contentDescription = "Device Info"
@@ -376,7 +433,7 @@ internal fun BridgeActivity.dashboard() {
         bottomMargin = px(6)
     })
 
-    val monitors = row()
+    val monitors = equalHeightRow()
     fun metricCard(label: String, dotColor: Int, initialSub: String, isLast: Boolean = false): Pair<TextView, TextView> {
         val screenW = resources.configuration.screenWidthDp
         val compactMetrics = screenW < 360
@@ -391,24 +448,30 @@ internal fun BridgeActivity.dashboard() {
         }
         val titleRow = row()
         val dot = View(this).apply { background = rounded(dotColor, 8) }
-        titleRow.addView(dot, LinearLayout.LayoutParams(px(7), px(7)).apply { marginEnd = px(6) })
-        titleRow.addView(text(label, if (compactMetrics) 11 else 12, muted, true))
+        titleRow.addView(dot, LinearLayout.LayoutParams(px(7), px(7)).apply { marginEnd = px(if (compactMetrics) 4 else 6) })
+        titleRow.addView(text(label, if (compactMetrics) 10 else 12, muted, true).apply {
+            isSingleLine = true
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
         box.addView(titleRow)
 
-        val value = text("—", if (compactMetrics) 17 else 20, bold = true).apply {
+        val value = text("—", if (compactMetrics) 16 else 20, bold = true).apply {
             setPadding(0, px(7), 0, 0)
             isSingleLine = true
+            maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val sub = text(initialSub, 11, dim).apply {
             setPadding(0, px(4), 0, 0)
             isSingleLine = true
+            maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         box.addView(value)
         box.addView(sub)
         monitors.addView(box, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
-            if (!isLast) marginEnd = px(8)
+            if (!isLast) marginEnd = px(if (compactMetrics) 6 else 8)
         })
         return value to sub
     }

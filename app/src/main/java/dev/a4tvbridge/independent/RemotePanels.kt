@@ -257,11 +257,29 @@ internal fun BridgeActivity.remote() {
             BluetoothHidController.removeListener(btHeaderListener)
         }
     })
-    val headerBox = row().apply {
-        gravity = Gravity.CENTER_VERTICAL
-        addView(titleCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(6) })
-        addView(btFastChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
-        addView(hwVolChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+    val narrowRemoteHeader = resources.configuration.screenWidthDp < 375 || resources.configuration.fontScale > 1.15f
+    btFastChip.isSingleLine = true
+    btFastChip.maxLines = 1
+    btFastChip.ellipsize = android.text.TextUtils.TruncateAt.END
+    val headerBox = if (narrowRemoteHeader) {
+        column().apply {
+            addView(titleCol, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+            val chipStrip = row().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(btFastChip, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(6) })
+                addView(hwVolChip, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+            }
+            addView(chipStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
+                bottomMargin = px(currentMetrics.sectionGapDp)
+            })
+        }
+    } else {
+        row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(titleCol, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(6) })
+            addView(btFastChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
+            addView(hwVolChip, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP))
+        }
     }
     content.addView(headerBox, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
 
@@ -539,7 +557,9 @@ internal fun BridgeActivity.remote() {
     content.addView(navRow, navRowLp)
 
     // Volume & Media Split Cards
-    val controlPair = row()
+    val screenWRemote = resources.configuration.screenWidthDp
+    val stackSplitCards = screenWRemote < 350 || resources.configuration.fontScale > 1.2f
+    val controlPair = if (stackSplitCards) column() else row()
     val splitCards = mutableListOf<LinearLayout>()
     val splitTitleViews = mutableListOf<android.widget.TextView>()
     val splitButtons = mutableListOf<android.widget.Button>()
@@ -555,6 +575,7 @@ internal fun BridgeActivity.remote() {
             splitTitleViews += titleTv
             addView(titleTv, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
             val btnRow = row()
+            val innerGap = px(if (screenWRemote < 380 && !stackSplitCards) 4 else 6)
             keys.forEachIndexed { i, (lbl, desc, meta) ->
                 val (code, hi) = meta
                 val keyBg = if (hi) {
@@ -567,8 +588,9 @@ internal fun BridgeActivity.remote() {
                 val b = button(lbl, desc) { sendRemoteKey(code) }.apply {
                     background = interactiveBackground(keyBg, focusFill = if (hi) accentPill else tint, radius = 12)
                     setTextColor(if (hi) Color.WHITE else ink)
-                    textSize = if (lbl.length == 1) 18f else if (resources.configuration.screenWidthDp < 360) 11f else 12f
+                    textSize = if (lbl.length == 1) 18f else if (screenWRemote < 375 && !stackSplitCards) 10.5f else 12f
                     isSingleLine = true
+                    maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(px(2), px(2), px(2), px(2))
                     minHeight = px(currentMetrics.splitBtnHeightDp)
@@ -576,7 +598,7 @@ internal fun BridgeActivity.remote() {
                 }
                 splitButtons += b
                 btnRow.addView(b, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
-                    if (i > 0) marginStart = px(6)
+                    if (i > 0) marginStart = innerGap
                 })
             }
             addView(btnRow, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
@@ -592,8 +614,15 @@ internal fun BridgeActivity.remote() {
         Triple("▶ II", "Play or pause", 85 to true),
         Triple("►►", "Next", 87 to false)
     ))
-    controlPair.addView(volCard, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-    controlPair.addView(mediaCard, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(10) })
+    if (stackSplitCards) {
+        controlPair.addView(volCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
+        controlPair.addView(mediaCard, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+    } else {
+        controlPair.addView(volCard, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        controlPair.addView(mediaCard, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
+            marginStart = px(if (screenWRemote < 380) 6 else 10)
+        })
+    }
     val controlPairLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         bottomMargin = px(currentMetrics.sectionGapDp)
     }
@@ -1022,11 +1051,11 @@ internal fun BridgeActivity.remote() {
     adaptiveGrid(
         parent = remoteToolsRow,
         views = listOf(voicePill, pasteClipPill, snippetsPill, fourthToolPill),
-        compactCols = 4,
+        compactCols = 2,
         wideCols = 4,
         gapDp = 6,
         rowGapDp = 6,
-        compactThresholdDp = 320
+        compactThresholdDp = 390
     )
     val remoteToolsLp = LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         topMargin = px(8)
@@ -1151,8 +1180,8 @@ internal fun BridgeActivity.remote() {
     }
     hostBody.post { fitToViewport() }
 
-    // Single clean row of Extra Remote Modes: Family | Gamepad | Ch 0–9 | More Modes ▾
-    val extraModesStrip = row()
+    // Responsive Extra Remote Modes: 4-across on standard screens, 2x2 grid on narrow or large-font displays
+    val extraModesStrip = column()
     fun extraModeBtn(
         label: String,
         desc: String,
@@ -1160,6 +1189,10 @@ internal fun BridgeActivity.remote() {
         onClick: () -> Unit
     ) = text(label, 12, accentColor, bold = true).apply {
         gravity = Gravity.CENTER
+        isSingleLine = true
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        setPadding(px(6), px(4), px(6), px(4))
         minHeight = px(44)
         minimumHeight = px(44)
         background = interactiveBackground(card(field, 12, outlined = true), radius = 12)
@@ -1208,11 +1241,15 @@ internal fun BridgeActivity.remote() {
         )
         choose("Remote Modes & Device Controls", modeChoices)
     }
-    listOf(familyBtn, gamepadBtn, channelsBtn, moreModesBtn).forEachIndexed { idx, btn ->
-        extraModesStrip.addView(btn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
-            if (idx > 0) marginStart = px(7)
-        })
-    }
+    adaptiveGrid(
+        parent = extraModesStrip,
+        views = listOf(familyBtn, gamepadBtn, channelsBtn, moreModesBtn),
+        compactCols = 2,
+        wideCols = 4,
+        gapDp = 7,
+        rowGapDp = 7,
+        compactThresholdDp = 380
+    )
     content.addView(extraModesStrip, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply {
         topMargin = px(6)
         bottomMargin = px(12)
@@ -1954,10 +1991,13 @@ internal fun BridgeActivity.mirror() {
             viewport.setZoomFactor(factor)
             syncZoomPills(factor)
         }.apply {
-            textSize = 12f
+            textSize = if (resources.configuration.screenWidthDp < 360) 11f else 12f
+            isSingleLine = true
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             minHeight = px(38)
             minimumHeight = px(38)
-            setPadding(px(8), px(4), px(8), px(4))
+            setPadding(px(6), px(4), px(6), px(4))
         }
         zoomPills += zBtn
         magTop.addView(zBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 0.72f).apply {
@@ -1984,10 +2024,13 @@ internal fun BridgeActivity.mirror() {
             NoticeTone.INFO
         )
     }.apply {
-        textSize = 12f
+        textSize = if (resources.configuration.screenWidthDp < 360) 11f else 12f
+        isSingleLine = true
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
         minHeight = px(38)
         minimumHeight = px(38)
-        setPadding(px(8), px(4), px(8), px(4))
+        setPadding(px(6), px(4), px(6), px(4))
     }
     magTop.addView(inspectBtn, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1.45f).apply {
         marginStart = px(6)
@@ -2008,19 +2051,24 @@ internal fun BridgeActivity.mirror() {
     })
 
     // Styled Capture Action Pills (matching Remote screen)
-    val captureRow = row()
+    val stackMirrorCapture = resources.configuration.screenWidthDp < 350 || resources.configuration.fontScale > 1.2f
+    val captureRow = if (stackMirrorCapture) column() else row()
     fun capturePill(
         label: String,
         dotColor: Int,
         onHold: (() -> Unit)? = null,
         action: () -> Unit
     ): Pair<LinearLayout, android.widget.TextView> {
-        val labelTv = text(label, 13, ink, bold = true)
+        val labelTv = text(label, 13, ink, bold = true).apply {
+            isSingleLine = true
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
         val pill = row().apply {
             gravity = Gravity.CENTER
             minimumHeight = px(48)
             background = interactiveBackground(card(field, 14, outlined = true), radius = 14)
-            setPadding(px(14), px(10), px(14), px(10))
+            setPadding(px(12), px(10), px(12), px(10))
             addView(View(this@mirror).apply { background = rounded(dotColor, 8) },
                 LinearLayout.LayoutParams(px(8), px(8)).apply { marginEnd = px(8) })
             addView(labelTv)
@@ -2045,8 +2093,13 @@ internal fun BridgeActivity.mirror() {
         onHold = ::openScreenRecordSettings,
         action = ::handleScreenRecordTap
     )
-    captureRow.addView(shotPill, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
-    captureRow.addView(recPill, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(10) })
+    if (stackMirrorCapture) {
+        captureRow.addView(shotPill, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(8) })
+        captureRow.addView(recPill, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
+    } else {
+        captureRow.addView(shotPill, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f))
+        captureRow.addView(recPill, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginStart = px(10) })
+    }
     val updateMirrorRecordPill: (ScreenRecordSnapshot) -> Unit = { snap ->
         when (snap.phase) {
             ScreenRecordPhase.RECORDING -> {

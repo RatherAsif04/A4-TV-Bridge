@@ -367,19 +367,30 @@ private fun BridgeActivity.buildReport(
     val connectedSummaryPill = text("Reading…", 11, muted, bold = true).apply {
         background = card(surfaceElevated, 10, outlined = true)
         setPadding(px(10), px(4), px(10), px(4))
+        isSingleLine = true
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
     }
     val connectedBody = column()
     if (section == MonitorPage.OVERVIEW) {
         val header = row().apply { setPadding(0, 0, 0, px(6)) }
         header.addView(
-            text("CONNECTED DEVICES", 11, dim, bold = true).apply { letterSpacing = 0.08f },
-            LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f)
+            text("CONNECTED DEVICES", 11, dim, bold = true).apply {
+                letterSpacing = 0.08f
+                isSingleLine = true
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            },
+            LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { marginEnd = px(6) }
         )
         header.addView(connectedSummaryPill, LinearLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP).apply { marginEnd = px(6) })
         header.addView(text("Manage", 11, accentBright, bold = true).apply {
             gravity = Gravity.CENTER
             minHeight = px(36)
             minimumHeight = px(36)
+            isSingleLine = true
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             background = interactiveBackground(card(tint, 10, outlined = false), radius = 10)
             setPadding(px(10), px(4), px(10), px(4))
             isClickable = true
@@ -694,13 +705,21 @@ private fun BridgeActivity.buildReport(
             rightMargin = px(12)
         })
         audioRow.addView(
-            text("Sound output", 14, ink, bold = true),
+            text("Sound output", 14, ink, bold = true).apply {
+                isSingleLine = true
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            },
             LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply { rightMargin = px(8) }
         )
         val audioPill = text(audioLabel, 12, accent, bold = true).apply {
             typeface = monoTypeface
             background = card(tint, 10, outlined = false)
             setPadding(px(10), px(5), px(10), px(5))
+            isSingleLine = true
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            maxWidth = px((resources.configuration.screenWidthDp * 0.45f).toInt().coerceIn(110, 220))
         }
         audioRow.addView(audioPill)
         connectedBody.addView(audioRow)

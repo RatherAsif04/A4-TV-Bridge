@@ -448,7 +448,8 @@ internal fun BridgeActivity.showPreInstallLauncherBackupSheet(
     val existing = LauncherBackupStore.listForTv(this, tvSerial)
     val latest = existing.firstOrNull()
 
-    showSheet("$actionVerb ${release.title}", icon = Mark.SHIELD) { popup, body ->
+    showSheet("$actionVerb ${release.title}", icon = Mark.SHIELD) { popup, frame ->
+        val body = column()
         body.addView(
             text(
                 "Back up your current TV Home launcher, app layout, accessibility hooks & settings before applying ${release.title} so you can revert in 1 tap anytime.",
@@ -529,6 +530,7 @@ internal fun BridgeActivity.showPreInstallLauncherBackupSheet(
             },
             LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP)
         )
+        attachSheetBody(frame, body)
     }
 }
 
@@ -536,7 +538,8 @@ internal fun BridgeActivity.showLauncherBackupManagerSheet(onChanged: () -> Unit
     val tvSerial = connection?.serial.orEmpty()
     val loadedBitmaps = mutableListOf<Bitmap>()
 
-    showSheet("Launcher Layout Backups", icon = Mark.SHIELD) { popup, body ->
+    showSheet("Launcher Layout Backups", icon = Mark.SHIELD) { popup, frame ->
+        val body = column()
         popup.setOnDismissListener {
             loadedBitmaps.forEach { if (!it.isRecycled) it.recycle() }
             loadedBitmaps.clear()
@@ -686,5 +689,6 @@ internal fun BridgeActivity.showLauncherBackupManagerSheet(onChanged: () -> Unit
 
         body.addView(listHost, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
         renderBackups()
+        attachSheetBody(frame, body)
     }
 }

@@ -701,6 +701,8 @@ internal fun BridgeActivity.compatPill(label: String, tone: CompatTone): TextVie
         background = card(bgColor, 8, outlined = false).apply { setStroke(px(1), strokeColor) }
         setPadding(px(7), px(3), px(7), px(3))
         isSingleLine = true
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
     }
 }
 

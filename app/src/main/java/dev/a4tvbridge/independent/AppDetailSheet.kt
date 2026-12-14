@@ -416,7 +416,13 @@ internal fun BridgeActivity.packageOptions(item: InstalledPackage) {
         }
         androidx.core.view.WindowCompat.getInsetsController(this, decorView).isAppearanceLightNavigationBars = !dark
         setGravity(Gravity.BOTTOM)
-        val sheetWidth = if (resources.configuration.screenWidthDp >= 640) px(600) else BridgeActivity.MATCH
+        val dm = resources.displayMetrics
+        val screenWDp = resources.configuration.screenWidthDp
+        val sheetWidth = when {
+            screenWDp >= 900 -> px(640)
+            screenWDp >= 600 -> minOf(px(580), (dm.widthPixels * 0.90f).toInt())
+            else -> BridgeActivity.MATCH
+        }
         setLayout(sheetWidth, BridgeActivity.WRAP)
     }
 }

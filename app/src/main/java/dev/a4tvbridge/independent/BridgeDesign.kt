@@ -208,7 +208,7 @@ internal fun BridgeActivity.adaptiveGrid(
     } else {
         baseCols
     }.coerceAtLeast(1)
-    val hGap = px(gapDp)
+    val hGap = px(if (screenWDp < 360 && cols >= 3 && gapDp >= 6) (gapDp - 2).coerceAtLeast(4) else gapDp)
     val chunks = views.chunked(cols)
     chunks.forEachIndexed { rowIdx, chunk ->
         val line = equalHeightRow()
@@ -255,20 +255,26 @@ internal fun BridgeActivity.dock(current: Panel, control: () -> Unit): View {
         in careGroup -> Panel.CARE
         else -> current
     }
+    val screenWDp = resources.configuration.screenWidthDp
+    val fontScale = resources.configuration.fontScale
+    val narrowDock = screenWDp < 360
+    val labelSp = if (narrowDock || fontScale > 1.2f) 10 else 11
+    val fabSize = px(if (narrowDock) 46 else 50)
+    val iconWrapW = px(if (narrowDock) 38 else 44)
     return FrameLayout(this).apply {
         clipChildren = false
         val dockFill = if (dark) 0xFF0C1118.toInt() else Color.WHITE
         val surfaceView = View(this@dock).apply {
             background = card(dockFill, 24, outlined = true)
         }
-        val surfaceH = px(if (resources.configuration.fontScale > 1.15f) 74 else 66)
+        val surfaceH = px(if (fontScale > 1.25f) 80 else if (fontScale > 1.12f) 74 else 66)
         addView(surfaceView, FrameLayout.LayoutParams(BridgeActivity.MATCH, surfaceH, Gravity.BOTTOM))
         val strip = row().apply { gravity = Gravity.BOTTOM; clipChildren = false }
         addView(strip, FrameLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP, Gravity.BOTTOM))
         for ((label, description, icon, destination) in options) {
             val highlight = destination == selected
             val color = if (highlight) accent else muted
-            val tabMinH = px(if (destination == null) 78 else 58)
+            val tabMinH = px(if (destination == null) 76 else 58)
             val tab = column().apply {
                 gravity = Gravity.CENTER
                 minimumHeight = tabMinH
@@ -283,13 +289,15 @@ internal fun BridgeActivity.dock(current: Panel, control: () -> Unit): View {
                             setStroke(px(2), accentBright)
                         }
                         elevation = px(4).toFloat()
-                        addView(Glyph(this@dock, icon, Color.WHITE, 26), FrameLayout.LayoutParams(px(28), px(28), Gravity.CENTER))
+                        addView(Glyph(this@dock, icon, Color.WHITE, if (narrowDock) 24 else 26), FrameLayout.LayoutParams(px(26), px(26), Gravity.CENTER))
                     }
-                    addView(fab, LinearLayout.LayoutParams(px(50), px(50)).apply { bottomMargin = px(3) })
-                    addView(text(label, 11, if (current == Panel.REMOTE || current == Panel.MIRROR) accent else muted, bold = current == Panel.REMOTE || current == Panel.MIRROR).apply {
+                    addView(fab, LinearLayout.LayoutParams(fabSize, fabSize).apply { bottomMargin = px(3) })
+                    addView(text(label, labelSp, if (current == Panel.REMOTE || current == Panel.MIRROR) accent else muted, bold = current == Panel.REMOTE || current == Panel.MIRROR).apply {
                         gravity = Gravity.CENTER
                         isSingleLine = true
-                    })
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
                 } else {
                     val iconWrap = FrameLayout(this@dock).apply {
                         if (highlight) {
@@ -297,15 +305,19 @@ internal fun BridgeActivity.dock(current: Panel, control: () -> Unit): View {
                         }
                         addView(Glyph(this@dock, icon, color, 19), FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
                     }
-                    addView(iconWrap, LinearLayout.LayoutParams(px(44), px(28)).apply { bottomMargin = px(4) })
-                    addView(text(label, 11, color, bold = highlight).apply {
+                    addView(iconWrap, LinearLayout.LayoutParams(iconWrapW, px(28)).apply { bottomMargin = px(4) })
+                    addView(text(label, labelSp, color, bold = highlight).apply {
                         gravity = Gravity.CENTER
                         isSingleLine = true
-                    })
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    }, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
                 }
             }
             strip.addView(tab, LinearLayout.LayoutParams(0, BridgeActivity.WRAP, 1f).apply {
-                marginStart = px(2); marginEnd = px(2); bottomMargin = px(if (destination == null) 6 else 4)
+                marginStart = px(if (narrowDock) 1 else 2)
+                marginEnd = px(if (narrowDock) 1 else 2)
+                bottomMargin = px(if (destination == null) 6 else 4)
             })
         }
     }
@@ -388,6 +400,7 @@ internal fun BridgeActivity.showSheet(
     val popup = Dialog(this, sheetTheme)
     popup.requestWindowFeature(Window.FEATURE_NO_TITLE)
     val compactViewport = resources.configuration.screenHeightDp < 700
+    val hPad = px(if (resources.configuration.screenWidthDp < 360) 14 else 20)
     val topPad = px(if (compactViewport) 12 else 16)
     val bottomPad = px(if (compactViewport) 16 else 22)
     val sheet = BottomSheetLayout(this).apply {
@@ -397,7 +410,7 @@ internal fun BridgeActivity.showSheet(
             cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             if (dark) setStroke(px(1), edge)
         }
-        setPadding(px(20), topPad, px(20), bottomPad)
+        setPadding(hPad, topPad, hPad, bottomPad)
         maxHeightProvider = {
             val dm = resources.displayMetrics
             val visibleRect = android.graphics.Rect()
@@ -427,7 +440,7 @@ internal fun BridgeActivity.showSheet(
             val nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
             val nextBottom = bottomPad + nav.bottom
             if (view.paddingBottom != nextBottom) {
-                view.setPadding(px(20), topPad, px(20), nextBottom)
+                view.setPadding(hPad, topPad, hPad, nextBottom)
                 view.requestLayout()
             }
             insets
@@ -463,7 +476,21 @@ internal fun BridgeActivity.showSheet(
             bottomMargin = px(if (compactViewport) 8 else 10)
         })
     }
+    val headerChildCount = sheet.childCount
     populate(popup, sheet)
+    // Safety net: if a sheet added body views directly without attachSheetBody(), auto-wrap them
+    // into a ScrollView so tall sheets never clip vertically on landscape, 16:9, or large-font screens.
+    if (sheet.scrollChild == null && sheet.childCount > headerChildCount) {
+        val strayChildren = (headerChildCount until sheet.childCount).map { sheet.getChildAt(it) }
+        sheet.removeViews(headerChildCount, strayChildren.size)
+        val autoBody = column()
+        strayChildren.forEach { child ->
+            val lp = child.layoutParams as? LinearLayout.LayoutParams
+                ?: LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP)
+            autoBody.addView(child, lp)
+        }
+        attachSheetBody(sheet, autoBody)
+    }
     popup.setContentView(sheet)
     popup.show()
     popup.window?.run {

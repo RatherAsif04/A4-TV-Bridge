@@ -23,6 +23,78 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+internal data class MirrorFullscreenSizing(
+    val btnSideDp: Int,
+    val toolbarSideDp: Int,
+    val iconDp: Int,
+    val okTextSp: Float,
+    val buttonGapDp: Int,
+    val toolbarGapDp: Int,
+    val edgeMarginDp: Int,
+    val portraitSectionGapDp: Int
+)
+
+internal fun computeMirrorFullscreenSizing(
+    availWidthDp: Int,
+    availHeightDp: Int,
+    scale: Float,
+    isLandscape: Boolean,
+    overlayMode: Boolean
+): MirrorFullscreenSizing {
+    val safeW = availWidthDp.coerceAtLeast(240)
+    val safeH = availHeightDp.coerceAtLeast(240)
+    val rawBtnDp = (50f * scale).roundToInt().coerceIn(36, 66)
+    val rawToolbarDp = (46f * scale).roundToInt().coerceIn(34, 60)
+    val buttonGapDp = if (safeW < 380 || safeH < 380) 5 else 8
+    val toolbarGapDp = if (safeW < 380) 6 else 10
+    val edgeMarginDp = if (safeW < 380 || safeH < 380) 10 else 16
+    val portraitSectionGapDp = if (safeH < 640) 8 else 14
+
+    val prelimToolbarMaxW = (safeW - 2 * edgeMarginDp - 4 * toolbarGapDp) / 5
+    var toolbarSideDp = rawToolbarDp.coerceAtMost(prelimToolbarMaxW.coerceAtLeast(30)).coerceAtLeast(30)
+
+    val btnSideDp = when {
+        overlayMode -> {
+            // Two 3x3 cross clusters horizontally + clear top/bottom floating toolbars vertically
+            val maxBtnW = (safeW - 2 * edgeMarginDp - 16 - 4 * buttonGapDp) / 6
+            val maxBtnH = (safeH - 2 * toolbarSideDp - 40 - 2 * buttonGapDp) / 3
+            rawBtnDp.coerceAtMost(minOf(maxBtnW, maxBtnH).coerceAtLeast(30)).coerceAtLeast(30)
+        }
+        isLandscape -> {
+            // Two 5-button vertical side rails leaving >= 52% horizontal room for the TV stage
+            val maxBtnH = (safeH - 16 - 4 * buttonGapDp) / 5
+            val maxBtnW = ((safeW * 0.44f).toInt() / 2) - 20
+            rawBtnDp.coerceAtMost(minOf(maxBtnW, maxBtnH).coerceAtLeast(30)).coerceAtLeast(30)
+        }
+        else -> {
+            // Portrait fit: 5 buttons horizontally + preserve >= 38% vertical room for the TV stage
+            val maxBtnW = (safeW - 28 - 4 * buttonGapDp) / 5
+            val maxBtnH = ((safeH * 0.62f).toInt() - 2 * toolbarSideDp - 4 * portraitSectionGapDp - 24) / 2
+            rawBtnDp.coerceAtMost(minOf(maxBtnW, maxBtnH).coerceAtLeast(32)).coerceAtLeast(32)
+        }
+    }
+
+    if (!overlayMode && isLandscape) {
+        val centerStageW = (safeW - 2 * (btnSideDp + 20)).coerceAtLeast(180)
+        val centerToolbarMaxW = (centerStageW - 20 - 4 * toolbarGapDp) / 5
+        toolbarSideDp = toolbarSideDp.coerceAtMost(centerToolbarMaxW.coerceAtLeast(30)).coerceAtLeast(30)
+    }
+
+    val effectiveScale = btnSideDp / 50f
+    val iconDp = (20f * effectiveScale).roundToInt().coerceIn(13, 26)
+    val okTextSp = (14f * effectiveScale).coerceIn(10f, 18f)
+    return MirrorFullscreenSizing(
+        btnSideDp = btnSideDp,
+        toolbarSideDp = toolbarSideDp,
+        iconDp = iconDp,
+        okTextSp = okTextSp,
+        buttonGapDp = buttonGapDp,
+        toolbarGapDp = toolbarGapDp,
+        edgeMarginDp = edgeMarginDp,
+        portraitSectionGapDp = portraitSectionGapDp
+    )
+}
+
 internal class MirrorSessionController(
     private val activity: BridgeActivity,
     private val tv: TvConnection,
@@ -232,10 +304,20 @@ internal fun BridgeActivity.renderFullscreenMirror() {
 
     val scale = settings.buttonSizeScale
     val opacity = settings.buttonBgOpacity
-    val btnSidePx = px((50f * scale).roundToInt().coerceIn(42, 66))
-    val toolbarSidePx = px((46f * scale).roundToInt().coerceIn(40, 60))
-    val iconPx = px((20f * scale).roundToInt().coerceIn(15, 26))
-    val okTextSp = (14f * scale).coerceIn(11f, 18f)
+    val fsSizing = computeMirrorFullscreenSizing(
+        availWidthDp = resources.configuration.screenWidthDp,
+        availHeightDp = resources.configuration.screenHeightDp,
+        scale = scale,
+        isLandscape = isLandscape,
+        overlayMode = mirrorOverlayLayout
+    )
+    val btnSidePx = px(fsSizing.btnSideDp)
+    val toolbarSidePx = px(fsSizing.toolbarSideDp)
+    val iconPx = px(fsSizing.iconDp)
+    val okTextSp = fsSizing.okTextSp
+    val btnGapPx = px(fsSizing.buttonGapDp)
+    val toolbarGapPx = px(fsSizing.toolbarGapDp)
+    val edgeMarginPx = px(fsSizing.edgeMarginDp)
 
     fun squareIconBtn(
         mark: Mark,
@@ -284,7 +366,7 @@ internal fun BridgeActivity.renderFullscreenMirror() {
     fun buildTopToolbar(): LinearLayout = row().apply {
         tag = "mirror_fullscreen_top_toolbar"
         gravity = Gravity.CENTER
-        val gap = px(10)
+        val gap = toolbarGapPx
         val layoutBtn = squareIconBtn(
             mark = if (mirrorOverlayLayout) Mark.FIT_SCREEN else Mark.FULLSCREEN,
             desc = if (mirrorOverlayLayout) "Switch to Side-Bars Fit Layout" else "Switch to Edge-to-Edge Overlay Layout",
@@ -336,7 +418,7 @@ internal fun BridgeActivity.renderFullscreenMirror() {
     fun buildBottomToolbar(): LinearLayout = row().apply {
         tag = "mirror_fullscreen_bottom_toolbar"
         gravity = Gravity.CENTER
-        val gap = px(10)
+        val gap = toolbarGapPx
         val settingsBtn = squareIconBtn(
             mark = Mark.SETTINGS,
             desc = "Mirroring Settings",
@@ -392,7 +474,7 @@ internal fun BridgeActivity.renderFullscreenMirror() {
         (if (vertical) column() else row()).apply {
             tag = "mirror_fs_dpad_linear"
             gravity = Gravity.CENTER
-            val gap = px(8)
+            val gap = btnGapPx
             val buttons = listOf<View>(
                 squareIconBtn(Mark.UP, "Up") { sendKey(19) },
                 squareIconBtn(Mark.LEFT, "Left") { sendKey(21) },
@@ -415,7 +497,7 @@ internal fun BridgeActivity.renderFullscreenMirror() {
         (if (vertical) column() else row()).apply {
             tag = "mirror_fs_actions_linear"
             gravity = Gravity.CENTER
-            val gap = px(8)
+            val gap = btnGapPx
             val buttons = listOf<View>(
                 squareIconBtn(Mark.PHOTO, "Screenshot") { saveScreenshot() },
                 squareIconBtn(
@@ -441,7 +523,7 @@ internal fun BridgeActivity.renderFullscreenMirror() {
     fun buildCrossDpad(): LinearLayout = column().apply {
         tag = "mirror_fs_dpad_cross"
         gravity = Gravity.CENTER
-        val gap = px(8)
+        val gap = btnGapPx
         val topRow = row().apply {
             gravity = Gravity.CENTER
             addView(squareIconBtn(Mark.UP, "Up") { sendKey(19) }, LinearLayout.LayoutParams(btnSidePx, btnSidePx))
@@ -465,7 +547,7 @@ internal fun BridgeActivity.renderFullscreenMirror() {
     fun buildCrossActions(): LinearLayout = column().apply {
         tag = "mirror_fs_actions_cross"
         gravity = Gravity.CENTER
-        val gap = px(8)
+        val gap = btnGapPx
         val topRow = row().apply {
             gravity = Gravity.CENTER
             addView(
@@ -525,33 +607,33 @@ internal fun BridgeActivity.renderFullscreenMirror() {
             overlaySafeArea.addView(
                 leftCluster,
                 FrameLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply {
-                    marginStart = px(18)
+                    marginStart = edgeMarginPx
                 }
             )
             overlaySafeArea.addView(
                 rightCluster,
                 FrameLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP, Gravity.END or Gravity.CENTER_VERTICAL).apply {
-                    marginEnd = px(18)
+                    marginEnd = edgeMarginPx
                 }
             )
         }
         overlaySafeArea.addView(
             topToolbar,
             FrameLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                topMargin = px(14)
+                topMargin = px(10)
             }
         )
         overlaySafeArea.addView(
             bottomToolbar,
             FrameLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = px(14)
+                bottomMargin = px(10)
             }
         )
         overlaySafeArea.addView(
             restoreToolbarsPill,
             FrameLayout.LayoutParams(BridgeActivity.WRAP, BridgeActivity.WRAP, Gravity.BOTTOM or Gravity.END).apply {
-                marginEnd = px(16)
-                bottomMargin = px(14)
+                marginEnd = edgeMarginPx
+                bottomMargin = px(12)
             }
         )
         ViewCompat.setOnApplyWindowInsetsListener(overlaySafeArea) { view, insets ->
@@ -642,10 +724,11 @@ internal fun BridgeActivity.renderFullscreenMirror() {
                 }
             )
         }
-        vLayout.addView(topControls, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
-        vLayout.addView(topToolbar, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
-        vLayout.addView(videoStage, LinearLayout.LayoutParams(BridgeActivity.MATCH, 0, 1f).apply { bottomMargin = px(14) })
-        vLayout.addView(bottomToolbar, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = px(14) })
+        val sectionGapPx = px(fsSizing.portraitSectionGapDp)
+        vLayout.addView(topControls, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = sectionGapPx })
+        vLayout.addView(topToolbar, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = sectionGapPx })
+        vLayout.addView(videoStage, LinearLayout.LayoutParams(BridgeActivity.MATCH, 0, 1f).apply { bottomMargin = sectionGapPx })
+        vLayout.addView(bottomToolbar, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP).apply { bottomMargin = sectionGapPx })
         vLayout.addView(bottomControls, LinearLayout.LayoutParams(BridgeActivity.MATCH, BridgeActivity.WRAP))
         ViewCompat.setOnApplyWindowInsetsListener(vLayout) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
