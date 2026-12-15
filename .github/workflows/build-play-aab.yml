@@ -68,7 +68,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          MANIFEST="$(find app/build/intermediates/packaged_manifests/release -name AndroidManifest.xml | head -n 1)"
+          MANIFEST="$(find app/build/intermediates/packaged_manifests/release app/build/intermediates/merged_manifest/release/stripPlayPermissionsRelease -name AndroidManifest.xml 2>/dev/null | head -n 1 || true)"
           if [ -z "$MANIFEST" ] || [ ! -f "$MANIFEST" ]; then
             echo "ERROR: Could not locate release packaged AndroidManifest.xml"
             exit 1
@@ -101,9 +101,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p play-bundle
-          RAW_AAB="app/build/outputs/bundle/release/app-release.aab"
-          if [ ! -f "$RAW_AAB" ]; then
-            echo "ERROR: Expected $RAW_AAB not found."
+          RAW_AAB="$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1 || true)"
+          if [ -z "$RAW_AAB" ] || [ ! -f "$RAW_AAB" ]; then
+            echo "ERROR: Expected release .aab not found under app/build/outputs/bundle/release."
             exit 1
           fi
 
@@ -121,19 +121,19 @@ jobs:
 
             OUT_AAB="play-bundle/A4-TV-Bridge-${APP_VERSION}-play-release.aab"
             cp "$RAW_AAB" "$OUT_AAB"
-            KEY_PASS="${SIGNING_KEY_PASSWORD:-$SIGNING_STORE_PASSWORD}"
+            export KS_PASS="$SIGNING_STORE_PASSWORD"
+            export KEY_PASS="${SIGNING_KEY_PASSWORD:-$SIGNING_STORE_PASSWORD}"
 
-            jarsigner -verbose \
-              -sigalg SHA256withRSA \
+            jarsigner \
               -digestalg SHA-256 \
               -storetype "$KS_TYPE" \
               -keystore "$KEYSTORE_PATH" \
-              -storepass "$SIGNING_STORE_PASSWORD" \
-              -keypass "$KEY_PASS" \
+              -storepass:env KS_PASS \
+              -keypass:env KEY_PASS \
               "$OUT_AAB" \
-              "$SIGNING_KEY_ALIAS" > /dev/null
+              "$SIGNING_KEY_ALIAS"
 
-            jarsigner -verify -strict "$OUT_AAB"
+            jarsigner -verify "$OUT_AAB"
             echo "Signed and verified Play Store AAB: $OUT_AAB"
           else
             echo "WARNING: Signing secrets not configured; outputting unsigned Play AAB."

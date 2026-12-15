@@ -6,6 +6,7 @@ import android.widget.TextView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -176,6 +177,12 @@ class BridgeActivityTest {
             }
             controller.setup()
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+            if (BuildConfig.IS_PLAY_BUILD) {
+                assertEquals(0, fetchCount)
+                assertNull(ShadowDialog.getLatestDialog())
+                return@use
+            }
 
             assertEquals(1, fetchCount)
             val firstDialog = ShadowDialog.getLatestDialog()
@@ -355,16 +362,21 @@ class BridgeActivityTest {
             }
             app.installPage()
 
-            val totalReleases = ReleaseApp.entries.size
-            // Verify initial state renders "Install" for all apps, "Select All", and disabled batch button
+            val catalogApps = visibleReleaseApps()
+            val totalReleases = catalogApps.size
+            // Verify initial state renders "Install" for all visible apps, "Select All", and disabled batch button
             val initialViews = flatten(app.window.decorView).toList()
             val initialTexts = initialViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
             assertEquals(totalReleases, initialTexts.count { it == "Install" })
             assertTrue("Select All" in initialTexts)
+            if (BuildConfig.IS_PLAY_BUILD) {
+                assertFalse("SmartTube" in initialTexts)
+                assertFalse("Tubular" in initialTexts)
+            }
             val installSelectedBtn = initialViews.first { it.contentDescription == "Install Selected" } as TextView
             assertTrue(!installSelectedBtn.isEnabled)
 
-            // Tap "Select All" -> selects all apps, button updates to "Install Selected (N)" and becomes enabled
+            // Tap "Select All" -> selects all visible apps, button updates to "Install Selected (N)" and becomes enabled
             initialViews.first { it.contentDescription == "Select All" }.performClick()
             assertEquals("Install Selected ($totalReleases)", installSelectedBtn.text.toString())
             assertTrue(installSelectedBtn.isEnabled)
@@ -374,7 +386,8 @@ class BridgeActivityTest {
 
             // Tap a single row to deselect 1 app -> count drops by 1
             val afterOneDeselected = totalReleases - 1
-            flatten(app.window.decorView).first { it.contentDescription == "SmartTube, selected" }.performClick()
+            val firstTitle = catalogApps.first().title
+            flatten(app.window.decorView).first { it.contentDescription == "$firstTitle, selected" }.performClick()
             assertEquals("Install Selected ($afterOneDeselected)", installSelectedBtn.text.toString())
 
             // Tap "Install Selected" -> opens confirmation sheet listing the selected apps
@@ -383,7 +396,7 @@ class BridgeActivityTest {
             assertNotNull(confirmDialog)
             val confirmTexts = flatten(confirmDialog.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
             assertTrue(confirmTexts.any { it.contains("Install $afterOneDeselected selected apps?") })
-            assertTrue(confirmTexts.any { it.contains("Jellyfin for Android TV") && it.contains("Projectivy Launcher") && it.contains("Moonlight") })
+            assertTrue(confirmTexts.any { it.contains("Projectivy Launcher") && it.contains("Moonlight") })
         }
     }
 

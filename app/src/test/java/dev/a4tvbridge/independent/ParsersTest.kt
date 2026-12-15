@@ -707,8 +707,13 @@ class ParsersTest {
         assertEquals(1, plan.installedUserApps.size)
         assertEquals("com.example.custom", plan.installedUserApps.first().backup.packageName)
         assertEquals(2, plan.missingUserApps.size)
-        assertEquals(MissingAppInstallKind.ONE_CLICK_RELEASE, plan.missingUserApps[0].installKind)
-        assertEquals(ReleaseApp.SMART_TUBE, plan.missingUserApps[0].releaseApp)
+        if (BuildConfig.IS_PLAY_BUILD) {
+            assertEquals(MissingAppInstallKind.SIDELOAD_OR_MANUAL, plan.missingUserApps[0].installKind)
+            assertNull(plan.missingUserApps[0].releaseApp)
+        } else {
+            assertEquals(MissingAppInstallKind.ONE_CLICK_RELEASE, plan.missingUserApps[0].installKind)
+            assertEquals(ReleaseApp.SMART_TUBE, plan.missingUserApps[0].releaseApp)
+        }
         assertEquals(MissingAppInstallKind.PLAY_STORE, plan.missingUserApps[1].installKind)
         assertTrue(plan.targetHomeLauncherInstalled)
         assertTrue(plan.hasAnySettingsToRestore)
